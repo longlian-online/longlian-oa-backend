@@ -598,6 +598,100 @@ class TaskInstanceCommandHandlerTest {
     }
 
     @Test
+    void saveDraft_firstSave_bindsNewAttachmentAndUpdatesDraft() {
+        TaskInstance instance = TaskInstance.builder().revision(0L)
+                .id(1L).status(TaskInstanceStatus.CLAIMED).assigneeId(10L)
+                .projectId(2L).itemId(3L).itemTaskNodeId(4L)
+                .build();
+        String schema = "[{\"key\":\"file\",\"label\":\"附件\",\"type\":\"file\",\"required\":false,\"options\":[]},"
+                + "{\"key\":\"extra\",\"label\":\"说明\",\"type\":\"text\",\"required\":false,\"options\":[]}]";
+        when(itemTaskNodeMapper.selectById(4L)).thenReturn(ItemTaskNode.builder().id(4L).sort(1).metaSchema(schema).build());
+        when(taskInstanceMapper.update(isNull(), any())).thenReturn(1);
+
+        Long id = handler.saveDraft(instance, 10L, 5L, Map.of("extra", "draft", "file", Map.of("fileId", "101")));
+
+        assertThat(id).isEqualTo(1L);
+        ArgumentCaptor<ResourceBindBatchParamsBO> captor = ArgumentCaptor.forClass(ResourceBindBatchParamsBO.class);
+        verify(resourceService).bindBizResources(captor.capture());
+        assertThat(captor.getValue().getResourceIds()).containsExactly(101L);
+        assertThat(captor.getValue().getBizId()).isEqualTo(1L);
+    }
+
+    @Test
+    void saveDraft_existingDraft_skipsAlreadyReferencedFileIds() {
+        TaskInstance instance = TaskInstance.builder().revision(0L)
+                .id(1L).status(TaskInstanceStatus.CLAIMED).assigneeId(10L)
+                .projectId(2L).itemId(3L).itemTaskNodeId(4L)
+                .draftMetadata("{\"file\":{\"fileId\":\"101\"},\"nested\":{\"fileId\":\"102\"},\"bad\":{\"fileId\":\"abc\"}}")
+                .build();
+        String schema = "[{\"key\":\"file\",\"label\":\"附件\",\"type\":\"file\",\"required\":false,\"options\":[]},"
+                + "{\"key\":\"extra\",\"label\":\"说明\",\"type\":\"text\",\"required\":false,\"options\":[]}]";
+        when(itemTaskNodeMapper.selectById(4L)).thenReturn(ItemTaskNode.builder().id(4L).sort(1).metaSchema(schema).build());
+        when(taskInstanceMapper.update(isNull(), any())).thenReturn(1);
+
+        handler.saveDraft(instance, 10L, 5L, Map.of("extra", "updated", "file", Map.of("fileId", "101")));
+
+        ArgumentCaptor<ResourceBindBatchParamsBO> captor = ArgumentCaptor.forClass(ResourceBindBatchParamsBO.class);
+        verify(resourceService).bindBizResources(captor.capture());
+        assertThat(captor.getValue().getResourceIds()).isEmpty();
+    }
+
+    @Test
+    void saveDraft_nonClaimedOrWrongUser_throws() {
+        TaskInstance pending = TaskInstance.builder().revision(0L).id(1L).status(TaskInstanceStatus.PENDING).build();
+        assertThatThrownBy(() -> handler.saveDraft(pending, 10L, 5L, Map.of()))
+                .isInstanceOf(AppException.class)
+                .hasMessageContaining("该任务不可暂存");
+
+        TaskInstance otherAssignee = TaskInstance.builder().revision(0L).id(1L)
+                .status(TaskInstanceStatus.CLAIMED).assigneeId(99L).build();
+        assertThatThrownBy(() -> handler.saveDraft(otherAssignee, 10L, 5L, Map.of()))
+                .isInstanceOf(AppException.class)
+                .hasMessageContaining("仅接取人可暂存任务");
+    }
+
+    @Test
+    void submitDraft_validDraft_submitsAndClearsDraft() {
+        TaskInstance instance = TaskInstance.builder().revision(0L)
+                .id(1L).status(TaskInstanceStatus.CLAIMED).assigneeId(10L)
+                .projectId(2L).itemId(3L).itemTaskNodeId(4L)
+                .draftMetadata("{\"extra\":\"final\"}")
+                .build();
+        String schema = "[{\"key\":\"extra\",\"label\":\"说明\",\"type\":\"text\",\"required\":false,\"options\":[]}]";
+        when(itemTaskNodeMapper.selectById(4L)).thenReturn(ItemTaskNode.builder().id(4L).sort(1).metaSchema(schema).build());
+        when(taskInstanceMapper.update(isNull(), any())).thenReturn(1);
+        when(taskSubmissionMapper.insert(any(TaskSubmission.class))).thenAnswer(invocation -> {
+            invocation.<TaskSubmission>getArgument(0).setId(902L);
+            return 1;
+        });
+
+        var result = handler.submitDraft(instance, 10L, 5L);
+
+        assertThat(result.getSubmissionId()).isEqualTo(902L);
+        verify(taskSubmissionMapper).insert(any(TaskSubmission.class));
+        verify(memberSubmissionStatisticsService).incrementSubmitCount(10L, 2L);
+        verify(taskInstanceMapper, times(2)).update(isNull(), any());
+    }
+
+    @Test
+    void submitDraft_nonClaimedOrMissingDraft_throws() {
+        TaskInstance pending = TaskInstance.builder().revision(0L).id(1L).status(TaskInstanceStatus.PENDING).build();
+        assertThatThrownBy(() -> handler.submitDraft(pending, 10L, 5L))
+                .isInstanceOf(AppException.class)
+                .hasMessageContaining("该任务不可提交");
+
+        TaskInstance blankDraft = TaskInstance.builder().revision(0L)
+                .id(1L).status(TaskInstanceStatus.CLAIMED).assigneeId(10L)
+                .projectId(2L).itemId(3L).itemTaskNodeId(4L)
+                .draftMetadata("   ")
+                .build();
+        when(itemTaskNodeMapper.selectById(4L)).thenReturn(ItemTaskNode.builder().id(4L).sort(1).metaSchema("[]").build());
+        assertThatThrownBy(() -> handler.submitDraft(blankDraft, 10L, 5L))
+                .isInstanceOf(AppException.class)
+                .hasMessageContaining("没有可提交的暂存");
+    }
+
+    @Test
     void proxySubmit_futureTime_throws() {
         TaskInstance instance = pendingProxyInstance();
 

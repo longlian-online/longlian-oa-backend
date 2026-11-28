@@ -859,6 +859,52 @@ class TaskInstanceServiceImplTest {
         });
     }
 
+    @Test
+    void getTaskDraft_returnsDraftForAssigneeAndRejectsOthers() {
+        TaskInstance instance = TaskInstance.builder().id(100L).projectId(2L).itemId(1L).assigneeId(1L).build();
+        when(taskInstanceMapper.selectById(100L)).thenReturn(instance);
+        when(itemMapper.selectById(1L)).thenReturn(writableItem());
+        when(projectMapper.selectById(2L)).thenReturn(enabledProject());
+        when(taskInstanceCommandHandler.readDraftValues(instance)).thenReturn(Map.of("note", "v1"));
+
+        Map<String, Object> draft = service.getTaskDraft(TaskInstanceOperateParamsBO.builder()
+                .instanceId(100L).orgId(10L).userId(1L).build());
+        assertThat(draft).containsEntry("note", "v1");
+
+        assertThatThrownBy(() -> service.getTaskDraft(TaskInstanceOperateParamsBO.builder()
+                .instanceId(100L).orgId(10L).userId(2L).build()))
+                .isInstanceOf(AppException.class)
+                .hasMessageContaining("仅接取人可查看暂存");
+    }
+
+    @Test
+    void saveTaskDraft_delegatesToCommandHandler() {
+        TaskInstance instance = prepareReviewInstance();
+        Map<String, Object> values = Map.of("note", "v1");
+        when(taskInstanceCommandHandler.saveDraft(instance, 1L, 10L, values)).thenReturn(100L);
+
+        Long id = service.saveTaskDraft(TaskInstanceSubmitParamsBO.builder()
+                .instanceId(100L).orgId(10L).userId(1L).values(values).build());
+
+        assertThat(id).isEqualTo(100L);
+        verify(taskInstanceCommandHandler).saveDraft(instance, 1L, 10L, values);
+    }
+
+    @Test
+    void submitTaskDraft_delegatesAndLogsOperation() {
+        TaskInstance instance = prepareReviewInstance();
+        TaskInstanceOperateParamsBO params = TaskInstanceOperateParamsBO.builder()
+                .instanceId(100L).orgId(10L).userId(1L).build();
+        when(taskInstanceCommandHandler.submitDraft(instance, 1L, 10L))
+                .thenReturn(new TaskInstanceSubmitResultBO(901L, LocalDateTime.of(2026, 10, 26, 1, 0), List.of()));
+        when(taskInstanceMapper.selectItemStageNodeStatuses(any())).thenReturn(List.of());
+
+        service.submitTaskDraft(params);
+
+        verify(taskInstanceCommandHandler).submitDraft(instance, 1L, 10L);
+        verify(operationLogService).log(eq(1L), eq(2L), eq(1L), eq(UserOperationType.TASK_SUBMIT), eq(params));
+    }
+
 
     private TaskInstance proxyInstance(long creatorId) {
         TaskInstance instance = TaskInstance.builder().revision(0L).id(100L).projectId(2L).itemId(1L)
