@@ -5,6 +5,10 @@ on:
   pull_request:
     branches: [ main, release/v1.0.0 ]
 
+concurrency:
+  group: api-test-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   api-test:
     runs-on: ubuntu-latest
@@ -57,6 +61,11 @@ jobs:
         # 测试失败时也要上报，否则 DeepSource 上的覆盖率会停留在上一次成功的值
         if: always()
         run: |
+          if [ ! -f app/target/site/jacoco/jacoco.xml ]; then
+            echo "jacoco.xml not found, skipping DeepSource coverage report"
+            exit 0
+          fi
+
           # 安装CLI
           curl -fsSL https://cli.deepsource.com/install | BINDIR=./bin sh
 

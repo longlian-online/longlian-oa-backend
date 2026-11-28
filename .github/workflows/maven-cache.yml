@@ -1,0 +1,52 @@
+name: Warm Maven Cache
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'pom.xml'
+      - '**/pom.xml'
+      - 'settings.xml'
+      - 'devops/ci/m2-cache-key.py'
+      - '.github/workflows/maven-cache.yml'
+  schedule:
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: maven-cache-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  warm-m2-cache:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Maven cache key
+        id: m2key
+        run: echo "hash=$(python3 devops/ci/m2-cache-key.py)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Maven repository
+        id: m2-cache
+        uses: actions/cache@v4
+        with:
+          path: .ci-cache/m2
+          key: m2-${{ runner.os }}-${{ steps.m2key.outputs.hash }}
+          restore-keys: |
+            m2-${{ runner.os }}-
+
+      - name: Populate Maven repository cache
+        if: steps.m2-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p .ci-cache/m2/repository
+          mvn -B --no-transfer-progress -s settings.xml -Dmaven.repo.local="${{ github.workspace }}/.ci-cache/m2/repository" -pl app test-compile -am
