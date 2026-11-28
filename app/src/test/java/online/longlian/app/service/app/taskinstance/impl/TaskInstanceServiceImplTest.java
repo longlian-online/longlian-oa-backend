@@ -176,7 +176,7 @@ class TaskInstanceServiceImplTest {
         assertThat(result).hasSize(1);
     }
 
-    /** 仅在 CAS 接取成功后加入企划，返回所属服务确认的实际新增结果。 */
+    /** 先确认企划成员关系再执行 CAS 接取，返回所属服务确认的实际新增结果。 */
     @Test
     void shouldAutoJoinProjectAfterClaimSucceeds() {
         TaskInstanceOperateParamsBO params = prepareClaim();
@@ -186,12 +186,13 @@ class TaskInstanceServiceImplTest {
 
         assertThat(result.isAutoJoinedProject()).isTrue();
         var order = inOrder(taskInstanceCommandHandler, projectService, operationLogService);
-        order.verify(taskInstanceCommandHandler).claim(any(TaskInstance.class), eq(1L));
+        order.verify(taskInstanceCommandHandler).validateClaimable(any(TaskInstance.class));
         ArgumentCaptor<ProjectWorkshopAddParamsBO> membership = ArgumentCaptor.forClass(ProjectWorkshopAddParamsBO.class);
         order.verify(projectService).addToWorkshop(membership.capture());
         assertThat(membership.getValue().getProjectId()).isEqualTo(2L);
         assertThat(membership.getValue().getUserId()).isEqualTo(1L);
         assertThat(membership.getValue().getOrgId()).isEqualTo(10L);
+        order.verify(taskInstanceCommandHandler).claim(any(TaskInstance.class), eq(1L));
         order.verify(operationLogService).log(eq(1L), eq(2L), eq(1L), any(), eq(params));
     }
 
@@ -205,15 +206,27 @@ class TaskInstanceServiceImplTest {
         verify(operationLogService).log(eq(1L), eq(2L), eq(1L), any(), eq(params));
     }
 
-    /** 重复接取或 CAS 竞争失败不得执行加入或成功日志。 */
+    /** 前置状态校验失败时不得执行加入或成功日志。 */
     @Test
     void shouldNotJoinProjectWhenClaimFails() {
         TaskInstanceOperateParamsBO params = prepareClaim();
+        doThrow(new AppException(ResultCode.OPERATION_FAIL, "该任务不可接取"))
+                .when(taskInstanceCommandHandler).validateClaimable(any());
+
+        assertThatThrownBy(() -> service.claimTask(params)).isInstanceOf(AppException.class);
+        verifyNoInteractions(projectService, operationLogService);
+    }
+
+    /** 并发 CAS 竞争失败时必须向上抛出异常触发事务回滚，且不得记录成功日志。 */
+    @Test
+    void shouldPropagateCasFailureOnClaimWithoutLogging() {
+        TaskInstanceOperateParamsBO params = prepareClaim();
+        when(projectService.addToWorkshop(any())).thenReturn(new ProjectWorkshopAddResultBO(true));
         doThrow(new AppException(ResultCode.OPERATION_FAIL, "该任务状态已变更"))
                 .when(taskInstanceCommandHandler).claim(any(), eq(1L));
 
         assertThatThrownBy(() -> service.claimTask(params)).isInstanceOf(AppException.class);
-        verifyNoInteractions(projectService, operationLogService);
+        verifyNoInteractions(operationLogService);
     }
 
     /** 加入失败必须继续向事务边界抛出异常，不能返回接取成功。 */
@@ -234,20 +247,23 @@ class TaskInstanceServiceImplTest {
         TaskClaimResultBO result = service.assignTask(params);
 
         assertThat(result.isAutoJoinedProject()).isTrue();
-        verify(organizationMembershipService).requireAssignableMember(20L, 10L);
-        verify(taskInstanceCommandHandler).assign(any(TaskInstance.class), eq(20L), eq("0"));
+        var order = inOrder(organizationMembershipService, taskInstanceCommandHandler, projectService,
+                inboxNotificationService, operationLogService);
+        order.verify(organizationMembershipService).requireAssignableMember(20L, 10L);
+        order.verify(taskInstanceCommandHandler).validateAssignable(any(TaskInstance.class), eq("0"));
         ArgumentCaptor<ProjectWorkshopAddParamsBO> membership = ArgumentCaptor.forClass(ProjectWorkshopAddParamsBO.class);
-        verify(projectService).addToWorkshop(membership.capture());
+        order.verify(projectService).addToWorkshop(membership.capture());
         assertThat(membership.getValue().getUserId()).isEqualTo(20L);
+        order.verify(taskInstanceCommandHandler).assign(any(TaskInstance.class), eq(20L), eq("0"));
         ArgumentCaptor<NotificationBatchCreateParamsBO> notifications =
                 ArgumentCaptor.forClass(NotificationBatchCreateParamsBO.class);
-        verify(inboxNotificationService).createBatch(notifications.capture());
+        order.verify(inboxNotificationService).createBatch(notifications.capture());
         NotificationCreateBO notification = notifications.getValue().getNotifications().get(0);
         assertThat(notification.getRecipientUserId()).isEqualTo(20L);
         assertThat(notification.getKind()).isEqualTo(InboxNotificationKind.TASK_ASSIGNED);
         assertThat(notification.getSourceId()).isEqualTo(100L);
         assertThat(notification.getCreatedAt()).isEqualTo(LocalDateTime.parse("2026-10-26T01:00:00"));
-        verify(operationLogService).logSynchronously(eq(1L), eq(2L), eq(1L), eq(UserOperationType.TASK_ASSIGN), any());
+        order.verify(operationLogService).logSynchronously(eq(1L), eq(2L), eq(1L), eq(UserOperationType.TASK_ASSIGN), any());
     }
 
     @Test
@@ -290,10 +306,10 @@ class TaskInstanceServiceImplTest {
     void shouldNotNotifyWhenAssignedTaskAlreadyClaimed() {
         TaskInstanceAssignParamsBO params = prepareAssign(1L);
         doThrow(new AppException(ResultCode.OPERATION_FAIL, "该任务不可分配"))
-                .when(taskInstanceCommandHandler).assign(any(), eq(20L), eq("0"));
+                .when(taskInstanceCommandHandler).validateAssignable(any(), eq("0"));
 
         assertThatThrownBy(() -> service.assignTask(params)).isInstanceOf(AppException.class);
-        verifyNoInteractions(inboxNotificationService, operationLogService);
+        verifyNoInteractions(projectService, inboxNotificationService, operationLogService);
     }
 
 

@@ -126,13 +126,15 @@ public class TaskInstanceServiceImpl implements TaskInstanceService {
     @Override
     public TaskClaimResultBO claimTask(TaskInstanceOperateParamsBO params) {
         return mutateTask(params.getInstanceId(), params.getOrgId(), null, (instance, project) -> {
-            taskInstanceCommandHandler.claim(instance, params.getUserId());
+            taskInstanceCommandHandler.validateClaimable(instance);
+            // 先确认企划成员关系再锁 task_instance，与 removeFromWorkshop 的加锁顺序保持一致，避免 AB-BA 死锁。
             ProjectWorkshopAddResultBO membership = projectService.addToWorkshop(
                     ProjectWorkshopAddParamsBO.builder()
                             .projectId(instance.getProjectId())
                             .userId(params.getUserId())
                             .orgId(params.getOrgId())
                             .build());
+            taskInstanceCommandHandler.claim(instance, params.getUserId());
             operationLogService.log(params.getUserId(), instance.getProjectId(),
                     instance.getItemId(), UserOperationType.TASK_CLAIM, params);
             return new TaskClaimResultBO(membership.isAdded());
@@ -146,12 +148,14 @@ public class TaskInstanceServiceImpl implements TaskInstanceService {
                 throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "仅企划负责人可分配任务");
             }
             organizationMembershipService.requireAssignableMember(params.getAssigneeId(), params.getOrgId());
-            taskInstanceCommandHandler.assign(instance, params.getAssigneeId(), params.getExpectedRevision());
+            taskInstanceCommandHandler.validateAssignable(instance, params.getExpectedRevision());
+            // 先确认企划成员关系再锁 task_instance，与 removeFromWorkshop 的加锁顺序保持一致，避免 AB-BA 死锁。
             ProjectWorkshopAddResultBO membership = projectService.addToWorkshop(ProjectWorkshopAddParamsBO.builder()
                     .projectId(instance.getProjectId())
                     .userId(params.getAssigneeId())
                     .orgId(params.getOrgId())
                     .build());
+            taskInstanceCommandHandler.assign(instance, params.getAssigneeId(), params.getExpectedRevision());
             LocalDateTime assignedAt = LocalDateTime.now(clock);
             inboxNotificationService.createBatch(new NotificationBatchCreateParamsBO(project.getOrgId(),
                     List.of(new NotificationCreateBO(params.getAssigneeId(), InboxNotificationKind.TASK_ASSIGNED,
