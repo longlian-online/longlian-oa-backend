@@ -36,7 +36,7 @@ import online.longlian.app.service.open.OpenApiKeyServiceImpl;
 import online.longlian.app.service.open.OpenProjectServiceImpl;
 import online.longlian.app.service.open.OpenTaskCommandServiceImpl;
 import online.longlian.app.service.open.OpenTaskQueryServiceImpl;
-import online.longlian.app.service.open.OpenApiRateLimitService;
+import online.longlian.app.infra.ratelimit.OpenApiRateLimitService;
 import online.longlian.app.service.open.OpenTaskQueryService;
 import online.longlian.common.enumeration.IdempotencySource;
 import org.junit.jupiter.api.Test;
@@ -319,7 +319,7 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
         var openApiKeyMapper = mock(online.longlian.app.mapper.OpenApiKeyMapper.class);
         var organizationMapper = mock(online.longlian.app.mapper.OrganizationMapper.class);
         var organizationMemberMapper = mock(online.longlian.app.mapper.OrganizationMemberMapper.class);
-        var lockService = mock(online.longlian.app.service.lock.LockService.class);
+        var lockService = mock(online.longlian.app.infra.lock.LockService.class);
         OpenApiProperties properties = new OpenApiProperties();
         OpenApiKeyServiceImpl service = new OpenApiKeyServiceImpl(
                 openApiKeyMapper, organizationMapper, organizationMemberMapper, lockService, properties,
@@ -332,7 +332,7 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
     @Test
     void shouldCoverNullResourceInProjectReadUrls() {
         var projectMapper = mock(ProjectMapper.class);
-        var resourceService = mock(online.longlian.app.service.resource.ResourceService.class);
+        var resourceService = mock(online.longlian.app.infra.storage.ResourceService.class);
         OpenProjectServiceImpl service = new OpenProjectServiceImpl(projectMapper, resourceService);
 
         Project project = Project.builder().id(56002L).orgId(ORG_ID).title("空封面").creatorId(USER_ID)
@@ -468,10 +468,10 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
         var organizationMemberMapper = mock(online.longlian.app.mapper.OrganizationMemberMapper.class);
         var organizationJoinOtpMapper = mock(online.longlian.app.mapper.OrganizationJoinOtpMapper.class);
         var groupApplicationMapper = mock(online.longlian.app.mapper.GroupApplicationMapper.class);
-        var resourceService = mock(online.longlian.app.service.resource.ResourceService.class);
+        var resourceService = mock(online.longlian.app.infra.storage.ResourceService.class);
         var userMapper = mock(online.longlian.app.mapper.UserMapper.class);
         var organizationMembershipService = mock(online.longlian.app.service.organization.OrganizationMembershipService.class);
-        var otpServiceFactory = mock(online.longlian.app.service.otp.OTPServiceFactory.class);
+        var otpServiceFactory = mock(online.longlian.app.infra.otp.OTPServiceFactory.class);
         var sessionService = mock(online.longlian.app.service.app.session.SessionService.class);
         var tokenBlacklistService = mock(online.longlian.app.service.auth.TokenBlacklistService.class);
         var adminReviewNotificationPublisher = mock(online.longlian.app.service.app.notification.AdminReviewNotificationPublisher.class);
@@ -494,7 +494,7 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
                 .isInstanceOf(online.longlian.app.common.exception.AppException.class);
 
         // 绑定邮箱时用户不存在
-        var emailVerifyService = mock(online.longlian.app.service.otp.OTPStrategyService.class);
+        var emailVerifyService = mock(online.longlian.app.infra.otp.OTPStrategyService.class);
         when(otpServiceFactory.get(online.longlian.common.enumeration.OTPType.EmailVerify))
                 .thenReturn(emailVerifyService);
         when(emailVerifyService.getValid(any(online.longlian.app.pojo.bo.common.OTPValidateContextBO.class)))

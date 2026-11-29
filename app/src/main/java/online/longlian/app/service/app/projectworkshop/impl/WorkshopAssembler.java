@@ -15,8 +15,8 @@ import online.longlian.app.pojo.bo.app.projectworkshop.WorkshopProjectInfoResult
 import online.longlian.app.pojo.bo.app.projectworkshop.WorkshopTaskTemplateNodeResultBO;
 import online.longlian.app.pojo.bo.app.projectworkshop.WorkshopTaskTemplateResultBO;
 import online.longlian.app.service.app.user.UserSummaryResolver;
-import online.longlian.app.service.resource.ImageResizePreset;
-import online.longlian.app.service.resource.ResourceService;
+import online.longlian.app.infra.storage.ImageResizePreset;
+import online.longlian.app.infra.storage.ResourceService;
 import org.springframework.stereotype.Component;
 
 import java.util.Collections;

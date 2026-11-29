@@ -23,7 +23,7 @@ import online.longlian.app.pojo.entity.ProjectType;
 import online.longlian.app.pojo.entity.TaskInstance;
 import online.longlian.app.pojo.entity.TaskSubmission;
 import online.longlian.app.pojo.entity.User;
-import online.longlian.app.service.resource.ResourceDeprecationService;
+import online.longlian.app.infra.storage.ResourceDeprecationService;
 import online.longlian.app.service.taskform.TaskFormService;
 import online.longlian.common.enumeration.OrgFileEntryKind;
 import online.longlian.common.enumeration.TaskSubmissionStatus;

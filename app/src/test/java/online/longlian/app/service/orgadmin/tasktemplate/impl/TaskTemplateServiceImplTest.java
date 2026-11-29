@@ -8,7 +8,7 @@ import online.longlian.app.pojo.bo.orgadmin.tasktemplate.TaskTemplateChangeStatu
 import online.longlian.app.pojo.bo.orgadmin.tasktemplate.TaskTemplateCreateParamsBO;
 import online.longlian.app.pojo.bo.orgadmin.tasktemplate.TaskTemplateNodeCreateParamsBO;
 import online.longlian.app.pojo.entity.TaskTemplate;
-import online.longlian.app.service.lock.LockService;
+import online.longlian.app.infra.lock.LockService;
 import online.longlian.app.service.orgadmin.basetask.BaseTaskService;
 import online.longlian.common.enumeration.Status;
 import org.junit.jupiter.api.BeforeEach;

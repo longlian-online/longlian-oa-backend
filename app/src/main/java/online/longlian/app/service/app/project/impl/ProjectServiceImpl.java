@@ -43,12 +43,12 @@ import online.longlian.app.pojo.bo.orgadmin.projecttype.ProjectTypeCustomFieldRe
 import online.longlian.app.pojo.bo.app.project.ProjectTypeInfoResultBO;
 import online.longlian.app.service.app.project.PlanningAccessPolicy;
 import online.longlian.app.service.app.project.ProjectService;
-import online.longlian.app.service.resource.ImageResizePreset;
+import online.longlian.app.infra.storage.ImageResizePreset;
 import online.longlian.app.service.organization.OrganizationMembershipService;
 import online.longlian.app.service.orgadmin.projecttype.ProjectTypeCustomFormService;
 import online.longlian.app.service.app.taskinstance.impl.ProjectMemberSubmissionStats;
 import online.longlian.app.service.app.mytask.ClaimedTaskLoadService;
-import online.longlian.app.service.resource.ResourceService;
+import online.longlian.app.infra.storage.ResourceService;
 import online.longlian.common.enumeration.ProjectStatus;
 import online.longlian.common.enumeration.Status;
 import org.springframework.stereotype.Service;

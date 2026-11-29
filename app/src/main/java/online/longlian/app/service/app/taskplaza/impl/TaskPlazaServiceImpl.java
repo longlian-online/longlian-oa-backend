@@ -22,8 +22,8 @@ import online.longlian.app.pojo.bo.app.taskplaza.PlazaProjectGroupResultBO;
 import online.longlian.app.pojo.bo.common.PageResultBO;
 import online.longlian.app.service.app.item.ItemService;
 import online.longlian.app.service.app.taskplaza.TaskPlazaService;
-import online.longlian.app.service.resource.ImageResizePreset;
-import online.longlian.app.service.resource.ResourceService;
+import online.longlian.app.infra.storage.ImageResizePreset;
+import online.longlian.app.infra.storage.ResourceService;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 

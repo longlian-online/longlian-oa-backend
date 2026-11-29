@@ -36,7 +36,7 @@ import online.longlian.app.service.orgadmin.projecttype.ProjectTypeCustomFormSer
 import online.longlian.app.service.app.taskinstance.impl.ProjectMemberSubmissionStats;
 import online.longlian.app.service.app.mytask.ClaimedTaskLoadService;
 import online.longlian.app.pojo.entity.ProjectWorkshop;
-import online.longlian.app.service.resource.ResourceService;
+import online.longlian.app.infra.storage.ResourceService;
 import online.longlian.common.enumeration.Status;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeEach;

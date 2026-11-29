@@ -6,7 +6,7 @@ import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.pojo.bo.app.taskinstance.TaskInstanceOperateParamsBO;
 import online.longlian.app.pojo.bo.app.taskinstance.TaskInstanceSubmitParamsBO;
 import online.longlian.app.pojo.entity.TaskInstance;
-import online.longlian.app.service.audit.UserOperationLogService;
+import online.longlian.app.infra.audit.UserOperationLogService;
 import online.longlian.common.enumeration.UserOperationType;
 import org.springframework.stereotype.Component;
 

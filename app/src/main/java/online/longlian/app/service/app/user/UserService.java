@@ -35,7 +35,7 @@ import java.util.Map;
  *   <li><b>个人信息更新</b>：更新昵称、头像等个人资料</li>
  * </ol>
  * <p>
- * 用户注册和加入流程依赖 {@link online.longlian.app.service.otp.OTPServiceFactory OTP 策略工厂}
+ * 用户注册和加入流程依赖 {@link online.longlian.app.infra.otp.OTPServiceFactory OTP 策略工厂}
  * 完成验证码校验和消费。
  */
 public interface UserService {
@@ -74,7 +74,7 @@ public interface UserService {
      * <p>
      * 查询用户在 {@code organization_member} 表中状态为启用（ENABLED）的所有成员记录，
      * 批量关联对应组织的名称、头像等基本信息，头像 URL 通过
-     * {@link online.longlian.app.service.resource.ResourceService} 批量解析。
+     * {@link online.longlian.app.infra.storage.ResourceService} 批量解析。
      *
      * @param userId 用户 ID
      * @return 用户已加入的启用组织简要信息列表（含组织 ID、名称、头像 URL）

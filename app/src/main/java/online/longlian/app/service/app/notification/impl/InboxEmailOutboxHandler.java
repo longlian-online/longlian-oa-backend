@@ -9,9 +9,9 @@ import online.longlian.app.pojo.bo.app.notification.NotificationSourceResolvePar
 import online.longlian.app.pojo.bo.app.notification.NotificationSourceResultBO;
 import online.longlian.app.pojo.entity.OutboxMessage;
 import online.longlian.app.service.app.user.UserService;
-import online.longlian.app.service.outbox.OutboxHandler;
-import online.longlian.app.service.outbox.OutboxPermanentException;
-import online.longlian.app.service.outbox.OutboxSkipException;
+import online.longlian.app.infra.outbox.OutboxHandler;
+import online.longlian.app.infra.outbox.OutboxPermanentException;
+import online.longlian.app.infra.outbox.OutboxSkipException;
 import online.longlian.common.enumeration.InboxNotificationKind;
 import online.longlian.common.enumeration.OutboxMessageType;
 import org.slf4j.Logger;

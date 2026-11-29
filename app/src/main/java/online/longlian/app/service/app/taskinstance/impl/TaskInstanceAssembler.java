@@ -17,8 +17,8 @@ import online.longlian.app.pojo.bo.app.taskinstance.TaskSubmissionVersionResultB
 
 import online.longlian.app.service.taskform.TaskFormService;
 import online.longlian.app.pojo.bo.app.taskinstance.ItemTaskInstanceResultBO;
-import online.longlian.app.service.resource.ImageResizePreset;
-import online.longlian.app.service.resource.ResourceService;
+import online.longlian.app.infra.storage.ImageResizePreset;
+import online.longlian.app.infra.storage.ResourceService;
 import org.springframework.stereotype.Component;
 import online.longlian.common.enumeration.TaskSubmissionStatus;
 import java.util.Collections;

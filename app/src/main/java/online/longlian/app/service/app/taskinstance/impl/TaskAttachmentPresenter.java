@@ -7,7 +7,7 @@ import online.longlian.app.pojo.bo.app.project.ProjectAttachmentDownloadResultBO
 import online.longlian.app.pojo.bo.common.ActivatedResourceResultBO;
 import online.longlian.app.pojo.bo.common.ActivatedResourceReadResultBO;
 import online.longlian.app.pojo.bo.app.taskinstance.TaskAttachmentResultBO;
-import online.longlian.app.service.resource.ResourceService;
+import online.longlian.app.infra.storage.ResourceService;
 import org.springframework.stereotype.Component;
 
 import java.util.HashMap;

@@ -12,7 +12,7 @@ import online.longlian.app.pojo.entity.Project;
 import online.longlian.app.pojo.entity.ProjectType;
 import online.longlian.app.pojo.entity.User;
 import online.longlian.app.service.app.user.UserSummaryResolver;
-import online.longlian.app.service.resource.ResourceService;
+import online.longlian.app.infra.storage.ResourceService;
 import online.longlian.common.enumeration.ProjectStatus;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeEach;

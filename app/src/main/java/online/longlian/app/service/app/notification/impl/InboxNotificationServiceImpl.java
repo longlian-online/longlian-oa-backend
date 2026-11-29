@@ -18,8 +18,8 @@ import online.longlian.app.pojo.bo.app.notification.NotificationSourceResolvePar
 import online.longlian.app.pojo.bo.app.notification.NotificationStatusParamsBO;
 import online.longlian.app.pojo.bo.app.notification.NotificationStatusResultBO;
 import online.longlian.app.pojo.bo.common.ResourceReadUrlGetResultBO;
-import online.longlian.app.service.resource.ImageResizePreset;
-import online.longlian.app.service.resource.ResourceService;
+import online.longlian.app.infra.storage.ImageResizePreset;
+import online.longlian.app.infra.storage.ResourceService;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;

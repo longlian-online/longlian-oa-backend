@@ -19,7 +19,7 @@ import online.longlian.app.service.app.taskinstance.impl.ProjectMemberSubmission
 import online.longlian.app.service.app.project.PlanningAccessPolicy;
 import online.longlian.app.service.organization.OrganizationMembershipService;
 import online.longlian.app.service.orgadmin.projecttype.ProjectTypeCustomFormService;
-import online.longlian.app.service.resource.ResourceService;
+import online.longlian.app.infra.storage.ResourceService;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

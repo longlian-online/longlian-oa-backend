@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import online.longlian.app.pojo.entity.OutboxMessage;
 import online.longlian.app.pojo.entity.UserNotification;
-import online.longlian.app.service.outbox.OutboxService;
+import online.longlian.app.infra.outbox.OutboxService;
 import online.longlian.common.enumeration.InboxNotificationKind;
 import online.longlian.common.enumeration.OutboxMessageStatus;
 import online.longlian.common.enumeration.OutboxMessageType;

@@ -10,7 +10,7 @@ import online.longlian.app.pojo.bo.app.taskplaza.TaskPlazaKeysetParamsBO;
 import online.longlian.app.pojo.bo.app.taskplaza.TaskPlazaKeysetResultBO;
 import online.longlian.app.pojo.bo.app.taskplaza.TaskPlazaSearchParamsBO;
 import online.longlian.app.service.app.item.ItemService;
-import online.longlian.app.service.resource.ResourceService;
+import online.longlian.app.infra.storage.ResourceService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;

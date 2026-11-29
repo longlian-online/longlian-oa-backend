@@ -7,7 +7,7 @@ import online.longlian.app.mapper.OrganizationMapper;
 import online.longlian.app.pojo.bo.orgadmin.organization.OrgAdminGetOrganizationInfoResultBO;
 import online.longlian.app.pojo.bo.orgadmin.organization.OrgAdminUpdateOrganizationInfoParamsBO;
 import online.longlian.app.pojo.entity.Organization;
-import online.longlian.app.service.resource.ResourceService;
+import online.longlian.app.infra.storage.ResourceService;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

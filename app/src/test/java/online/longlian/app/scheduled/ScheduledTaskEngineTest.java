@@ -2,7 +2,7 @@ package online.longlian.app.scheduled;
 
 import online.longlian.app.pojo.bo.common.ScheduledTaskDefinitionBO;
 import online.longlian.app.common.security.CurrentUserContext;
-import online.longlian.app.service.scheduled.ScheduledTaskLogService;
+import online.longlian.app.infra.scheduled.ScheduledTaskLogService;
 import online.longlian.common.enumeration.ScheduledTaskStatus;
 import online.longlian.common.enumeration.TriggerSource;
 import online.longlian.common.service.DistributedLockService;

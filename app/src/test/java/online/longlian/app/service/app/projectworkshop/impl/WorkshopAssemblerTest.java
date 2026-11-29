@@ -13,7 +13,7 @@ import online.longlian.app.pojo.entity.User;
 import online.longlian.app.pojo.bo.app.projectworkshop.WorkshopProjectInfoResultBO;
 import online.longlian.app.pojo.bo.app.projectworkshop.WorkshopTaskTemplateResultBO;
 import online.longlian.app.service.app.user.UserSummaryResolver;
-import online.longlian.app.service.resource.ResourceService;
+import online.longlian.app.infra.storage.ResourceService;
 import online.longlian.common.enumeration.Status;
 import online.longlian.common.enumeration.TaskTemplateScope;
 import org.junit.jupiter.api.BeforeEach;

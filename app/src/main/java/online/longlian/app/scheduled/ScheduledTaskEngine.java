@@ -8,7 +8,7 @@ import online.longlian.app.common.result.ResultCode;
 import online.longlian.common.service.DistributedLockService;
 import online.longlian.app.common.util.TraceIdUtil;
 import online.longlian.app.pojo.bo.common.ScheduledTaskDefinitionBO;
-import online.longlian.app.service.scheduled.ScheduledTaskLogService;
+import online.longlian.app.infra.scheduled.ScheduledTaskLogService;
 import online.longlian.common.enumeration.ScheduledTaskStatus;
 import online.longlian.common.enumeration.TriggerSource;
 import org.springframework.context.ApplicationContext;

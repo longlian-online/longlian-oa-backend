@@ -14,7 +14,7 @@ import online.longlian.app.pojo.bo.common.OrganizationMemberDetailsResultBO;
 import online.longlian.app.service.app.project.PlanningAccessPolicy;
 import online.longlian.app.service.organization.OrganizationMembershipService;
 import online.longlian.app.service.app.taskinstance.impl.ProjectMemberSubmissionStats;
-import online.longlian.app.service.resource.ResourceService;
+import online.longlian.app.infra.storage.ResourceService;
 import online.longlian.common.enumeration.Status;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeEach;

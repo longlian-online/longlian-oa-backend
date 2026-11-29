@@ -10,7 +10,7 @@ import online.longlian.app.pojo.bo.open.OpenPageResultBO;
 import online.longlian.app.pojo.bo.open.OpenProjectBO;
 import online.longlian.app.pojo.bo.open.OpenProjectListParamsBO;
 import online.longlian.app.pojo.entity.Project;
-import online.longlian.app.service.resource.ResourceService;
+import online.longlian.app.infra.storage.ResourceService;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;

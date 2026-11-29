@@ -28,7 +28,7 @@ import online.longlian.app.pojo.bo.common.PageResultBO;
  *   <li><b>成员管理</b>：分页查询成员列表（支持搜索/筛选），启用/禁用成员状态</li>
  *   <li><b>任务统计</b>：查看成员在各基础任务上的提交进度</li>
  *   <li><b>邀请码</b>：生成组织加入邀请码，内部通过
- *       {@link online.longlian.app.service.otp.OTPServiceFactory OTP 策略工厂} 管理生命周期</li>
+ *       {@link online.longlian.app.infra.otp.OTPServiceFactory OTP 策略工厂} 管理生命周期</li>
  * </ol>
  */
 public interface OrganizationMemberService {

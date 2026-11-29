@@ -2,7 +2,7 @@ package online.longlian.app.scheduled.task;
 
 import online.longlian.app.pojo.bo.common.ScheduledTaskDefinitionBO;
 import online.longlian.app.scheduled.ScheduledTask;
-import online.longlian.app.service.outbox.OutboxDispatcher;
+import online.longlian.app.infra.outbox.OutboxDispatcher;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 

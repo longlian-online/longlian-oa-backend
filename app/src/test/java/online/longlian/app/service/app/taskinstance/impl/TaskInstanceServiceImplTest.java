@@ -41,7 +41,7 @@ import online.longlian.app.pojo.bo.app.taskinstance.ItemTaskInstanceResultBO;
 import online.longlian.app.pojo.bo.app.taskinstance.TaskInstanceDetailResultBO;
 import online.longlian.app.service.app.project.PlanningAccessPolicy;
 import online.longlian.app.service.app.project.ProjectService;
-import online.longlian.app.service.audit.UserOperationLogService;
+import online.longlian.app.infra.audit.UserOperationLogService;
 import online.longlian.app.service.organization.OrganizationMembershipService;
 import online.longlian.common.enumeration.Status;
 import online.longlian.common.enumeration.UserOperationType;

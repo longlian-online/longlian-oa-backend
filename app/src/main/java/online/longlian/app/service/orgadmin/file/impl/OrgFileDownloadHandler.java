@@ -19,8 +19,8 @@ import online.longlian.app.pojo.entity.Item;
 import online.longlian.app.pojo.entity.Project;
 import online.longlian.app.pojo.entity.ProjectType;
 import online.longlian.app.pojo.entity.TaskInstance;
-import online.longlian.app.service.resource.ResourceDeprecationService;
-import online.longlian.app.service.resource.ResourceService;
+import online.longlian.app.infra.storage.ResourceDeprecationService;
+import online.longlian.app.infra.storage.ResourceService;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;

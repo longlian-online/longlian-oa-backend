@@ -21,7 +21,7 @@ import online.longlian.app.pojo.bo.open.OpenApiKeyRevokeParamsBO;
 import online.longlian.app.pojo.entity.OpenApiKey;
 import online.longlian.app.pojo.entity.Organization;
 import online.longlian.app.pojo.entity.OrganizationMember;
-import online.longlian.app.service.lock.LockService;
+import online.longlian.app.infra.lock.LockService;
 import online.longlian.common.enumeration.OpenApiKeyStatus;
 import online.longlian.common.enumeration.Status;
 import online.longlian.common.service.DistributedLockService;

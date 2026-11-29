@@ -16,7 +16,7 @@ import online.longlian.app.pojo.bo.common.PageResultBO;
  * <ol>
  *   <li><b>组织列表</b>：分页查询所有组织信息，含头像 URL</li>
  *   <li><b>生成邀请码</b>：通过
- *       {@link online.longlian.app.service.otp.OTPServiceFactory OTP 策略工厂} 生成创建组织的一次性邀请码</li>
+ *       {@link online.longlian.app.infra.otp.OTPServiceFactory OTP 策略工厂} 生成创建组织的一次性邀请码</li>
  *   <li><b>状态管理</b>：启用/禁用组织</li>
  * </ol>
  */

@@ -10,7 +10,7 @@ import online.longlian.app.pojo.bo.admin.StorageStateStatsResultBO;
 import online.longlian.app.pojo.bo.admin.StorageStatsResultBO;
 import online.longlian.app.service.admin.organization.OrganizationService;
 import online.longlian.app.service.admin.storage.StorageStatsService;
-import online.longlian.app.service.resource.ResourceService;
+import online.longlian.app.infra.storage.ResourceService;
 import org.springframework.stereotype.Service;
 
 import java.util.HashMap;

@@ -34,10 +34,10 @@ import online.longlian.app.pojo.bo.orgadmin.member.OrgAdminReviewApplicationPara
 import online.longlian.app.pojo.bo.common.PageResultBO;
 import online.longlian.app.pojo.entity.*;
 import online.longlian.app.service.app.mytask.ClaimedTaskLoadService;
-import online.longlian.app.service.lock.LockService;
+import online.longlian.app.infra.lock.LockService;
 import online.longlian.app.service.orgadmin.member.OrganizationMemberService;
-import online.longlian.app.service.otp.OneTimePasswordService;
-import online.longlian.app.service.otp.OTPServiceFactory;
+import online.longlian.app.infra.otp.OneTimePasswordService;
+import online.longlian.app.infra.otp.OTPServiceFactory;
 import online.longlian.common.enumeration.OTPStatus;
 import online.longlian.common.enumeration.OTPType;
 import online.longlian.common.enumeration.Status;

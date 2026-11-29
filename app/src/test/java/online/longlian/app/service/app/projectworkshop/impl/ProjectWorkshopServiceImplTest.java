@@ -11,7 +11,7 @@ import online.longlian.app.pojo.bo.app.tasktemplate.WorkshopTaskTemplateNodeCrea
 import online.longlian.app.pojo.bo.common.PageParamsBO;
 import online.longlian.app.pojo.entity.TaskTemplateNode;
 import online.longlian.app.service.orgadmin.basetask.BaseTaskService;
-import online.longlian.app.service.lock.LockService;
+import online.longlian.app.infra.lock.LockService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

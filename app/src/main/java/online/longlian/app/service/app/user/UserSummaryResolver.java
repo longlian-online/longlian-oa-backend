@@ -4,8 +4,8 @@ import lombok.RequiredArgsConstructor;
 import online.longlian.app.mapper.UserMapper;
 import online.longlian.app.pojo.bo.common.UserSummaryBO;
 import online.longlian.app.pojo.entity.User;
-import online.longlian.app.service.resource.ImageResizePreset;
-import online.longlian.app.service.resource.ResourceService;
+import online.longlian.app.infra.storage.ImageResizePreset;
+import online.longlian.app.infra.storage.ResourceService;
 import org.springframework.stereotype.Component;
 
 import java.util.Collection;

@@ -23,7 +23,7 @@ import online.longlian.app.service.app.projectworkshop.ProjectWorkshopService;
 import online.longlian.common.enumeration.Status;
 import online.longlian.common.enumeration.TaskTemplateScope;
 import online.longlian.app.service.orgadmin.basetask.BaseTaskService;
-import online.longlian.app.service.lock.LockService;
+import online.longlian.app.infra.lock.LockService;
 import online.longlian.common.service.DistributedLockService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

@@ -14,7 +14,7 @@ import online.longlian.app.pojo.entity.TaskInstance;
 import online.longlian.app.pojo.bo.common.ResourceBindBatchParamsBO;
 import online.longlian.app.service.organization.MemberSubmissionStatisticsService;
 import online.longlian.app.service.taskform.TaskFormService;
-import online.longlian.app.service.resource.ResourceService;
+import online.longlian.app.infra.storage.ResourceService;
 import online.longlian.common.enumeration.TaskInstanceStatus;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeEach;

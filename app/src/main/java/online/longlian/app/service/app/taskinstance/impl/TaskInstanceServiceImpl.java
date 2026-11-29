@@ -27,7 +27,7 @@ import online.longlian.app.pojo.bo.app.taskinstance.TaskSubmissionVersionsParams
 import online.longlian.app.service.app.notification.InboxNotificationService;
 import online.longlian.app.service.app.project.ProjectService;
 import online.longlian.app.service.app.taskinstance.TaskInstanceService;
-import online.longlian.app.service.audit.UserOperationLogService;
+import online.longlian.app.infra.audit.UserOperationLogService;
 import online.longlian.app.service.organization.OrganizationMembershipService;
 import online.longlian.common.enumeration.InboxNotificationKind;
 import online.longlian.common.enumeration.UserOperationType;

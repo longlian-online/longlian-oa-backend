@@ -5,7 +5,7 @@ import online.longlian.app.pojo.bo.common.ResourceCreateParamsBO;
 import online.longlian.app.pojo.bo.common.ResourceCreateResultBO;
 import online.longlian.app.pojo.bo.open.OpenFileCreateParamsBO;
 import online.longlian.app.pojo.bo.open.OpenFileCreateResultBO;
-import online.longlian.app.service.resource.ResourceService;
+import online.longlian.app.infra.storage.ResourceService;
 import org.springframework.stereotype.Service;
 
 /**

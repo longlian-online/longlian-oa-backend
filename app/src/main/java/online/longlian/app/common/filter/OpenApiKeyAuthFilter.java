@@ -13,7 +13,7 @@ import online.longlian.app.common.security.OpenApiPrincipal;
 import online.longlian.app.common.security.RequestAuthenticationException;
 import online.longlian.app.pojo.bo.open.OpenApiKeyAuthResultBO;
 import online.longlian.app.service.open.OpenApiKeyService;
-import online.longlian.app.service.open.OpenApiRateLimitService;
+import online.longlian.app.infra.ratelimit.OpenApiRateLimitService;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;

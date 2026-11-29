@@ -10,7 +10,7 @@ import online.longlian.app.pojo.entity.OrganizationMember;
 import online.longlian.app.pojo.entity.User;
 import online.longlian.app.service.app.mytask.ClaimedTaskLoadService;
 import online.longlian.app.service.app.user.UserSummaryResolver;
-import online.longlian.app.service.resource.ResourceService;
+import online.longlian.app.infra.storage.ResourceService;
 import online.longlian.common.enumeration.ApplicationType;
 import online.longlian.common.enumeration.Status;
 import org.junit.jupiter.api.BeforeEach;

@@ -6,7 +6,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.pojo.bo.common.CaptchaConfigResultBO;
 import online.longlian.app.pojo.vo.common.CaptchaConfigVO;
-import online.longlian.app.service.captcha.CaptchaService;
+import online.longlian.app.infra.captcha.CaptchaService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;

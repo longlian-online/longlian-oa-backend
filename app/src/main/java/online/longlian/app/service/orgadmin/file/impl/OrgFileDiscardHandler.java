@@ -6,7 +6,7 @@ import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.mapper.TaskInstanceMapper;
 import online.longlian.app.pojo.bo.orgadmin.file.OrgFileDiscardParamsBO;
 import online.longlian.app.pojo.entity.TaskInstance;
-import online.longlian.app.service.resource.ResourceDeprecationService;
+import online.longlian.app.infra.storage.ResourceDeprecationService;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 

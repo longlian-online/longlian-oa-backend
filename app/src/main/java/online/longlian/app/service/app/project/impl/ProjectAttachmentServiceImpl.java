@@ -19,7 +19,7 @@ import online.longlian.app.pojo.entity.ProjectAttachment;
 import online.longlian.app.service.app.project.ProjectAttachmentService;
 import online.longlian.app.service.app.project.ProjectService;
 import online.longlian.app.service.app.user.UserService;
-import online.longlian.app.service.resource.ResourceService;
+import online.longlian.app.infra.storage.ResourceService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
