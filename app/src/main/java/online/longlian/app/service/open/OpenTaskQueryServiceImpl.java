@@ -1,54 +1,35 @@
 package online.longlian.app.service.open;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import lombok.RequiredArgsConstructor;
-import online.longlian.app.mapper.ItemMapper;
-import online.longlian.app.mapper.ItemTaskNodeMapper;
-import online.longlian.app.mapper.ProjectMapper;
-import online.longlian.app.mapper.TaskInstanceMapper;
-import online.longlian.app.mapper.TaskSubmissionMapper;
-import online.longlian.app.pojo.bo.app.taskinstance.ItemStageNodeStatusBO;
+import online.longlian.app.pojo.bo.app.taskinstance.TaskAttachmentResultBO;
 import online.longlian.app.pojo.bo.app.taskinstance.TaskInstanceDetailParamsBO;
 import online.longlian.app.pojo.bo.app.taskinstance.TaskInstanceDetailResultBO;
-import online.longlian.app.pojo.bo.app.taskinstance.TaskSubmissionVersionsParamsBO;
 import online.longlian.app.pojo.bo.app.taskinstance.TaskSubmissionVersionResultBO;
+import online.longlian.app.pojo.bo.app.taskinstance.TaskSubmissionVersionsParamsBO;
 import online.longlian.app.pojo.bo.open.OpenSubmissionFieldBO;
 import online.longlian.app.pojo.bo.open.OpenSubmissionFileBO;
 import online.longlian.app.pojo.bo.open.OpenSubmissionVersionBO;
-import online.longlian.app.pojo.bo.app.taskinstance.TaskAttachmentResultBO;
-import online.longlian.app.pojo.bo.app.taskinstance.TaskInstanceDetailParamsBO;
 import online.longlian.app.pojo.bo.open.OpenTaskDetailBO;
 import online.longlian.app.pojo.bo.open.OpenTaskDetailParamsBO;
 import online.longlian.app.pojo.bo.open.OpenTaskParticipantBO;
 import online.longlian.app.pojo.bo.open.OpenTaskSubmissionBO;
 import online.longlian.app.pojo.bo.open.OpenTaskSubmissionsParamsBO;
-import online.longlian.app.pojo.entity.Item;
-import online.longlian.app.pojo.entity.ItemTaskNode;
-import online.longlian.app.pojo.entity.Project;
 import online.longlian.app.pojo.entity.TaskInstance;
-import online.longlian.app.pojo.entity.TaskSubmission;
+import online.longlian.app.service.app.taskinstance.TaskInstanceReadSupport;
 import online.longlian.app.service.app.taskinstance.TaskInstanceService;
-import online.longlian.app.service.app.taskstage.SlotLabels;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 
 /**
- * 开放面任务实例查询。
- * 跨模块只读（standard #9）：开放面是跨领域的查询域，详情的提交字段与附件展示
- * 复用站内 {@link TaskInstanceService}（含 item→project→org 归属校验，跨组织一律 404）；
- * 标识、槽位、版本数是本域查询所需的一次性补充读取，不在任务域另设无业务含义的方法。
+ * 开放面任务实例查询：复用任务域服务与只读支撑，只做字段裁剪与结构转换。
  */
 @Service
 @RequiredArgsConstructor
 public class OpenTaskQueryServiceImpl implements OpenTaskQueryService {
 
     private final TaskInstanceService taskInstanceService;
-    private final TaskInstanceMapper taskInstanceMapper;
-    private final TaskSubmissionMapper taskSubmissionMapper;
-    private final ItemTaskNodeMapper itemTaskNodeMapper;
-    private final ItemMapper itemMapper;
-    private final ProjectMapper projectMapper;
+    private final TaskInstanceReadSupport taskInstanceReadSupport;
 
     @Override
     public OpenTaskDetailBO getTaskDetail(OpenTaskDetailParamsBO params) {
@@ -59,14 +40,8 @@ public class OpenTaskQueryServiceImpl implements OpenTaskQueryService {
                         .orgId(params.orgId())
                         .build());
 
-        TaskInstance instance = taskInstanceMapper.selectById(params.instanceId());
-        ItemTaskNode node = itemTaskNodeMapper.selectById(instance.getItemTaskNodeId());
-        Item item = itemMapper.selectById(instance.getItemId());
-        Project project = projectMapper.selectById(instance.getProjectId());
-        SlotLabels.Position slot = SlotLabels.of(instance.getItemTaskNodeId(),
-                taskInstanceMapper.selectItemStageNodeStatuses(List.of(instance.getItemId())));
-        Long submissionCount = taskSubmissionMapper.selectCount(new LambdaQueryWrapper<TaskSubmission>()
-                .eq(TaskSubmission::getTaskInstanceId, params.instanceId()));
+        TaskInstanceReadSupport.TaskMetadata meta = taskInstanceReadSupport.loadTaskMetadata(params.instanceId());
+        TaskInstance instance = meta.instance();
 
         TaskInstanceDetailResultBO.TaskSummaryResultBO task = detail.getTask();
         TaskInstanceDetailResultBO.TaskSubmissionResultBO submission = detail.getSubmission();
@@ -74,19 +49,19 @@ public class OpenTaskQueryServiceImpl implements OpenTaskQueryService {
                 params.instanceId(),
                 task.name(),
                 task.stage(),
-                slot.slotIndex(),
-                slot.slotTotal(),
-                slot.serialStep(),
+                meta.slot().slotIndex(),
+                meta.slot().slotTotal(),
+                meta.slot().serialStep(),
                 instance.getItemId(),
-                item == null ? null : item.getTitle(),
+                meta.itemTitle(),
                 instance.getProjectId(),
-                project == null ? null : project.getTitle(),
+                meta.projectTitle(),
                 instance.getStatus(),
                 instance.getRevision(),
                 toParticipant(task.assignee()),
                 new OpenTaskSubmissionBO(
                         submission.state(), submission.submittedAt(), toFields(submission.fields())),
-                submissionCount == null ? 0 : submissionCount);
+                meta.submissionCount());
     }
 
     @Override

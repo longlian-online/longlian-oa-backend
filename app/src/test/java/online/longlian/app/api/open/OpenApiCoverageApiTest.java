@@ -218,21 +218,21 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
         TaskInstanceService taskInstanceService = mock(TaskInstanceService.class);
         TaskInstanceMapper taskInstanceMapper = mock(TaskInstanceMapper.class);
         TaskSubmissionMapper taskSubmissionMapper = mock(TaskSubmissionMapper.class);
-        ItemTaskNodeMapper itemTaskNodeMapper = mock(ItemTaskNodeMapper.class);
         ItemMapper itemMapper = mock(ItemMapper.class);
         ProjectMapper projectMapper = mock(ProjectMapper.class);
-        OpenTaskQueryServiceImpl service = new OpenTaskQueryServiceImpl(
-                taskInstanceService, taskInstanceMapper, taskSubmissionMapper, itemTaskNodeMapper, itemMapper, projectMapper);
+        online.longlian.app.service.app.taskinstance.TaskInstanceReadSupport readSupport =
+                new online.longlian.app.service.app.taskinstance.TaskInstanceReadSupport(
+                        taskInstanceMapper, taskSubmissionMapper, itemMapper, projectMapper);
+        OpenTaskQueryServiceImpl service = new OpenTaskQueryServiceImpl(taskInstanceService, readSupport);
 
         TaskInstance instance = TaskInstance.builder()
                 .id(1L).projectId(2L).itemId(3L).itemTaskNodeId(4L).revision(5L)
                 .build();
         when(taskInstanceMapper.selectById(1L)).thenReturn(instance);
-        when(itemTaskNodeMapper.selectById(4L)).thenReturn(mock(ItemTaskNode.class));
         when(itemMapper.selectById(3L)).thenReturn(mock(Item.class));
         when(projectMapper.selectById(2L)).thenReturn(mock(Project.class));
         when(taskInstanceMapper.selectItemStageNodeStatuses(anyList())).thenReturn(List.of());
-        when(taskSubmissionMapper.selectCount(any())).thenReturn(0L);
+        when(taskSubmissionMapper.countByTaskInstanceId(1L)).thenReturn(0L);
 
         // 详情：无接取人（assignee null）、未提交（fields null）
         TaskInstanceDetailResultBO unclaimed = new TaskInstanceDetailResultBO();
@@ -357,8 +357,10 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
         ItemMapper itemMapper = mock(ItemMapper.class);
         ProjectMapper projectMapper = mock(ProjectMapper.class);
         TaskSubmissionMapper taskSubmissionMapper = mock(TaskSubmissionMapper.class);
-        OpenTaskCommandServiceImpl service = new OpenTaskCommandServiceImpl(
-                taskInstanceService, taskInstanceMapper, itemMapper, projectMapper, taskSubmissionMapper);
+        online.longlian.app.service.app.taskinstance.TaskInstanceReadSupport readSupport =
+                new online.longlian.app.service.app.taskinstance.TaskInstanceReadSupport(
+                        taskInstanceMapper, taskSubmissionMapper, itemMapper, projectMapper);
+        OpenTaskCommandServiceImpl service = new OpenTaskCommandServiceImpl(taskInstanceService, readSupport);
 
         TaskInstance instance = TaskInstance.builder().id(1L).itemId(3L).projectId(2L).revision(5L).build();
         when(taskInstanceMapper.selectById(1L)).thenReturn(instance);
@@ -383,7 +385,7 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
         // 提交后回查不到版本记录：整笔回滚语义下的内部一致性守卫
         when(projectMapper.selectById(2L)).thenReturn(Project.builder().id(2L).orgId(ORG_ID)
                 .resourceStatus(online.longlian.common.enumeration.Status.ENABLED).build());
-        when(taskSubmissionMapper.selectOne(any())).thenReturn(null);
+        when(taskSubmissionMapper.selectLatestVersionNoForUpdate(1L)).thenReturn(null);
         assertThatThrownBy(() -> service.submitTask(new online.longlian.app.pojo.bo.open.OpenTaskSubmitParamsBO(
                 1L, USER_ID, ORG_ID, Map.of())))
                 .isInstanceOf(AppException.class)
