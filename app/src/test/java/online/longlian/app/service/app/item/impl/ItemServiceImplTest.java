@@ -24,6 +24,7 @@ import online.longlian.app.pojo.bo.app.item.ItemListParamsBO;
 import online.longlian.app.pojo.bo.app.item.ItemReorderParamsBO;
 import online.longlian.app.pojo.bo.app.item.ItemSortUpdateBO;
 import online.longlian.app.pojo.bo.app.project.ProjectAccessResultBO;
+import online.longlian.app.service.app.itemtaskflow.ItemTaskFlowInitializer;
 import online.longlian.app.service.app.notification.InboxNotificationService;
 import online.longlian.app.service.app.project.ProjectService;
 import online.longlian.app.service.organization.OrganizationMembershipService;
@@ -86,10 +87,13 @@ class ItemServiceImplTest {
     void setUp() {
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), TaskSubmission.class);
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), Item.class);
-        service = new ItemServiceImpl(projectMapper, itemMapper, itemTaskFlowMapper, itemTaskNodeMapper,
-                taskTemplateMapper, taskTemplateNodeMapper, baseTaskMapper, taskInstanceMapper,
-                taskSubmissionMapper, Clock.systemUTC(), itemQueryBuilder, itemAssembler, projectService,
+        ItemTaskFlowInitializer flowInitializer = new ItemTaskFlowInitializer(
+                itemTaskFlowMapper, itemTaskNodeMapper, taskTemplateMapper, taskTemplateNodeMapper,
+                baseTaskMapper, taskInstanceMapper, Clock.systemUTC(), projectService,
                 organizationMembershipService, inboxNotificationService);
+        service = new ItemServiceImpl(projectMapper, itemMapper, itemTaskFlowMapper, itemTaskNodeMapper,
+                taskTemplateMapper, taskInstanceMapper, taskSubmissionMapper, Clock.systemUTC(),
+                itemQueryBuilder, itemAssembler, projectService, flowInitializer);
         lenient().when(taskSubmissionMapper.selectItemIdsWithSubmissionHistory(any())).thenReturn(List.of());
         lenient().when(projectService.lockEnabledProject(any())).thenReturn(new ProjectAccessResultBO(1L));
     }

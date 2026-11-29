@@ -555,11 +555,14 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
         var projectService = mock(online.longlian.app.service.app.project.ProjectService.class);
         var organizationMembershipService = mock(online.longlian.app.service.organization.OrganizationMembershipService.class);
         var inboxNotificationService = mock(online.longlian.app.service.app.notification.InboxNotificationService.class);
+        var flowInitializer = new online.longlian.app.service.app.itemtaskflow.ItemTaskFlowInitializer(
+                itemTaskFlowMapper, itemTaskNodeMapper, taskTemplateMapper, taskTemplateNodeMapper,
+                baseTaskMapper, taskInstanceMapper, Clock.systemDefaultZone(), projectService,
+                organizationMembershipService, inboxNotificationService);
         var service = new online.longlian.app.service.app.item.impl.ItemServiceImpl(
                 projectMapper, itemMapper, itemTaskFlowMapper, itemTaskNodeMapper, taskTemplateMapper,
-                taskTemplateNodeMapper, baseTaskMapper, taskInstanceMapper, taskSubmissionMapper,
-                Clock.systemDefaultZone(), itemQueryBuilder, itemAssembler, projectService,
-                organizationMembershipService, inboxNotificationService);
+                taskInstanceMapper, taskSubmissionMapper, Clock.systemDefaultZone(),
+                itemQueryBuilder, itemAssembler, projectService, flowInitializer);
 
         // 空清单直接返回，不查节点表
         assertThat(service.listItemStageSorts(List.of())).isEmpty();
