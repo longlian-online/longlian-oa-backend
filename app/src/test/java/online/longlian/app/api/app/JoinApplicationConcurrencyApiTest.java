@@ -9,7 +9,7 @@ import online.longlian.app.mapper.OrganizationMemberMapper;
 import online.longlian.app.pojo.entity.OrganizationMember;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -28,9 +28,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 
 class JoinApplicationConcurrencyApiTest extends BaseApiTest {
-    @SpyBean private OrganizationMapper organizations;
-    @SpyBean private GroupApplicationMapper applications;
-    @SpyBean private OrganizationMemberMapper members;
+    @MockitoSpyBean private OrganizationMapper organizations;
+    @MockitoSpyBean private GroupApplicationMapper applications;
+    @MockitoSpyBean private OrganizationMemberMapper members;
     @Autowired private SqlSessionTemplate sqlSession;
     private String managerToken;
 

@@ -31,4 +31,17 @@ class EmailNotificationServiceUnitTest {
                 .contains(HtmlUtils.htmlEscape(displayName))
                 .doesNotContain(displayName);
     }
+
+    @Test
+    void shouldThrowWhenTemplateMissing() {
+        org.springframework.core.io.ResourceLoader loader = org.mockito.Mockito.mock(org.springframework.core.io.ResourceLoader.class);
+        org.springframework.core.io.Resource missing = org.mockito.Mockito.mock(org.springframework.core.io.Resource.class);
+        org.mockito.Mockito.when(missing.exists()).thenReturn(false);
+        org.mockito.Mockito.when(loader.getResource("classpath:missing.html")).thenReturn(missing);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new EmailNotificationService(
+                org.mockito.Mockito.mock(MailUtil.class), loader, "no-reply@example.com", "LongLian", "classpath:missing.html"))
+                .isInstanceOf(RuntimeException.class)
+                .hasMessageContaining("加载邮件HTML模板失败");
+    }
 }

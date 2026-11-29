@@ -3,6 +3,7 @@ package online.longlian.app.api.open;
 import online.longlian.app.common.exception.AppException;
 import io.restassured.response.Response;
 import online.longlian.app.api.BaseApiTest;
+import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.common.util.OpenCursorCodec;
 import online.longlian.app.common.util.OpenIdempotencySupport;
 import online.longlian.app.pojo.bo.workflow.mytask.MyTaskKeysetParamsBO;
@@ -154,7 +155,7 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
                 .contentType("application/json").body("{}")
                 .post("/admin/scheduled-tasks/idempotency-record-cleanup/trigger").then()
                 .statusCode(200)
-                .body("code", equalTo(0));
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
     }
 
     @Test

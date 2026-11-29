@@ -84,4 +84,12 @@ class UserOperationLogServiceTest {
                 UserOperationType.TASK_REJECT, Map.of("action", "OWNER_REJECT")))
                 .isSameAs(failure);
     }
+
+    @Test
+    void shouldSwallowInsertFailureOnAsyncLog() {
+        when(mapper.insert(any(UserOperationLog.class))).thenThrow(new RuntimeException("db down"));
+
+        org.assertj.core.api.Assertions.assertThatCode(() -> service.log(1L, 2L, 3L, UserOperationType.TASK_CLAIM, null))
+                .doesNotThrowAnyException();
+    }
 }

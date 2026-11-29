@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.awaitility.Awaitility;
 
 import java.sql.Connection;
@@ -31,7 +31,7 @@ import static org.mockito.Mockito.verify;
 class NotificationApiTest extends BaseApiTest {
     @Autowired StorageProperties storageProperties;
     @Autowired OutboxDispatcher outboxDispatcher;
-    @MockBean MailUtil mailUtil;
+    @MockitoBean MailUtil mailUtil;
     String owner;
     String worker;
     String next;
@@ -352,7 +352,7 @@ class NotificationApiTest extends BaseApiTest {
                 Long.toString(base+5),Long.toString(base+4),Long.toString(base+3),Long.toString(base+2),Long.toString(base+1));
         second.then().body("data.hasNext",equalTo(false)).body("data.unreadCount",equalTo(26));
         authRequest(owner,1).queryParam("beforeCreatedAt",SAME_TIME).queryParam("beforeId",Long.toString(base+1)).queryParam("beforeUnread",true).get(INBOX)
-                .then().body("code",equalTo(0)).body("data.list",empty()).body("data.unreadCount",equalTo(26));
+                .then().body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.list",empty()).body("data.unreadCount",equalTo(26));
     }
 
     @Test
@@ -392,7 +392,7 @@ class NotificationApiTest extends BaseApiTest {
         assertThat(authRequest(owner,2).put(INBOX+"/10001/read").jsonPath().getInt("code")).isEqualTo(ResultCode.DATA_NOT_EXIT.getCode());
         Response first=authRequest(owner,1).put(INBOX+"/10001/read");success(first);
         String time=first.jsonPath().getString("data.readAt");
-        authRequest(owner,1).put(INBOX+"/10001/read").then().body("code",equalTo(0)).body("data.readAt",equalTo(time));
+        authRequest(owner,1).put(INBOX+"/10001/read").then().body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.readAt",equalTo(time));
         list(owner).then().body("data.list.size()",equalTo(20)).body("data.unreadCount",equalTo(24));
         success(authRequest(owner,1).put(INBOX+"/read-all"));
         assertThat(count("SELECT COUNT(*) FROM user_notification WHERE org_id=1 AND recipient_user_id=1 AND read_at IS NULL")).isZero();
@@ -490,7 +490,7 @@ class NotificationApiTest extends BaseApiTest {
 
     @Test
     void shouldReturnEmptyInboxAndRejectUnauthorizedOrInactiveMembership() {
-        list(owner).then().body("code",equalTo(0)).body("data.list",empty()).body("data.hasNext",equalTo(false)).body("data.unreadCount",equalTo(0));
+        list(owner).then().body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.list",empty()).body("data.hasNext",equalTo(false)).body("data.unreadCount",equalTo(0));
         for(String path:List.of(INBOX,INBOX+"/status")) {
             assertThat(request().get(path).jsonPath().getInt("code")).isNotZero();
             assertThat(userRequest(owner).get(path).jsonPath().getInt("code")).isNotZero();
@@ -522,7 +522,7 @@ class NotificationApiTest extends BaseApiTest {
     }
     private Response submit(String token,long id) {return authRequest(token,1).body(Map.of("values",Map.of())).post("/app/task/instance/"+id+"/submit");}
     private Response list(String token) {return authRequest(token,1).get(INBOX);}
-    private void success(Response response) {response.then().statusCode(200).body("code",equalTo(0));}
+    private void success(Response response) {response.then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode()));}
     private long count(String sql) {return jdbcTemplate.queryForObject(sql,Long.class);}
     private long submissionId(long instance) {return jdbcTemplate.queryForObject("SELECT id FROM task_submission WHERE task_instance_id=? ORDER BY version_no DESC LIMIT 1",Long.class,instance);}
     private List<Map<String,Object>> notifications() {return jdbcTemplate.queryForList("SELECT * FROM user_notification ORDER BY source_id,trigger_id");}
@@ -532,7 +532,7 @@ class NotificationApiTest extends BaseApiTest {
         String json=payload instanceof byte[] bytes ? new String(bytes, java.nio.charset.StandardCharsets.UTF_8) : String.valueOf(payload);
         return JSONObject.parseObject(json);
     }
-    private void status(String token,long org,boolean expected) {authRequest(token,org).get(INBOX+"/status").then().body("code",equalTo(0)).body("data.hasUnread",equalTo(expected));}
+    private void status(String token,long org,boolean expected) {authRequest(token,org).get(INBOX+"/status").then().body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.hasUnread",equalTo(expected));}
     private void assertUnavailable(Response response,int index) {
         var notification=response.jsonPath().getMap("data.list["+index+"]");
         assertThat(notification).containsEntry("source",null).containsEntry("thumbnailUrl",null);

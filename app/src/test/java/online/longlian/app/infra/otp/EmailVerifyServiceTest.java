@@ -219,6 +219,25 @@ class EmailVerifyServiceTest {
         }).when(emailVerifyOtpMapper).insert(any(EmailVerifyOtp.class));
     }
 
+    @Test
+    void shouldRejectBlankEmailAndFrequentSend() {
+        EmailVerifyService localService = new EmailVerifyService(
+                oneTimePasswordService, emailVerifyOtpMapper, userMapper,
+                org.mockito.Mockito.mock(EmailVerifyCodeAsyncSender.class),
+                Clock.fixed(java.time.Instant.parse("2026-11-29T10:00:00Z"), java.time.ZoneOffset.UTC));
+        assertThatThrownBy(() -> localService.generate(OTPGenerateContextBO.builder()
+                .receiver("   ").businessType(EmailVerifyBusinessType.REGISTER).build()))
+                .isInstanceOf(online.longlian.app.common.exception.AppException.class)
+                .extracting("code").isEqualTo(online.longlian.app.common.result.ResultCode.OPERATION_FAIL.getCode());
+
+        when(userMapper.selectCount(any())).thenReturn(0L);
+        when(emailVerifyOtpMapper.selectCount(any())).thenReturn(1L);
+        assertThatThrownBy(() -> localService.generate(OTPGenerateContextBO.builder()
+                .receiver("test@example.com").businessType(EmailVerifyBusinessType.REGISTER).build()))
+                .isInstanceOf(online.longlian.app.common.exception.AppException.class)
+                .hasMessageContaining("发送验证码过于频繁");
+    }
+
     private OTPGenerateContextBO params() {
         return params(EmailVerifyBusinessType.LOGIN);
     }

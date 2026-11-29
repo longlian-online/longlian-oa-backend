@@ -312,7 +312,7 @@ public class TaskPlazaApiTest extends BaseApiTest {
 
         Response response = authRequest(token).get("/app/task/instance/plaza");
 
-        response.then().statusCode(200).body("code", equalTo(0));
+        response.then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode()));
         String thumbnailUrl = response.path("data.list.find { it.projectId == '4001' }.thumbnailUrl");
         String coverUrl = response.path("data.list.find { it.projectId == '4001' }.coverUrl");
         Object absentThumbnail = response.path("data.list.find { it.projectId == '4002' }.thumbnailUrl");
@@ -333,7 +333,7 @@ public class TaskPlazaApiTest extends BaseApiTest {
 
         response.then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.total", equalTo(2))
                 .body("data.list.size()", equalTo(2))
                 // 等待最久的企划B排第一
@@ -385,7 +385,7 @@ public class TaskPlazaApiTest extends BaseApiTest {
 
         response.then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 // 最新发布优先：刚刚创建的企划A排第一
                 .body("data.list[0].projectId", equalTo("4001"))
                 .body("data.list[1].projectId", equalTo("4002"));
@@ -408,7 +408,7 @@ public class TaskPlazaApiTest extends BaseApiTest {
 
         response.then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.list[0].projectId", equalTo("4002"))
                 .body("data.list[0].pendingCount", equalTo(3))
                 .body("data.list[1].projectId", equalTo("4001"));
@@ -423,7 +423,7 @@ public class TaskPlazaApiTest extends BaseApiTest {
 
         response.then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 // 第04话阶段2（嵌字，实例4003）未解锁，不返回
                 .body("data.list[1].tasks[0].instanceId", equalTo("4002"))
                 .body("data.list[1].tasks.size()", equalTo(2));
@@ -440,7 +440,7 @@ public class TaskPlazaApiTest extends BaseApiTest {
 
         response.then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.total", equalTo(1))
                 .body("data.list[0].projectId", equalTo("4001"))
                 .body("data.list[0].tasks.size()", equalTo(1))
@@ -458,7 +458,7 @@ public class TaskPlazaApiTest extends BaseApiTest {
 
         response.then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.total", equalTo(1))
                 .body("data.list[0].projectId", equalTo("4002"));
     }
@@ -472,13 +472,13 @@ public class TaskPlazaApiTest extends BaseApiTest {
         String token = loginAs("plazauser", "123456");
 
         authRequest(token).queryParam("projectType", name).get("/app/task/instance/plaza")
-                .then().statusCode(200).body("code", equalTo(0))
+                .then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.total", equalTo(1)).body("data.list[0].projectId", equalTo("4002"));
         authRequest(token).queryParam("projectType", name).get("/app/projects")
-                .then().statusCode(200).body("code", equalTo(0))
+                .then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.total", equalTo(1)).body("data.list[0].id", equalTo("4002"));
         authRequest(token).body(Map.of("projectType", name)).post("/app/workshop/list")
-                .then().statusCode(200).body("code", equalTo(0))
+                .then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.total", equalTo(1)).body("data.list[0].id", equalTo("4002"));
     }
 
@@ -514,7 +514,7 @@ public class TaskPlazaApiTest extends BaseApiTest {
                 .get("/app/task/instance/plaza")
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.total", equalTo(3))
                 .body("data.list.size()", equalTo(2))
                 .body("data.list[0].projectId", equalTo("4002"))
@@ -526,7 +526,7 @@ public class TaskPlazaApiTest extends BaseApiTest {
                 .get("/app/task/instance/plaza")
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.total", equalTo(3))
                 .body("data.list.size()", equalTo(1))
                 .body("data.list[0].projectId", equalTo("4001"));
@@ -547,7 +547,7 @@ public class TaskPlazaApiTest extends BaseApiTest {
 
         response.then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.total", equalTo(2));
     }
 
@@ -562,7 +562,7 @@ public class TaskPlazaApiTest extends BaseApiTest {
 
         response.then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.total", equalTo(0))
                 .body("data.list.size()", equalTo(0));
     }

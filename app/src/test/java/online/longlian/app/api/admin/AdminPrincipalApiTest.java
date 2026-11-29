@@ -5,7 +5,7 @@ import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.common.security.AdminAuthenticationStrategy;
 import online.longlian.app.common.security.AdminUserDetails;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.security.core.Authentication;
 
 import java.util.concurrent.atomic.AtomicReference;
@@ -15,7 +15,7 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.mockito.Mockito.doAnswer;
 
 class AdminPrincipalApiTest extends BaseApiTest {
-    @SpyBean
+    @MockitoSpyBean
     private AdminAuthenticationStrategy strategy;
 
     /** 登录和已认证的管理操作不应在认证主体中携带密码。 */

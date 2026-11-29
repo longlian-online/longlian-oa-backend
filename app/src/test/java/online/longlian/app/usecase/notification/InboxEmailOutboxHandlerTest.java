@@ -368,8 +368,38 @@ class InboxEmailOutboxHandlerTest {
     }
     @Test
     void shouldRejectWebUrlThatIsNotAnOrigin() {
+        assertThatThrownBy(() -> handler(new DefaultResourceLoader(), DISPLAY_NAME, " "))
+                .isInstanceOf(IllegalStateException.class).hasMessage("longlian.web-url 无效");
+        assertThatThrownBy(() -> handler(new DefaultResourceLoader(), DISPLAY_NAME, "${web-url}"))
+                .isInstanceOf(IllegalStateException.class).hasMessage("longlian.web-url 无效");
+        assertThatThrownBy(() -> handler(new DefaultResourceLoader(), DISPLAY_NAME, "http://["))
+                .isInstanceOf(IllegalStateException.class).hasMessage("longlian.web-url 无效");
         assertThatThrownBy(() -> handler(new DefaultResourceLoader(), DISPLAY_NAME, "https://user:secret@oa.example/app?x=1"))
                 .isInstanceOf(IllegalStateException.class).hasMessage("longlian.web-url 无效");
+    }
+
+    @Test
+    void shouldRejectInvalidTemplatePlaceholdersAndUnavailableTaskSource() throws Exception {
+        assertThatThrownBy(() -> handler(inlineTemplate("<html>${displayName}</html>"), DISPLAY_NAME))
+                .isInstanceOf(IllegalStateException.class).hasMessage("站内通知邮件模板缺失");
+        assertThatThrownBy(() -> handler(inlineTemplate("<html>${link}</html>${link}"), DISPLAY_NAME))
+                .isInstanceOf(IllegalStateException.class).hasMessage("站内通知邮件模板缺失");
+
+        when(userService.getEmailNotificationRecipient(4L)).thenReturn(recipient());
+        when(resolver.resolve(any())).thenReturn(Map.of(9L, new NotificationResolvedSourceBO(
+                new NotificationSourceResultBO(null, "企划", null, "项目", new NotificationTaskSlotBO("翻译", 1, 1, null)),
+                List.of())));
+        assertThatThrownBy(() -> handler.deliver(message(InboxNotificationKind.TASK_ASSIGNED, 202L), EXECUTE_TIME))
+                .isInstanceOf(IllegalStateException.class).hasMessage("来源不可用");
+    }
+
+    private static org.springframework.core.io.ResourceLoader inlineTemplate(String html) {
+        return new DefaultResourceLoader() {
+            @Override
+            public org.springframework.core.io.Resource getResource(String location) {
+                return new org.springframework.core.io.ByteArrayResource(html.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+        };
     }
 
     @Test

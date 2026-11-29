@@ -26,7 +26,7 @@ public class AdminManagementApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("msg", equalTo("创建成功"))
                 .body("data", notNullValue());
     }
@@ -62,7 +62,7 @@ public class AdminManagementApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("msg", equalTo("删除成功"));
     }
 
@@ -85,7 +85,7 @@ public class AdminManagementApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.list", notNullValue())
                 .body("data.total", greaterThanOrEqualTo(3));
     }
@@ -110,7 +110,7 @@ public class AdminManagementApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.list.size()", equalTo(2))
                 .body("data.total", greaterThanOrEqualTo(4));
     }

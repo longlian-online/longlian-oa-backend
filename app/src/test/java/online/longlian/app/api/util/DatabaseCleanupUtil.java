@@ -13,9 +13,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Component
@@ -24,6 +27,8 @@ public class DatabaseCleanupUtil {
 
     private final DataSource dataSource;
     private final JdbcTemplate jdbcTemplate;
+    private volatile List<String> cachedTableNames;
+    private volatile String nonEmptyTablesQuery;
 
     public void initSchema() {
         verifyDatabaseConnection();
@@ -93,12 +98,16 @@ public class DatabaseCleanupUtil {
             return;
         }
 
-        // 外键开关是会话级变量：必须在同一个连接上完成「关闭 → TRUNCATE → 恢复」，
-        // 否则连接池分到不同连接时外键检查仍生效，TRUNCATE 会静默失败并污染后续用例。
+        // 外键开关是会话级变量：必须在同一个连接上完成「查非空表 → 关闭外键 → TRUNCATE → 恢复」，
+        // 仅对实际含数据的表执行 TRUNCATE，避免每条用例对 40 张空表触发无谓的 InnoDB DDL。
         try (Connection conn = dataSource.getConnection()) {
+            List<String> nonEmptyTables = findNonEmptyTables(conn);
+            if (nonEmptyTables.isEmpty()) {
+                return;
+            }
             try (Statement statement = conn.createStatement()) {
                 statement.execute("SET FOREIGN_KEY_CHECKS = 0");
-                for (String table : tableNames) {
+                for (String table : nonEmptyTables) {
                     statement.execute("TRUNCATE TABLE `" + table + "`");
                 }
             } finally {
@@ -111,10 +120,32 @@ public class DatabaseCleanupUtil {
         }
     }
 
+    private List<String> findNonEmptyTables(Connection conn) throws SQLException {
+        List<String> nonEmpty = new ArrayList<>();
+        try (Statement statement = conn.createStatement();
+             ResultSet rs = statement.executeQuery(nonEmptyTablesQuery)) {
+            while (rs.next()) {
+                nonEmpty.add(rs.getString(1));
+            }
+        }
+        return nonEmpty;
+    }
+
     private List<String> getAllTableNames() {
-        return jdbcTemplate.query(
+        List<String> names = cachedTableNames;
+        if (names != null && !names.isEmpty()) {
+            return names;
+        }
+        names = jdbcTemplate.query(
                 "SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'",
                 (rs, rowNum) -> rs.getString("table_name")
         );
+        if (!names.isEmpty()) {
+            nonEmptyTablesQuery = names.stream()
+                    .map(t -> "SELECT '" + t + "' AS tbl FROM DUAL WHERE EXISTS (SELECT 1 FROM `" + t + "`)")
+                    .collect(Collectors.joining(" UNION ALL "));
+            cachedTableNames = names;
+        }
+        return names;
     }
 }
