@@ -1,0 +1,43 @@
+package online.longlian.app.service.auth.admin;
+
+import online.longlian.app.common.exception.AppException;
+import online.longlian.app.common.result.ResultCode;
+import online.longlian.app.common.util.JwtUtil;
+import online.longlian.app.mapper.AdminMapper;
+import online.longlian.app.pojo.bo.admin.AdminLogoutParamsBO;
+import online.longlian.app.service.auth.TokenBlacklistService;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@ExtendWith(MockitoExtension.class)
+class AdminSessionServiceTest {
+
+    @Mock
+    private AdminMapper adminMapper;
+    @Mock
+    private PasswordEncoder passwordEncoder;
+    @Mock
+    private JwtUtil jwtUtil;
+    @Mock
+    private TokenBlacklistService tokenBlacklistService;
+
+    private final Clock fixedClock = Clock.fixed(Instant.parse("2026-11-29T10:00:00Z"), ZoneOffset.UTC);
+
+    @Test
+    void shouldRejectNullTokenOnLogout() {
+        AdminSessionService sessionService = new AdminSessionService(
+                adminMapper, passwordEncoder, jwtUtil, tokenBlacklistService, fixedClock);
+        assertThatThrownBy(() -> sessionService.logout(AdminLogoutParamsBO.builder().token(null).build()))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(ResultCode.UNAUTHORIZED.getCode());
+    }
+}

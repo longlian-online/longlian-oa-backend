@@ -245,6 +245,36 @@ public class ResourceServiceTest {
         Mockito.verify(resourceMapper, Mockito.never()).summarizeUsage(Mockito.anyList());
     }
 
+    @Test
+    void shouldSignActivatedOnlyWhenCdnEnabled() {
+        online.longlian.app.common.properties.StorageProperties props = new online.longlian.app.common.properties.StorageProperties();
+        CdnUrlSigner cdnSigner = Mockito.mock(CdnUrlSigner.class);
+        LocalFileUrlSigner localSigner = Mockito.mock(LocalFileUrlSigner.class);
+        ResourceService service = new ResourceService(
+                resourceMapper, storageServiceFactory, cdnSigner, localSigner, props,
+                java.time.Clock.fixed(java.time.Instant.parse("2026-11-29T10:00:00Z"), java.time.ZoneOffset.UTC));
+
+        online.longlian.app.pojo.bo.common.ActivatedResourceResultBO item = new online.longlian.app.pojo.bo.common.ActivatedResourceResultBO(
+                10L, "doc.pdf", 512L, "application/pdf", online.longlian.common.enumeration.StorageType.COS, "task_submit/10.pdf", 1L);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.signActivated(java.util.List.of(item)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("CDN");
+
+        online.longlian.app.common.properties.StorageProperties.CdnConfig cdnCfg = new online.longlian.app.common.properties.StorageProperties.CdnConfig();
+        cdnCfg.setEnabled(true);
+        cdnCfg.setUrlPrefix("https://cdn.example.com");
+        cdnCfg.setAuthKey("secret");
+        cdnCfg.setAuthTtlSeconds(300L);
+        props.setCdn(cdnCfg);
+        Mockito.when(cdnSigner.sign(Mockito.eq("task_submit/10.pdf"), Mockito.any(Long.class)))
+                .thenReturn("https://cdn.example.com/task_submit/10.pdf?sign=1");
+
+        var result = service.signActivated(java.util.List.of(item));
+        assertThat(result).containsKey(10L);
+        assertThat(result.get(10L).readUrl()).isEqualTo("https://cdn.example.com/task_submit/10.pdf?sign=1");
+    }
+
     private void allowCreate() {
         Mockito.when(resourceMapper.insert(Mockito.any(Resource.class))).thenReturn(1);
         Mockito.when(storageServiceFactory.get(Mockito.any())).thenReturn(ossStorageService);

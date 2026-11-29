@@ -108,6 +108,15 @@ class TaskTemplateServiceTest {
         verifyNoInteractions(taskTemplateAssembler);
     }
 
+    @Test
+    void shouldRejectDetailAccessFromWrongOrg() {
+        org.mockito.Mockito.when(taskTemplateMapper.selectById(10L))
+                .thenReturn(online.longlian.app.pojo.entity.TaskTemplate.builder().id(10L).orgId(2L).build());
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.getTaskTemplateDetail(10L, 1L))
+                .isInstanceOf(online.longlian.app.common.exception.AppException.class)
+                .extracting("code").isEqualTo(online.longlian.app.common.result.ResultCode.UNAUTHORIZED_OPERATION.getCode());
+    }
+
     private static TaskTemplateNodeCreateParamsBO node(Long baseTaskId, int sort) {
         return TaskTemplateNodeCreateParamsBO.builder()
                 .baseTaskId(baseTaskId)

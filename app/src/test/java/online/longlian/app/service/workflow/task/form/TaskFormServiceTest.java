@@ -127,6 +127,14 @@ class TaskFormServiceTest {
         }
     }
 
+    @Test
+    void shouldRejectUndefinedFieldInDraft() {
+        var fields = service.parseFields("[{\"key\":\"note\",\"label\":\"备注\",\"type\":\"text\",\"required\":false,\"options\":[]}]");
+        assertThatThrownBy(() -> service.validateDraftValues(fields, java.util.Map.of("unknown", "x")))
+                .isInstanceOf(AppException.class)
+                .hasMessageContaining("未定义字段");
+    }
+
     private TaskFormFieldBO field(String key, String type, boolean required) {
         return new TaskFormFieldBO(key, key, type, required, List.of());
     }

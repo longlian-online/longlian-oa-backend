@@ -63,6 +63,34 @@ class AdminManagementServiceTest {
         assertThat(saved.getValue().getPassword()).isEqualTo("encoded");
     }
 
+    @org.junit.jupiter.api.Test
+    void shouldEnforceOperatorAndSelfDeleteGuards() {
+        when(mapper.selectById(1L)).thenReturn(null);
+        assertThatThrownBy(() -> service.create(params(), 1L))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(online.longlian.app.common.result.ResultCode.DATA_NOT_EXIT.getCode());
+
+        when(mapper.selectById(2L)).thenReturn(Admin.builder().id(2L).role("admin").build());
+        assertThatThrownBy(() -> service.create(params(), 2L))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(online.longlian.app.common.result.ResultCode.UNAUTHORIZED_OPERATION.getCode());
+
+        assertThatThrownBy(() -> service.delete(9L, 1L))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(online.longlian.app.common.result.ResultCode.DATA_NOT_EXIT.getCode());
+
+        assertThatThrownBy(() -> service.delete(9L, 2L))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(online.longlian.app.common.result.ResultCode.UNAUTHORIZED_OPERATION.getCode());
+
+        when(mapper.selectById(3L)).thenReturn(
+                Admin.builder().id(3L).role("root").build(),
+                Admin.builder().id(3L).role("admin").build());
+        assertThatThrownBy(() -> service.delete(3L, 3L))
+                .isInstanceOf(AppException.class)
+                .hasMessageContaining("不能删除自己");
+    }
+
     private AdminCreateParamsBO params() {
         return AdminCreateParamsBO.builder().username("admin").password("123456").build();
     }

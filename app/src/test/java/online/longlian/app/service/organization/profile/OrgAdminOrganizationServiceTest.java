@@ -102,6 +102,14 @@ class OrgAdminOrganizationServiceTest {
         assertThat(wrapperCaptor.getValue().getSqlSet()).contains("avatar_file_id");
     }
 
+    @Test
+    void shouldThrowNotFoundWhenOrganizationMissingOnGetInfo() {
+        org.mockito.Mockito.when(organizationMapper.selectById(99L)).thenReturn(null);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.getOrganizationInfo(99L))
+                .isInstanceOf(online.longlian.app.common.exception.AppException.class)
+                .extracting("code").isEqualTo(online.longlian.app.common.result.ResultCode.DATA_NOT_EXIT.getCode());
+    }
+
     private OrgAdminUpdateOrganizationInfoParamsBO updateParams(Long avatarFileId) {
         return OrgAdminUpdateOrganizationInfoParamsBO.builder()
                 .orgId(1L)
