@@ -17,20 +17,21 @@
 
 ## 包结构
 
-完整目录与各层职责见 [`docs/structure.md`](docs/structure.md)。Controller 按端别组织，Service 按端别与业务域组织，跨端业务位于 Service 顶层；Mapper、POJO 与公共基础设施按各自职责分层。
+完整目录与各层职责见 [`docs/structure.md`](docs/structure.md)。Controller、DTO、VO 按端别组织；业务与技术能力按 **`usecase/`（跨模块编排与聚合视图）→ `service/`（单业务域核心）→ `infra/`（纯技术基础设施）** 单向分层组织；`pojo/bo/` 按业务域组织；Mapper、Entity 与公共基础设施按各自职责分层。
 
 ## 分层架构约定
 
 ```
-Controller → Service(interface) → ServiceImpl → Mapper(interface)（优先 BaseMapper + LambdaQueryWrapper，必要时使用 SQL 注解/XML）
-     ↓            ↓
-   DTO/VO        BO
+Controller → [UseCase（跨模块编排/聚合视图，按需）] → Service（单领域核心）→ Infra（技术能力）→ Mapper
+     ↓                        ↓                              ↓
+   DTO/VO                     BO                             BO
 ```
 
-- Controller 只做参数提取和调用 Service，不做业务逻辑
-- 有接口与实现分离的 Service，接口在业务域根目录、实现在 impl 子包；直接提供能力的具体类可以位于域根
-- Service 层使用 MyBatis Plus 的 `ServiceImpl<Mapper, Entity>` 基类。Service 只处理本领域，跨模块调用对应 Service，不直接使用其他领域的 Mapper。详细规则见 [`docs/standard.md`](docs/standard.md) 的「Service」章节。
-- Mapper 接口继承 MyBatis Plus 的 `BaseMapper<Entity>`；查询优先在 Java 中使用 `LambdaQueryWrapper`，常规查询不另写 SQL 注解或 XML。仅在 Wrapper 无法清晰表达所需 SQL 或有明确性能需求时使用注解/XML，并说明原因；XML 文件同名放在 `resources/mapper/` 下。详细规则见 [`docs/standard.md`](docs/standard.md) 的「Mapper」章节。
+- Controller 只做参数提取、鉴权声明、DTO/BO/VO 转换（含 `controller/open/` 的 OpenAPI 字段裁剪）和调用下层，不做业务逻辑；简单 CRUD 允许直接调用 `service/`，不造无意义的 `usecase/` 透传类
+- **单向依赖（`usecase → service → infra`）**：`infra/` 零业务依赖；`service/` 只处理本领域核心规则，禁止反向依赖 `usecase/`；跨模块编排与页面聚合视图归入 `usecase/`（不含端别透传层），跨模块副作用优先通过 Spring 事务内事件解耦
+- **接口最小化**：仅多实现/策略扩展点（如 `StorageService`、`OTPStrategyService`、`NotificationService`、`OutboxHandler`）定义接口；单一实现的业务类直接作为具体类位于域根目录，域内辅助类使用 package-private 放在同包内，不新建 1:1 空壳接口与 `impl/` 子包
+- **禁止使用 `com.baomidou.mybatisplus.extension.service.impl.ServiceImpl`（及 `IService`）**：所有数据库操作必须在 Mapper 层实现，由业务层调用语义化的 Mapper 方法；业务层不得直接构造 `LambdaQueryWrapper` / `LambdaUpdateWrapper`。详细规则见 [`docs/standard.md`](docs/standard.md) 的「Service」章节。
+- Mapper 接口继承 MyBatis Plus 的 `BaseMapper<Entity>`；常规查询与条件更新优先在 Mapper 的 `default` 方法中使用 `LambdaQueryWrapper` / `LambdaUpdateWrapper`，不另写 SQL 注解或 XML。仅在 Wrapper 无法清晰表达所需 SQL 或有明确性能需求时使用注解/XML，并说明原因；XML 文件同名放在 `resources/mapper/` 下。详细规则见 [`docs/standard.md`](docs/standard.md) 的「Mapper」章节。
 
 ## 数据库变更规范
 
@@ -76,7 +77,12 @@ Result<T>  // code=0 成功, 非0 异常; msg 提示; data 业务数据
 | 通知 | `NotificationManager` + `EmailNotificationService`，异步发送邮件 |
 | 链路追踪 | `TraceIdFilter` 生成 TraceId，OpenTelemetry 自动埋点；API 结果计数是 `ApiResultMetrics`（`app.result`） |
 | 定时任务 | `ScheduledTask` 接口定义任务，`ScheduledTaskEngine` 调度引擎（Spring Cron），手动触发通过 `admin/ScheduledTaskController` |
-| 分布式锁 | `RedissonConfig` 提供 `RedissonClient`，`DistributedLockService` 和 `LockService` 封装业务锁 |
+| 分布式锁 | `RedissonConfig` 提供 `RedissonClient`，`DistributedLockService` 和 `infra/lock/LockService` 封装业务锁 |
+| 事务外异步投递 | `infra/outbox/OutboxService` + `OutboxHandler` 扩展点（如邮件通知投递） |
+| 幂等与限流 | `infra/idempotency/IdempotencyService` / `OpenWriteCommandService`、`infra/ratelimit/OpenApiRateLimitService` |
+| 企划权限与可见性 | `service/project/PlanningAccessPolicy` 统一判定企划可见性、管理者权限与打回权限 |
+| 用户摘要与头像 | `service/user/UserSummaryResolver` 批量查询用户并附带 `ImageResizePreset.AVATAR`（64×64）头像链接，返回 `UserSummaryBO` |
+| 分页结果转换 | `common/util/PageResults` 统一转换 MyBatis Plus `Page` 与 `PageResultBO` |
 
 ## 项目中不具备的基础设施（如需使用需从零搭建）
 

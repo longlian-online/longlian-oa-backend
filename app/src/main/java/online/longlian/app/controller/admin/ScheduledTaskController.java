@@ -10,7 +10,7 @@ import online.longlian.app.pojo.dto.admin.ScheduleTriggerDTO;
 import online.longlian.app.pojo.vo.admin.ScheduledTaskVO;
 import online.longlian.app.scheduled.ScheduledTask;
 import online.longlian.app.scheduled.ScheduledTaskEngine;
-import online.longlian.app.service.scheduled.ScheduledTaskLogService;
+import online.longlian.app.infra.scheduled.ScheduledTaskLogService;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.ArrayList;

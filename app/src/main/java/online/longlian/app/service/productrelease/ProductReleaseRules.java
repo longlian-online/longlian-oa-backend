@@ -5,7 +5,7 @@ import online.longlian.app.common.result.ResultCode;
 
 import java.util.regex.Pattern;
 
-public final class ProductReleaseRules {
+final class ProductReleaseRules {
 
     private static final Pattern VERSION = Pattern.compile("^(0|[1-9]\\d{0,6})\\.(0|[1-9]\\d{0,6})\\.(0|[1-9]\\d{0,6})$");
 

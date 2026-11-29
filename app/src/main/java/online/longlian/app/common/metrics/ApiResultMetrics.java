@@ -10,7 +10,6 @@ import org.springframework.http.server.ServletServerHttpRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerMapping;
 
-import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * HTTP 状态码恒为 200，服务质量只看响应体 {@code Result.code}。

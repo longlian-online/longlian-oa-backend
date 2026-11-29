@@ -1,52 +1,128 @@
 package online.longlian.app.service.admin.organization;
 
+import org.springframework.transaction.annotation.Transactional;
+
+import online.longlian.app.common.enumeration.AdminRole;
+
+import online.longlian.app.pojo.entity.Admin;
+
+import online.longlian.app.mapper.AdminMapper;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import lombok.AllArgsConstructor;
 import lombok.NonNull;
-import online.longlian.app.pojo.bo.admin.AdminGenerateCreateOrgInviteCodeParamsBO;
-import online.longlian.app.pojo.bo.admin.AdminGenerateInviteCodeResultBO;
-import online.longlian.app.pojo.bo.admin.AdminOrganizationListParamsBO;
-import online.longlian.app.pojo.bo.admin.AdminOrganizationListResultBO;
-import online.longlian.app.pojo.bo.admin.AdminOrganizationIdentityBO;
-import online.longlian.app.pojo.bo.admin.AdminOrganizationUpdateStatusParamsBO;
+import online.longlian.app.common.constants.InviteConstants;
+import online.longlian.app.common.exception.AppException;
+import online.longlian.app.common.result.ResultCode;
+import online.longlian.app.mapper.OrganizationMapper;
+import online.longlian.app.pojo.bo.admin.*;
 import online.longlian.app.pojo.bo.common.PageResultBO;
+import online.longlian.app.pojo.bo.common.OTPGenerateContextBO;
+import online.longlian.app.pojo.entity.OneTimePassword;
+import online.longlian.app.pojo.entity.Organization;
+import online.longlian.app.infra.otp.OTPServiceFactory;
+import online.longlian.app.infra.storage.ImageResizePreset;
+import online.longlian.app.infra.storage.ResourceService;
+import online.longlian.common.enumeration.OTPType;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
-/**
- * 系统管理端组织管理服务接口。
- * <p>
- * 提供超级管理员视角的全平台组织管理能力：
- * <ol>
- *   <li><b>组织列表</b>：分页查询所有组织信息，含头像 URL</li>
- *   <li><b>生成邀请码</b>：通过
- *       {@link online.longlian.app.service.otp.OTPServiceFactory OTP 策略工厂} 生成创建组织的一次性邀请码</li>
- *   <li><b>状态管理</b>：启用/禁用组织</li>
- * </ol>
- */
-public interface OrganizationService {
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Map;
 
-    /**
-     * 分页查询组织列表（含头像访问 URL）。
-     *
-     * @param params 包含分页参数的查询参数
-     * @return 分页的组织列表
-     */
-    PageResultBO<AdminOrganizationListResultBO> getOrgListInfo(@NonNull AdminOrganizationListParamsBO params);
+import static com.baomidou.mybatisplus.core.toolkit.Wrappers.lambdaUpdate;
+import static com.baomidou.mybatisplus.core.toolkit.Wrappers.lambdaQuery;
 
-    /**
-     * 分页查询组织标识。不签发头像读取链接。
-     */
-    PageResultBO<AdminOrganizationIdentityBO> pageIdentities(@NonNull AdminOrganizationListParamsBO params);
+@Service
+@AllArgsConstructor
+public class OrganizationService {
+    private static final DateTimeFormatter DEFAULT_DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern(InviteConstants.DEFAULT_DATE_TIME_PATTERN);
 
-    /**
-     * 生成创建组织的邀请码。
-     *
-     * @param params 包含创建者 ID 的生成参数
-     * @return 包含邀请码和过期时间的结果
-     */
-    AdminGenerateInviteCodeResultBO generateCreateOrgInviteCode(@NonNull AdminGenerateCreateOrgInviteCodeParamsBO params);
+    private final OrganizationMapper organizationMapper;
+    private final AdminMapper adminMapper;
+    private final ResourceService resourceService;
+    private final OTPServiceFactory otpServiceFactory;
 
-    /**
-     * 更新组织状态（启用/禁用）。
-     *
-     * @param params 包含组织 ID 和目标状态的变更参数
-     */
-    void updateOrgStatus(@NonNull AdminOrganizationUpdateStatusParamsBO params);
+    public PageResultBO<AdminOrganizationListResultBO> getOrgListInfo(@NonNull AdminOrganizationListParamsBO params) {
+        Page<Organization> page = new Page<>(params.getPage().getPageNum(), params.getPage().getPageSize());
+        LambdaQueryWrapper<Organization> queryWrapper = new LambdaQueryWrapper<Organization>()
+                .select(
+                        Organization::getId,
+                        Organization::getName,
+                        Organization::getAvatarFileId,
+                        Organization::getStatus,
+                        Organization::getCreatedAt
+                )
+                .like(StringUtils.hasText(params.getOrgName()), Organization::getName, params.getOrgName())
+                .ge(params.getStartCreateTime() != null, Organization::getCreatedAt, params.getStartCreateTime())
+                .le(params.getEndCreateTime() != null, Organization::getCreatedAt, params.getEndCreateTime());
+        Page<Organization> organizationPage = organizationMapper.selectPage(page, queryWrapper);
+
+        List<Organization> organizations = organizationPage.getRecords();
+        long total = organizationPage.getTotal();
+
+        List<Long> avatarIds = organizations.stream()
+                .map(Organization::getAvatarFileId)
+                .filter(id -> id != null && id > 0)
+                .toList();
+        Map<Long, String> avatarUrlMap = ImageResizePreset.AVATAR.apply(resourceService.getResourceReadUrls(avatarIds));
+
+        List<AdminOrganizationListResultBO> list = organizations.stream().map(organization -> new AdminOrganizationListResultBO(organization.getId(),
+                organization.getName(),
+                avatarUrlMap.getOrDefault(organization.getAvatarFileId(), ""),
+                organization.getStatus(),
+                organization.getCreatedAt()
+        )).toList();
+
+        return new PageResultBO<>(list, total);
+    }
+
+    public PageResultBO<AdminOrganizationIdentityBO> pageIdentities(@NonNull AdminOrganizationListParamsBO params) {
+        Page<Organization> page = new Page<>(params.getPage().getPageNum(), params.getPage().getPageSize());
+        LambdaQueryWrapper<Organization> queryWrapper = new LambdaQueryWrapper<Organization>()
+                .select(Organization::getId, Organization::getName, Organization::getStatus)
+                .like(StringUtils.hasText(params.getOrgName()), Organization::getName, params.getOrgName())
+                .orderByDesc(Organization::getId);
+        Page<Organization> organizationPage = organizationMapper.selectPage(page, queryWrapper);
+        List<AdminOrganizationIdentityBO> list = organizationPage.getRecords().stream()
+                .map(organization -> new AdminOrganizationIdentityBO(
+                        organization.getId(), organization.getName(), organization.getStatus()))
+                .toList();
+        return new PageResultBO<>(list, organizationPage.getTotal());
+    }
+
+    public AdminGenerateInviteCodeResultBO generateCreateOrgInviteCode(@NonNull AdminGenerateCreateOrgInviteCodeParamsBO params) {
+        requireRoot(params.getCreatorId());
+        OneTimePassword otp = otpServiceFactory.get(OTPType.OrganizationInvite).generate(
+                OTPGenerateContextBO.builder()
+                        .creatorId(params.getCreatorId())
+                        .expiredAt(params.getExpiredAt())
+                        .build()
+        );
+        return AdminGenerateInviteCodeResultBO.builder()
+                .inviteCode(otp.getCode())
+                .expireAt(otp.getExpiredAt().format(DEFAULT_DATE_TIME_FORMATTER))
+                .build();
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void updateOrgStatus(@NonNull AdminOrganizationUpdateStatusParamsBO params) {
+        requireRoot(params.getOperatorAdminId());
+        Organization organization = organizationMapper.selectOne(lambdaQuery(Organization.class)
+                .eq(Organization::getId, params.getOrganizationId()).last("FOR UPDATE"));
+        if (organization == null) {
+            throw new AppException(ResultCode.DATA_NOT_EXIT, "组织不存在");
+        }
+        LambdaUpdateWrapper<Organization> wrapper = lambdaUpdate(Organization.class).eq(Organization::getId, params.getOrganizationId()).set(Organization::getStatus, params.getStatus());
+        organizationMapper.update(null, wrapper);
+    }
+    private void requireRoot(Long operatorId) {
+        Admin operator = adminMapper.selectById(operatorId);
+        if (operator == null || !AdminRole.ROOT.getValue().equals(operator.getRole())) {
+            throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "只有root管理员可以管理平台组织");
+        }
+    }
 }

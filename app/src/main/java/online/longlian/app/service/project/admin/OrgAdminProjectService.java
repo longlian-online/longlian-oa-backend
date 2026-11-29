@@ -1,0 +1,55 @@
+package online.longlian.app.service.project.admin;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import lombok.RequiredArgsConstructor;
+import online.longlian.app.common.exception.AppException;
+import online.longlian.app.common.result.ResultCode;
+import online.longlian.app.common.util.PageResults;
+import online.longlian.app.mapper.ProjectMapper;
+import online.longlian.app.pojo.bo.common.PageResultBO;
+import online.longlian.app.pojo.bo.project.admin.ProjectAdminListParamsBO;
+import online.longlian.app.pojo.bo.project.admin.ProjectAdminListResultBO;
+import online.longlian.app.pojo.bo.project.admin.ProjectChangeStatusParamsBO;
+import online.longlian.app.pojo.entity.Project;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.LocalDateTime;
+
+@Service
+@RequiredArgsConstructor
+public class OrgAdminProjectService {
+
+    private final ProjectMapper projectMapper;
+    private final Clock clock;
+    private final OrgAdminProjectQueryBuilder projectQueryBuilder;
+    private final OrgAdminProjectAssembler projectAssembler;
+
+    public PageResultBO<ProjectAdminListResultBO> getAdminProjectList(ProjectAdminListParamsBO params) {
+        Page<Project> page = new Page<>(params.getPage().getPageNum(), params.getPage().getPageSize());
+        LambdaQueryWrapper<Project> queryWrapper = projectQueryBuilder.buildAdminListQuery(params);
+        Page<Project> projectPage = projectMapper.selectPage(page, queryWrapper);
+        return PageResults.fromBatch(projectPage, projectAssembler::assembleAdminList);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void changeProjectStatus(ProjectChangeStatusParamsBO params) {
+        Project project = projectMapper.selectById(params.getProjectId());
+        if (project == null) {
+            throw new AppException(ResultCode.DATA_NOT_EXIT, "企划不存在");
+        }
+        if (!project.getOrgId().equals(params.getOrgId())) {
+            throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "无权操作该企划");
+        }
+        projectMapper.update(null,
+                new LambdaUpdateWrapper<Project>()
+                        .eq(Project::getId, params.getProjectId())
+                        .ne(Project::getResourceStatus, params.getStatus())
+                        .set(Project::getResourceStatus, params.getStatus())
+                        .set(Project::getUpdatedAt, LocalDateTime.now(clock))
+        );
+    }
+}

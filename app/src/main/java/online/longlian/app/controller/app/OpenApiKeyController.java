@@ -18,7 +18,7 @@ import online.longlian.app.pojo.dto.app.OpenApiKeyCreateDTO;
 import online.longlian.app.pojo.vo.app.OpenApiKeyCreatedVO;
 import online.longlian.app.pojo.vo.app.OpenApiKeyGroupVO;
 import online.longlian.app.pojo.vo.app.OpenApiKeyVO;
-import online.longlian.app.service.open.OpenApiKeyService;
+import online.longlian.app.service.auth.OpenApiKeyService;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
