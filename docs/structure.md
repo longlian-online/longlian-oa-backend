@@ -51,6 +51,8 @@ app/                                   # 主应用的构建、生产源码与测
 
 ## Service 层
 
+> **演进说明**：本节记录当前存量目录树；新代码遵循 [`standard.md`](standard.md) 的 **`usecase / service / infra` 轻量三层单向依赖**规范，存量代码按 [`service-refactoring-plan.md`](service-refactoring-plan.md) 分阶段迁移完成后再同步更新本节目录树。
+
 业务目录在前。有接口与实现分离的服务，接口放在域根，实现在域内 `impl/`；直接提供能力的具体类可以位于域根：
 
 ```text
