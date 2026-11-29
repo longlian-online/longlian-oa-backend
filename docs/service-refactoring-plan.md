@@ -2,7 +2,7 @@
 
 > **适用范围**：`app` 模块（重点为 `service/` 层与 `pojo/bo/`，兼顾 `controller/` 与 `service/` 协作边界）  
 > **核心前提**：**零对外接口破坏**（所有 HTTP / OpenAPI 路径、入参 DTO、出参 VO、错误码、事务与并发语义保持 100% 兼容）  
-> **当前状态**：架构决策已确认，新规范已同步落入 [`standard.md`](standard.md) 与 [`AGENTS.md`](../AGENTS.md)；新代码直接按新规范编写，存量代码按本文路线图从阶段一（PR-1）起渐进迁移。
+> **当前状态**：架构决策已确认，新规范已同步落入 [`standard.md`](standard.md) 与 [`AGENTS.md`](../AGENTS.md)；所有重构步骤均在本 PR 内按路线图从阶段一（Step-1）起**分步提交**（每步一个独立 commit，每步验证通过）。
 
 ---
 
@@ -13,7 +13,7 @@
 3. **拆解巨型大管家 Service**：将 500–950 行的超大 Service 按内聚职责拆分，降低单类认知负担与 Mapper 耦合度。
 4. **不破坏契约、小步可回滚**：
    - 不改任何 Controller 路由、DTO/VO 字段、JSON 序列化格式、错误码与数据库表结构（`db/schema.sql` 零变更）。
-   - 全程以现有单元测试 + API 集成测试作为回归护栏，按独立 PR 分阶段合入 `main`。
+   - 全程以现有单元测试 + API 集成测试作为回归护栏，在本 PR 内按步骤拆分为独立 commit 推进，随时可按步回退。
 
 ---
 
@@ -74,10 +74,10 @@
 
 ```mermaid
 flowchart TD
-    Ctrl["controller/（HTTP & OpenAPI 入口，按端别）"]
-    UC["usecase/（跨模块编排 + 页面级聚合视图 + OpenAPI 适配）"]
+    Ctrl["controller/（HTTP & OpenAPI 入口，按端别，含 OpenAPI VO 裁剪）"]
+    UC["usecase/（跨模块编排 + 页面级聚合视图）"]
     Svc["service/（单一业务域核心实现：状态机、规则、不变量）"]
-    Inf["infra/（纯技术能力：存储/锁/Outbox/验证码/邮件/OTP/审计）"]
+    Inf["infra/（纯技术能力：存储/锁/Outbox/幂等/限流/验证码/邮件/OTP/审计）"]
     Map["mapper/（所有数据库操作）"]
 
     Ctrl --> UC
@@ -91,15 +91,15 @@ flowchart TD
 
 | 层级 | 定位 | 归属内容示例 | 依赖约束 |
 |---|---|---|---|
-| **`usecase/`** | 跨模块编排、页面聚合视图、协议适配 | `orgfile/`、`taskplaza/`、`mytask/`、`workshop/`、`deletion/`、`notification/`、`open/` 及跨模块写编排 | 可编排多个 `service/` 与 `infra/`；**禁止被 `service/` 反向依赖** |
-| **`service/`** | 单一业务域的核心规则与不变量 | `project/`、`workflow/`、`organization/`、`user/`、`auth/`、`admin/`、`productrelease/` | 只管本领域数据与规则；尽量不跨大域互调；**禁止依赖 `usecase/`** |
-| **`infra/`** | 与业务无关的纯技术基础设施 | `storage/`（原 `resource`）、`outbox/`、`lock/`、`captcha/`、`mail/`（原 `notify`）、`otp/`、`audit/`、`scheduled/`、`system/` | **零业务依赖**，供上层任意复用 |
+| **`usecase/`** | 跨模块编排、页面聚合视图 | `orgfile/`、`taskplaza/`、`mytask/`、`workshop/`、`deletion/`、`notification/` 及跨模块写编排 | 可编排多个 `service/` 与 `infra/`；**禁止被 `service/` 反向依赖**；不含端别概念 |
+| **`service/`** | 单一业务域的核心规则与不变量 | `project/`、`workflow/`、`organization/`、`user/`、`auth/`（含 `OpenApiKeyService`）、`admin/`、`productrelease/` | 只管本领域数据与规则；尽量不跨大域互调；**禁止依赖 `usecase/`** |
+| **`infra/`** | 与业务无关的纯技术基础设施 | `storage/`（原 `resource`）、`outbox/`、`idempotency/`、`ratelimit/`、`lock/`、`captcha/`、`mail/`（原 `notify`）、`otp/`、`audit/`、`scheduled/`、`system/` | **零业务依赖**，供上层任意复用 |
 
 > 简单 CRUD（如维护企划类型、修改组织简介）允许 `controller/ → service/` 直达，不强制在 `usecase/` 中增加无意义的透传类；仅在涉及**跨模块编排**或**跨多表聚合视图**时归入 `usecase/`。
 
 ### 3.2 六条明确的设计约定（已同步落入 [`standard.md`](standard.md)）
 
-1. **单向依赖三层边界（`usecase / service / infra`）**：`infra/` 零业务依赖；`service/` 只负责单领域核心实现，禁止反向依赖 `usecase/`；跨模块编排、页面级聚合查询（如组织文件树、任务广场、工坊、待办）与协议适配归入 `usecase/`。跨领域副作用（如改密吊销 OpenAPI 密钥、提交任务触发统计与通知）优先通过 Spring 事务内 `ApplicationEvent` 解耦，避免底层 `service/` 互相耦合。
+1. **单向依赖三层边界（`usecase / service / infra`）**：`infra/` 零业务依赖；`service/` 只负责单领域核心实现，禁止反向依赖 `usecase/`；跨模块编排与页面级聚合查询（如组织文件树、任务广场、工坊、待办）归入 `usecase/`。跨领域副作用（如改密吊销 OpenAPI 密钥、提交任务触发统计与通知）优先通过 Spring 事务内 `ApplicationEvent` 解耦，避免底层 `service/` 互相耦合。
 2. **接口最小化原则**：仅对存在多实现/策略扩展的组件定义接口（`StorageService`、`OTPStrategyService`、`NotificationService`、`OutboxHandler`）；单一实现的业务类直接作为具体类放在域根目录，不再创建 `XxxService` + `impl/XxxServiceImpl` 双份文件。
 3. **禁止 `ServiceImpl`，数据库操作全归 Mapper 层**：严禁继承 `com.baomidou.mybatisplus.extension.service.impl.ServiceImpl` 或 `IService`；所有数据库读写（含常规 `LambdaQueryWrapper` / `LambdaUpdateWrapper` 条件构造）必须收敛在 Mapper 层实现（优先使用 Mapper 接口的 `default` 方法，复杂 SQL 按规范使用注解或 XML），业务层只调用语义化的 Mapper 方法，不再直接拼写 Wrapper。
 4. **按职责内聚拆分，不按技术后缀机械拆分**：
@@ -108,7 +108,7 @@ flowchart TD
 5. **写边界严格，读聚合务实**：
    - **写操作**必须经由该表所属领域的 `service/` 完成，禁止跨领域直接 `insert/update/delete` 别人的 Mapper。
    - **复杂跨表只读聚合**（如 `OrgFile` 目录树、`TaskPlaza` 分组、`NotificationSourceResolver`）归入 `usecase/`，允许直接调用对应 Mapper 的语义化只读方法或共享只读支撑类（如 `UserSummaryResolver`），避免为了层层转发在底层 `service/` 堆砌无业务语义的透传方法。
-6. **端别逻辑归位**：`app`、`orgadmin`、`open` 的差异本质是**鉴权范围**与**返回字段裁剪**——鉴权留在 Controller `@PreAuthorize` + `PlanningAccessPolicy`，字段裁剪留在 Controller/VO 映射或极薄的 `usecase/open/` 适配层，核心领域规则只写一份。
+6. **端别逻辑留在 Controller 层**：`app`、`orgadmin`、`admin`、`open` 的差异本质是**鉴权范围**与**返回字段裁剪**——鉴权留在 Controller `@PreAuthorize` / 过滤器 + `PlanningAccessPolicy`，字段裁剪留在对应 `controller/<端别>/`（含 `controller/open/` 同包的 package-private Assembler），不在 `usecase/` 或 `service/` 中为端别新建透传服务。
 
 ---
 
@@ -210,27 +210,35 @@ flowchart TD
 
 ```text
 online/longlian/app/
-├── usecase/                         # 跨模块编排、页面聚合视图、协议适配（只向下依赖 service/infra）
+├── controller/
+│   ├── app/                         # 用户端 HTTP 入口
+│   ├── orgadmin/                    # 组织管理端 HTTP 入口
+│   ├── admin/                       # 平台管理端 HTTP 入口
+│   ├── common/                      # 通用 HTTP 入口
+│   └── open/                        # OpenAPI 入口 + 同包 package-private VO 裁剪辅助（取代原 8 对 OpenXxxService）
+│
+├── usecase/                         # 跨模块编排与页面聚合视图（纯粹业务，不含端别，只向下依赖 service/infra）
 │   ├── orgfile/                     # 拆分后的 OrgFileBrowseUseCase / OrgFileDownloadUseCase / OrgFileDiscardUseCase
 │   ├── taskplaza/                   # 任务广场缺人分组聚合视图
 │   ├── mytask/                      # 我的待办 & 组员任务负载聚合视图
 │   ├── workshop/                    # 个人工坊聚合视图与加入/退出编排
 │   ├── deletion/                    # 企划/项目删除申请与审核编排
-│   ├── notification/                # 站内通知、来源解析与邮件 Outbox 投递编排
-│   └── open/                        # OpenAPI 密钥/幂等/限流 + 薄适配层
+│   └── notification/                # 站内通知、来源解析与邮件 Outbox 投递编排
 │
 ├── service/                         # 单一业务域核心实现（不依赖 usecase/，无端别撕裂）
 │   ├── project/                     # PlanningAccessPolicy / ProjectService（合并 app+orgadmin）/ ProjectAttachmentService / ProjectTypeService / ProjectTypeCustomFormService
 │   ├── workflow/                    # basetask/、template/（合并 app+orgadmin）、item/、flow/（含 ItemTaskFlowInitializer）、task/（Query/Draft/Command + taskstage + taskform）
 │   ├── organization/                # OrganizationService / OrganizationMembershipService / MemberSubmissionStatisticsService / member/ / preset/
 │   ├── user/                        # UserProfileService / UserSecurityService / UserOnboardingService / UserSummaryResolver
-│   ├── auth/                        # SessionService / AdminSessionService / TokenBlacklistService / RefreshSessionStore
+│   ├── auth/                        # SessionService / AdminSessionService / TokenBlacklistService / RefreshSessionStore / OpenApiKeyService
 │   ├── admin/                       # 纯平台管理：AdminAccountService / AdminOrganizationService / StorageStatsService
 │   └── productrelease/              # 产品版本发布
 │
 └── infra/                           # 纯技术基础设施（零业务依赖）
     ├── storage/                     # 原 resource/（StorageService 保留接口，含 COS/OSS/Local/Null、URL 签名与清理）
     ├── outbox/                      # 事务外异步投递引擎（OutboxHandler 保留接口）
+    ├── idempotency/                 # 平台级写请求幂等（原 IdempotencyService / OpenWriteCommandService）
+    ├── ratelimit/                   # 限流器（原 OpenApiRateLimitService）
     ├── mail/                        # 原 notify/（NotificationService 保留接口）
     ├── otp/                         # 验证码与邀请码策略（OTPStrategyService 保留接口）
     ├── lock/                        # 分布式锁封装
@@ -240,10 +248,11 @@ online/longlian/app/
     └── system/                      # 系统基础信息
 ```
 
-### 6.2 清理 1:1 空壳接口的落地策略
+### 6.2 清理 1:1 空壳接口与透传服务的落地策略
 - **保留接口的白名单**：`StorageService`、`OTPStrategyService`、`NotificationService`、`OutboxHandler`。
 - **其余业务类**：不再建 `XxxService` 接口 + `impl/XxxServiceImpl`，直接在对应域包下放具体类；域内专属的辅助类（如 `ItemTaskFlowEditPlanner`、`OrgFileTreeSupport`）采用 **package-private（默认访问级别）** 放在同包内，用 Java 包可见性天然隔离内部实现，比 `impl/` 子包更简洁且真正能防外部误引用。
-- **预计瘦身效果**：原 `service/` 下的 **177 个文件**按三层拆清并去空壳接口后，总文件数降至 **~115–125 个**（减少约 30%），目录层级压平到 2–3 层，且依赖方向完全单向可验证。
+- **消除 `service/open/` 透传层**：原 8 对 `OpenXxxService` / `OpenXxxServiceImpl` 拆解收回 `controller/open/`（直接调用下层 `usecase/` / `service/` 并在同包内做 VO 裁剪）；`OpenApiKeyService` 归入 `service/auth/`；幂等与限流归入 `infra/idempotency/` 与 `infra/ratelimit/`。
+- **预计瘦身效果**：原 `service/` 下的 **177 个文件**按三层拆清、去空壳接口并移除 8 对 Open 透传类后，业务与基础设施总文件数降至 **~100–110 个**（减少约 40%），目录层级压平到 2–3 层，且依赖方向完全单向可验证。
 
 ### 6.3 `pojo/bo/` 随阶段三同步按业务域整理
 阶段一、二保持 `pojo/bo/` 目录不动，避免与业务重构交织；阶段三按域迁移时，同步把对应业务域的 BO 从 `bo/app/`、`bo/orgadmin/` 归位到统一的 `pojo/bo/<业务域>/`：
@@ -262,26 +271,26 @@ online/longlian/app/
 
 ---
 
-## 7. 分 PR 执行路线图（已确定从 PR-1 起步）
+## 7. 分步提交路线图（均在本 PR 内按步提交，从 Step-1 起步）
 
-每个 PR 控制在单一主题，遵循「改完即跑全量单元 + API 测试 + DeepSource 检查」，随时可停可合：
+所有改造均在当前 PR 分支内按步提交，每步保持单一主题、独立 commit，并遵循「改完即跑全量单元 + API 测试」：
 
-| 序号 | 阶段 | PR 主题 | 主要改动范围 | 风险 |
+| 序号 | 阶段 | 提交主题 | 主要改动范围 | 风险 |
 |---:|---|---|---|---|
-| PR-1 | 阶段 1（起步） | 抽离 `PlanningAccessPolicy` 与 `PageResults` | 新增 2 个支撑类，替换 `project` / `item` / `taskinstance` 重复权限与分页逻辑 | 低 |
-| PR-2 | 阶段 1 | 抽离 `UserSummaryResolver` | 新增用户摘要/头像批量解析器，替换 8 个 Assembler/Service 的重复拼装 | 低 |
-| PR-3 | 阶段 1 | 收口 `open/` 越界 Mapper 直调 | 清理 `OpenTaskQueryServiceImpl` / `OpenTaskCommandServiceImpl` 的 4–5 个直调 Mapper | 低 |
-| PR-4 | 阶段 2 | 拆分 `OrgFileServiceImpl`（950 行） | 拆为 Browse / Download / Discard + TreeSupport，原类退化为薄门面或直接替换 | 低 |
-| PR-5 | 阶段 2 | 拆分 `UserServiceImpl`（589 行） | 拆为 Profile / Security / Onboarding 三个服务，移除 `ServiceImpl` 继承 | 中 |
-| PR-6 | 阶段 2 | 瘦身 `ItemServiceImpl`（629 行） | 剥离工作流初始化为 `ItemTaskFlowInitializer`，Mapper 依赖 9 → 3~4 | 中 |
-| PR-7 | 阶段 2 | 拆解 `TaskInstance`（1,037 行） | 拆为 `TaskQueryService` / `TaskDraftService` / `TaskCommandService` | 中 |
-| PR-8 | 阶段 2 | 瘦身 `ProjectServiceImpl`（493 行） | 移出工坊操作到工坊用例，清理冗余依赖 | 低 |
-| PR-9 | 阶段 3 | 迁出 `infra/` 纯技术设施 | 将 `resource(storage)`、`outbox`、`notify(mail)`、`otp`、`lock`、`captcha`、`audit`、`scheduled`、`system` 移出 `service/` 至 `infra/` | 低 |
-| PR-10a | 阶段 3 | 归位 `service/project/` + `service/workflow/`（含 BO） | 合并 `app`/`orgadmin` 同名域，去 1:1 空壳接口与 `impl/`，归位对应 `pojo/bo/` | 中 |
-| PR-10b | 阶段 3 | 归位 `service/organization/`、`user/`、`auth/`（含 BO） | 完成剩余核心领域迁移与去接口化，清理残留 `ServiceImpl`/`IService` | 中 |
-| PR-10c | 阶段 3 | 成型 `usecase/` 聚合编排层并同步文档 | 将 `orgfile`、`taskplaza`、`mytask`、`workshop`、`deletion`、`notification`、`open` 归位 `usecase/`，用事务内事件解耦跨模块副作用，同步更新 [`structure.md`](structure.md) | 中 |
+| Step-1 | 阶段 1（起步） | 抽离 `PlanningAccessPolicy` 与 `PageResults` | 新增 2 个支撑类，替换 `project` / `item` / `taskinstance` 重复权限与分页逻辑 | 低 |
+| Step-2 | 阶段 1 | 抽离 `UserSummaryResolver` | 新增用户摘要/头像批量解析器，替换 8 个 Assembler/Service 的重复拼装 | 低 |
+| Step-3 | 阶段 1 | 收口 `open/` 越界 Mapper 直调 | 清理 `OpenTaskQueryServiceImpl` / `OpenTaskCommandServiceImpl` 的 4–5 个直调 Mapper | 低 |
+| Step-4 | 阶段 2 | 拆分 `OrgFileServiceImpl`（950 行） | 拆为 Browse / Download / Discard + TreeSupport，原类退化为薄门面或直接替换 | 低 |
+| Step-5 | 阶段 2 | 拆分 `UserServiceImpl`（589 行） | 拆为 Profile / Security / Onboarding 三个服务，移除 `ServiceImpl` 继承 | 中 |
+| Step-6 | 阶段 2 | 瘦身 `ItemServiceImpl`（629 行） | 剥离工作流初始化为 `ItemTaskFlowInitializer`，Mapper 依赖 9 → 3~4 | 中 |
+| Step-7 | 阶段 2 | 拆解 `TaskInstance`（1,037 行） | 拆为 `TaskQueryService` / `TaskDraftService` / `TaskCommandService` | 中 |
+| Step-8 | 阶段 2 | 瘦身 `ProjectServiceImpl`（493 行） | 移出工坊操作到工坊用例，清理冗余依赖 | 低 |
+| Step-9 | 阶段 3 | 迁出 `infra/` 纯技术设施 | 将 `resource(storage)`、`outbox`、`idempotency`、`ratelimit`、`notify(mail)`、`otp`、`lock`、`captcha`、`audit`、`scheduled`、`system` 移出 `service/` 至 `infra/` | 低 |
+| Step-10a | 阶段 3 | 归位 `service/project/` + `service/workflow/`（含 BO） | 合并 `app`/`orgadmin` 同名域，去 1:1 空壳接口与 `impl/`，归位对应 `pojo/bo/` | 中 |
+| Step-10b | 阶段 3 | 归位 `service/organization/`、`user/`、`auth/`（含 BO） | 完成剩余核心领域迁移与去接口化（含 `OpenApiKeyService` 归入 `service/auth/`），清理残留 `ServiceImpl`/`IService` | 中 |
+| Step-10c | 阶段 3 | 成型 `usecase/` 并收回 `open/` 透传层 | 将 `orgfile`、`taskplaza`、`mytask`、`workshop`、`deletion`、`notification` 归位 `usecase/`；将原 8 对 `OpenXxxService` 裁剪逻辑收回 `controller/open/`；用事务内事件解耦跨模块副作用，同步更新 [`structure.md`](structure.md) | 中 |
 
-### 每个 PR 的强制验收项
+### 每步提交的强制验收项
 1. 所有受影响模块的单元测试通过 + 补齐新拆分组件的单元测试（确保 DeepSource 覆盖率不降）。
 2. 全量 API 集成测试通过（验证 HTTP 路由、序列化字段、错误码、权限零回归）。
 3. 静态检查通过（DeepSource 无新增阻断项，无循环依赖）。
@@ -290,8 +299,8 @@ online/longlian/app/
 
 ## 8. 已确认的架构决策
 
-1. **轻量三层单向依赖（`usecase / service / infra`）**：不搞重度 DDD（不写充血实体、Repository、VO 包装），用直白的三层单向依赖区分「跨模块编排与聚合视图」「单模块核心实现」「纯技术基础设施」；简单 CRUD 允许 `controller → service` 直达，跨模块副作用用 Spring 事务内 `ApplicationEvent` 解耦。
+1. **轻量三层单向依赖（`usecase / service / infra`）**：不搞重度 DDD（不写充血实体、Repository、VO 包装），用直白的三层单向依赖区分「跨模块编排与聚合视图」「单模块核心实现」「纯技术基础设施」；简单 CRUD 允许 `controller → service` 直达；`open/` 响应裁剪收回 `controller/open/`（`OpenApiKeyService` 归 `service/auth/`，幂等与限流归 `infra/`）；跨模块副作用用 Spring 事务内 `ApplicationEvent` 解耦。
 2. **去掉 1:1 空壳接口**：仅对 `StorageService`、`OTPStrategyService`、`NotificationService`、`OutboxHandler` 保留接口；其余单一实现类改为域根具体类，域内辅助类使用 package-private 替代 `impl/` 子包。
-3. **禁止 `ServiceImpl`，数据库操作全归 Mapper 层**：移除存量 6 处 `ServiceImpl` 与 3 处 `IService` 继承；所有数据库读写（含 `LambdaQueryWrapper` / `LambdaUpdateWrapper`）下沉至 Mapper 层 `default` 方法或显式方法，由业务层调用。在 PR-1 ~ PR-10c 触及对应模块时同步完成迁移。
+3. **禁止 `ServiceImpl`，数据库操作全归 Mapper 层**：移除存量 6 处 `ServiceImpl` 与 3 处 `IService` 继承；所有数据库读写（含 `LambdaQueryWrapper` / `LambdaUpdateWrapper`）下沉至 Mapper 层 `default` 方法或显式方法，由业务层调用。在 Step-1 ~ Step-10c 触及对应模块时同步完成迁移。
 4. **`pojo/bo/` 随阶段三同步整理**：阶段一、二不动 `pojo/bo/`；阶段三按业务域与 `service/` 同步归位（见 6.3 节）。
-5. **优先快速消除重复代码**：按路线图从阶段一 **PR-1（`PlanningAccessPolicy` + `PageResults`）→ PR-2（`UserSummaryResolver`）→ PR-3（收口 `open/` 直调 Mapper）** 顺序起步。
+5. **同 PR 分步提交，优先快速消除重复代码**：全部步骤在当前 PR 内按步提交，从阶段一 **Step-1（`PlanningAccessPolicy` + `PageResults`）→ Step-2（`UserSummaryResolver`）→ Step-3（收口 `open/` 直调 Mapper）** 顺序起步。

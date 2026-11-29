@@ -27,8 +27,8 @@ Controller → [UseCase（跨模块编排/聚合视图，按需）] → Service�
    DTO/VO                     BO                             BO
 ```
 
-- Controller 只做参数提取、鉴权声明、DTO/BO/VO 转换和调用下层，不做业务逻辑；简单 CRUD 允许直接调用 `service/`，不造无意义的 `usecase/` 透传类
-- **单向依赖（`usecase → service → infra`）**：`infra/` 零业务依赖；`service/` 只处理本领域核心规则，禁止反向依赖 `usecase/`；跨模块编排、页面聚合视图与协议适配归入 `usecase/`，跨模块副作用优先通过 Spring 事务内事件解耦
+- Controller 只做参数提取、鉴权声明、DTO/BO/VO 转换（含 `controller/open/` 的 OpenAPI 字段裁剪）和调用下层，不做业务逻辑；简单 CRUD 允许直接调用 `service/`，不造无意义的 `usecase/` 透传类
+- **单向依赖（`usecase → service → infra`）**：`infra/` 零业务依赖；`service/` 只处理本领域核心规则，禁止反向依赖 `usecase/`；跨模块编排与页面聚合视图归入 `usecase/`（不含端别透传层），跨模块副作用优先通过 Spring 事务内事件解耦
 - **接口最小化**：仅多实现/策略扩展点（如 `StorageService`、`OTPStrategyService`、`NotificationService`、`OutboxHandler`）定义接口；单一实现的业务类直接作为具体类位于域根目录，域内辅助类使用 package-private 放在同包内，不新建 1:1 空壳接口与 `impl/` 子包
 - **禁止使用 `com.baomidou.mybatisplus.extension.service.impl.ServiceImpl`（及 `IService`）**：所有数据库操作必须在 Mapper 层实现，由业务层调用语义化的 Mapper 方法；业务层不得直接构造 `LambdaQueryWrapper` / `LambdaUpdateWrapper`。详细规则见 [`docs/standard.md`](docs/standard.md) 的「Service」章节。
 - Mapper 接口继承 MyBatis Plus 的 `BaseMapper<Entity>`；常规查询与条件更新优先在 Mapper 的 `default` 方法中使用 `LambdaQueryWrapper` / `LambdaUpdateWrapper`，不另写 SQL 注解或 XML。仅在 Wrapper 无法清晰表达所需 SQL 或有明确性能需求时使用注解/XML，并说明原因；XML 文件同名放在 `resources/mapper/` 下。详细规则见 [`docs/standard.md`](docs/standard.md) 的「Mapper」章节。

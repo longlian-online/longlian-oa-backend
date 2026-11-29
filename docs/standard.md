@@ -37,14 +37,14 @@
 10. 校验、状态流转和关联数据处理由所属模块负责。调用方不复制或重新组织对方已有规则；多处复用的能力由所属模块统一提供。
 11. 跨模块流程中，调用方负责编排、状态跟踪和结果处理，各模块负责自己的数据和规则。按实际需要处理事务边界、幂等、异常和失败补偿。不为消除 Mapper 依赖引入 Service 循环依赖。
 12. **轻量三层单向依赖（`usecase / service / infra`）**：
-    - `infra/` 存放纯技术基础设施（存储、Outbox、分布式锁、验证码、邮件、OTP、审计等），**零业务依赖**，供上层复用。
+    - `infra/` 存放纯技术基础设施（存储、Outbox、幂等、限流、分布式锁、验证码、邮件、OTP、审计等），**零业务依赖**，供上层复用。
     - `service/` 存放单一业务域的核心规则与不变量（状态机、校验、本域读写），按业务域组织，不按端别（`app` / `orgadmin` / `open`）拆分同名类，**禁止反向依赖 `usecase/`**。
-    - `usecase/` 存放跨模块编排、页面级聚合查询（如组织文件树、任务广场、工坊、待办、删除审核、通知来源解析）与 `open/` 协议适配层，只能向下依赖 `service/`、`infra/` 与只读 Mapper。简单 CRUD 允许 `Controller → service/` 直达，不为形式在 `usecase/` 增加透传类。
+    - `usecase/` 存放跨模块编排与页面级聚合查询（如组织文件树、任务广场、工坊、待办、删除审核、通知来源解析），不含端别概念，只能向下依赖 `service/`、`infra/` 与只读 Mapper。简单 CRUD 允许 `Controller → service/` 直达，不为形式在 `usecase/` 增加透传类。
     - 跨模块副作用（如改密联动吊销会话与 OpenAPI 密钥、任务提交联动统计与通知）优先通过 Spring 事务内 `ApplicationEvent` 解耦，避免底层 `service/` 之间产生交叉依赖。
 13. **接口最小化与包级封装**：仅当组件存在真实多实现或策略扩展点时定义接口（如 `StorageService`、`OTPStrategyService`、`NotificationService`、`OutboxHandler`）；单一实现的业务类直接定义为具体类放在域根目录，不新建 1:1 空壳接口与 `impl/` 子包。域内专属辅助类（Assembler、QueryBuilder、Planner、Support 等）使用包级可见（package-private）放在同包内，防止被跨域直接引用。
 14. **按内聚职责拆分，禁止机械拆文件**：单类超过约 300 行或承担多种正交生命周期时，按业务子职责或读写分离（如 Query / Draft / Command）拆分为独立类；200 行以内的简单业务域直接单类完成，不为凑齐 `Assembler` / `QueryBuilder` / `Handler` 后缀而机械拆包。
 15. **横切能力统一复用**：企划/项目/任务权限与可见性判定、用户摘要与头像（`ImageResizePreset.AVATAR`）批量解析、分页结果映射等高频横切逻辑，统一收敛到共享支撑组件，禁止在各业务类或 Assembler 中重复拼装。
-16. **写边界严格，读聚合务实**：写操作必须经由该表所属领域的 `service/` 完成；`usecase/open/` 等协议适配层仅负责密钥/幂等/限流与响应字段裁剪，不得绕过 `service/` 自行编排写操作。`usecase/` 下的复杂跨表只读聚合视图允许直接调用对应 Mapper 的语义化只读方法，不为避开 Mapper 在底层 `service/` 堆砌无业务含义的透传方法。
+16. **写边界严格，读聚合务实，端别裁剪留在 Controller**：写操作必须经由该表所属领域的 `service/` 完成；`controller/open/` 等入口层直接调用 `usecase/` 或 `service/` 并在同包内（必要时配合 package-private Assembler）完成响应字段裁剪，不在 `usecase/` 或 `service/` 中为端别新建透传服务。`usecase/` 下的复杂跨表只读聚合视图允许直接调用对应 Mapper 的语义化只读方法，不为避开 Mapper 在底层 `service/` 堆砌无业务含义的透传方法。
 17. **禁止继承 MyBatis Plus `ServiceImpl` / `IService`**：严禁使用 `com.baomidou.mybatisplus.extension.service.impl.ServiceImpl` 或 `IService`；业务层不得暴露底层通用 CRUD，也不得直接构造 `LambdaQueryWrapper` / `LambdaUpdateWrapper` 执行数据库操作。所有数据库读写均须封装在 Mapper 层，由业务层调用具有明确业务语义的 Mapper 方法。
 18. **存量渐进迁移**：新增 `usecase`、`service`、`infra`、`Mapper` 与 `BO` 直接遵循第 12–17 条；存量按端别分包、`impl/` 结构、`ServiceImpl` 继承及业务层 `LambdaQueryWrapper` 按 [`service-refactoring-plan.md`](service-refactoring-plan.md) 分阶段迁移，不在无关业务 PR 中顺手大范围搬移文件。
 
