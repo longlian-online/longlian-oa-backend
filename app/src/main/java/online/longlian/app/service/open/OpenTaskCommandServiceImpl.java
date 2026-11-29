@@ -1,17 +1,17 @@
 package online.longlian.app.service.open;
 
 import lombok.RequiredArgsConstructor;
-import online.longlian.app.pojo.bo.app.taskinstance.TaskClaimResultBO;
-import online.longlian.app.pojo.bo.app.taskinstance.TaskInstanceAbandonParamsBO;
-import online.longlian.app.pojo.bo.app.taskinstance.TaskInstanceOperateParamsBO;
-import online.longlian.app.pojo.bo.app.taskinstance.TaskInstanceSubmitParamsBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskClaimResultBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskInstanceAbandonParamsBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskInstanceOperateParamsBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskInstanceSubmitParamsBO;
 import online.longlian.app.pojo.bo.open.OpenTaskAbandonParamsBO;
 import online.longlian.app.pojo.bo.open.OpenTaskClaimParamsBO;
 import online.longlian.app.pojo.bo.open.OpenTaskClaimResultBO;
 import online.longlian.app.pojo.bo.open.OpenTaskSubmitParamsBO;
 import online.longlian.app.pojo.bo.open.OpenTaskSubmitResultBO;
-import online.longlian.app.service.app.taskinstance.TaskInstanceReadSupport;
-import online.longlian.app.service.app.taskinstance.TaskInstanceService;
+import online.longlian.app.service.workflow.task.TaskInstanceReadSupport;
+import online.longlian.app.service.workflow.task.TaskInstanceService;
 import org.springframework.stereotype.Service;
 
 /**

@@ -2,11 +2,11 @@ package online.longlian.app.service.app.mytask.impl;
 
 import online.longlian.app.common.enumeration.MyTaskBucket;
 import online.longlian.app.mapper.TaskInstanceMapper;
-import online.longlian.app.pojo.bo.app.mytask.MyTaskKeysetItemBO;
-import online.longlian.app.pojo.bo.app.mytask.MyTaskKeysetParamsBO;
-import online.longlian.app.pojo.bo.app.mytask.MyTaskKeysetResultBO;
-import online.longlian.app.pojo.bo.app.mytask.MyTaskRowBO;
-import online.longlian.app.pojo.bo.app.taskinstance.ItemStageNodeStatusBO;
+import online.longlian.app.pojo.bo.workflow.mytask.MyTaskKeysetItemBO;
+import online.longlian.app.pojo.bo.workflow.mytask.MyTaskKeysetParamsBO;
+import online.longlian.app.pojo.bo.workflow.mytask.MyTaskKeysetResultBO;
+import online.longlian.app.pojo.bo.workflow.mytask.MyTaskRowBO;
+import online.longlian.app.pojo.bo.workflow.task.ItemStageNodeStatusBO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 

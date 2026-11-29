@@ -1,6 +1,6 @@
 package online.longlian.app.service.app.notification.impl;
 
-import online.longlian.app.pojo.bo.app.notification.NotificationSourceResultBO;
+import online.longlian.app.pojo.bo.notification.NotificationSourceResultBO;
 import online.longlian.common.enumeration.InboxNotificationKind;
 import org.springframework.web.util.UriComponentsBuilder;
 

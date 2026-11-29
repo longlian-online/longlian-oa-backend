@@ -1,14 +1,14 @@
 package online.longlian.app.service.app.notification;
 
-import online.longlian.app.pojo.bo.app.notification.NotificationBatchCreateParamsBO;
-import online.longlian.app.pojo.bo.app.notification.NotificationStatusParamsBO;
-import online.longlian.app.pojo.bo.app.notification.NotificationStatusResultBO;
-import online.longlian.app.pojo.bo.app.notification.NotificationListParamsBO;
-import online.longlian.app.pojo.bo.app.notification.NotificationPageResultBO;
-import online.longlian.app.pojo.bo.app.notification.NotificationReadParamsBO;
-import online.longlian.app.pojo.bo.app.notification.NotificationReadResultBO;
-import online.longlian.app.pojo.bo.app.notification.NotificationReadAllParamsBO;
-import online.longlian.app.pojo.bo.app.notification.NotificationReadAllResultBO;
+import online.longlian.app.pojo.bo.notification.NotificationBatchCreateParamsBO;
+import online.longlian.app.pojo.bo.notification.NotificationStatusParamsBO;
+import online.longlian.app.pojo.bo.notification.NotificationStatusResultBO;
+import online.longlian.app.pojo.bo.notification.NotificationListParamsBO;
+import online.longlian.app.pojo.bo.notification.NotificationPageResultBO;
+import online.longlian.app.pojo.bo.notification.NotificationReadParamsBO;
+import online.longlian.app.pojo.bo.notification.NotificationReadResultBO;
+import online.longlian.app.pojo.bo.notification.NotificationReadAllParamsBO;
+import online.longlian.app.pojo.bo.notification.NotificationReadAllResultBO;
 
 public interface InboxNotificationService {
     void createBatch(NotificationBatchCreateParamsBO params);

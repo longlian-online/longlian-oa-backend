@@ -2,12 +2,12 @@ package online.longlian.app.api.notification;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import online.longlian.app.common.util.MailUtil;
-import online.longlian.app.pojo.bo.app.notification.NotificationResolvedSourceBO;
-import online.longlian.app.pojo.bo.app.notification.NotificationSourceResultBO;
-import online.longlian.app.pojo.bo.app.notification.NotificationTaskSlotBO;
-import online.longlian.app.pojo.bo.app.user.UserEmailNotificationRecipientResultBO;
+import online.longlian.app.pojo.bo.notification.NotificationResolvedSourceBO;
+import online.longlian.app.pojo.bo.notification.NotificationSourceResultBO;
+import online.longlian.app.pojo.bo.notification.NotificationTaskSlotBO;
+import online.longlian.app.pojo.bo.user.UserEmailNotificationRecipientResultBO;
 import online.longlian.app.pojo.entity.OutboxMessage;
-import online.longlian.app.service.app.user.UserService;
+import online.longlian.app.service.user.UserService;
 import online.longlian.app.service.app.notification.impl.InboxEmailOutboxHandler;
 import online.longlian.app.service.app.notification.impl.InboxEmailPayload;
 import online.longlian.app.service.app.notification.impl.NotificationSourceResolver;

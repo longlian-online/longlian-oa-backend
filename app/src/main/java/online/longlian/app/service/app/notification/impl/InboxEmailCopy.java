@@ -1,7 +1,7 @@
 package online.longlian.app.service.app.notification.impl;
 
-import online.longlian.app.pojo.bo.app.notification.NotificationSourceResultBO;
-import online.longlian.app.pojo.bo.app.notification.NotificationTaskSlotBO;
+import online.longlian.app.pojo.bo.notification.NotificationSourceResultBO;
+import online.longlian.app.pojo.bo.notification.NotificationTaskSlotBO;
 import online.longlian.common.enumeration.InboxNotificationKind;
 
 final class InboxEmailCopy {

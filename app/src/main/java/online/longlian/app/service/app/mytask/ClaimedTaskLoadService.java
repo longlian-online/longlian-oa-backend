@@ -1,8 +1,8 @@
 package online.longlian.app.service.app.mytask;
 
-import online.longlian.app.pojo.bo.app.mytask.ClaimedTaskLoadParamsBO;
-import online.longlian.app.pojo.bo.app.mytask.ClaimedTaskLoadResultBO;
-import online.longlian.app.pojo.bo.app.mytask.ProjectClaimedTaskParamsBO;
+import online.longlian.app.pojo.bo.workflow.mytask.ClaimedTaskLoadParamsBO;
+import online.longlian.app.pojo.bo.workflow.mytask.ClaimedTaskLoadResultBO;
+import online.longlian.app.pojo.bo.workflow.mytask.ProjectClaimedTaskParamsBO;
 
 import java.util.List;
 

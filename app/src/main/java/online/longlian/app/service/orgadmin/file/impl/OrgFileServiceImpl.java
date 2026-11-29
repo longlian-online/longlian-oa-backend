@@ -1,13 +1,13 @@
 package online.longlian.app.service.orgadmin.file.impl;
 
 import lombok.RequiredArgsConstructor;
-import online.longlian.app.pojo.bo.app.project.ProjectAttachmentDownloadResultBO;
-import online.longlian.app.pojo.bo.orgadmin.file.OrgFileDiscardParamsBO;
-import online.longlian.app.pojo.bo.orgadmin.file.OrgFileDownloadParamsBO;
-import online.longlian.app.pojo.bo.orgadmin.file.OrgFileEntriesResultBO;
-import online.longlian.app.pojo.bo.orgadmin.file.OrgFileExpansionParamsBO;
-import online.longlian.app.pojo.bo.orgadmin.file.OrgFileExpansionResultBO;
-import online.longlian.app.pojo.bo.orgadmin.file.OrgFileListParamsBO;
+import online.longlian.app.pojo.bo.project.ProjectAttachmentDownloadResultBO;
+import online.longlian.app.pojo.bo.organization.file.OrgFileDiscardParamsBO;
+import online.longlian.app.pojo.bo.organization.file.OrgFileDownloadParamsBO;
+import online.longlian.app.pojo.bo.organization.file.OrgFileEntriesResultBO;
+import online.longlian.app.pojo.bo.organization.file.OrgFileExpansionParamsBO;
+import online.longlian.app.pojo.bo.organization.file.OrgFileExpansionResultBO;
+import online.longlian.app.pojo.bo.organization.file.OrgFileListParamsBO;
 import online.longlian.app.service.orgadmin.file.OrgFileService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

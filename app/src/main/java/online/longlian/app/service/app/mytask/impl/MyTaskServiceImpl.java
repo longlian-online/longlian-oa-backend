@@ -1,19 +1,19 @@
 package online.longlian.app.service.app.mytask.impl;
-import online.longlian.app.service.app.taskstage.SlotLabels;
-import online.longlian.app.service.app.taskstage.StageUnlockPolicy;
+import online.longlian.app.service.workflow.task.stage.SlotLabels;
+import online.longlian.app.service.workflow.task.stage.StageUnlockPolicy;
 
 
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.enumeration.MyTaskBucket;
 import online.longlian.app.common.enumeration.SortDirection;
 import online.longlian.app.mapper.TaskInstanceMapper;
-import online.longlian.app.pojo.bo.app.taskinstance.ItemStageNodeStatusBO;
-import online.longlian.app.pojo.bo.app.mytask.MyTaskKeysetItemBO;
-import online.longlian.app.pojo.bo.app.mytask.MyTaskKeysetParamsBO;
-import online.longlian.app.pojo.bo.app.mytask.MyTaskKeysetResultBO;
-import online.longlian.app.pojo.bo.app.mytask.MyTaskParamsBO;
-import online.longlian.app.pojo.bo.app.mytask.MyTaskResultBO;
-import online.longlian.app.pojo.bo.app.mytask.MyTaskRowBO;
+import online.longlian.app.pojo.bo.workflow.task.ItemStageNodeStatusBO;
+import online.longlian.app.pojo.bo.workflow.mytask.MyTaskKeysetItemBO;
+import online.longlian.app.pojo.bo.workflow.mytask.MyTaskKeysetParamsBO;
+import online.longlian.app.pojo.bo.workflow.mytask.MyTaskKeysetResultBO;
+import online.longlian.app.pojo.bo.workflow.mytask.MyTaskParamsBO;
+import online.longlian.app.pojo.bo.workflow.mytask.MyTaskResultBO;
+import online.longlian.app.pojo.bo.workflow.mytask.MyTaskRowBO;
 import online.longlian.app.pojo.bo.common.PageResultBO;
 import online.longlian.app.service.app.mytask.MyTaskService;
 import online.longlian.common.enumeration.TaskInstanceStatus;

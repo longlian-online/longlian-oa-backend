@@ -2,13 +2,13 @@ package online.longlian.app.service.open;
 
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.util.OpenCursorCodec;
-import online.longlian.app.pojo.bo.app.project.ProjectMemberKeysetParamsBO;
-import online.longlian.app.pojo.bo.app.project.ProjectMemberKeysetResultBO;
+import online.longlian.app.pojo.bo.project.ProjectMemberKeysetParamsBO;
+import online.longlian.app.pojo.bo.project.ProjectMemberKeysetResultBO;
 import online.longlian.app.pojo.bo.open.OpenCursorBO;
 import online.longlian.app.pojo.bo.open.OpenPageResultBO;
 import online.longlian.app.pojo.bo.open.OpenProjectMemberBO;
 import online.longlian.app.pojo.bo.open.OpenProjectMemberListParamsBO;
-import online.longlian.app.service.app.project.ProjectService;
+import online.longlian.app.service.project.ProjectService;
 import org.springframework.stereotype.Service;
 
 import java.util.List;

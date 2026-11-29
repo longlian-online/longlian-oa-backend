@@ -1,12 +1,12 @@
 package online.longlian.app.service.app.taskplaza.impl;
 
-import online.longlian.app.service.app.taskstage.SlotLabels;
+import online.longlian.app.service.workflow.task.stage.SlotLabels;
 
-import online.longlian.app.pojo.bo.app.taskinstance.ItemStageNodeStatusBO;
-import online.longlian.app.pojo.bo.app.taskplaza.PlazaProjectSummaryBO;
-import online.longlian.app.pojo.bo.app.taskplaza.PlazaTaskRowBO;
-import online.longlian.app.pojo.bo.app.taskplaza.PlazaProjectGroupResultBO;
-import online.longlian.app.pojo.bo.app.taskplaza.PlazaTaskResultBO;
+import online.longlian.app.pojo.bo.workflow.task.ItemStageNodeStatusBO;
+import online.longlian.app.pojo.bo.workflow.plaza.PlazaProjectSummaryBO;
+import online.longlian.app.pojo.bo.workflow.plaza.PlazaTaskRowBO;
+import online.longlian.app.pojo.bo.workflow.plaza.PlazaProjectGroupResultBO;
+import online.longlian.app.pojo.bo.workflow.plaza.PlazaTaskResultBO;
 import online.longlian.common.enumeration.TaskInstanceStatus;
 import org.springframework.stereotype.Component;
 

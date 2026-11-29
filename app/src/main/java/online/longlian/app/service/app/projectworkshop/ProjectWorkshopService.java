@@ -1,13 +1,13 @@
 package online.longlian.app.service.app.projectworkshop;
 
 import online.longlian.app.pojo.bo.common.PageResultBO;
-import online.longlian.app.pojo.bo.app.projectworkshop.WorkshopListParamsBO;
-import online.longlian.app.pojo.bo.app.tasktemplate.WorkshopTaskTemplateCreateParamsBO;
-import online.longlian.app.pojo.bo.app.tasktemplate.WorkshopTaskTemplateListParamsBO;
-import online.longlian.app.pojo.bo.app.tasktemplate.WorkshopTaskTemplateUpdateParamsBO;
+import online.longlian.app.pojo.bo.project.workshop.WorkshopListParamsBO;
+import online.longlian.app.pojo.bo.workflow.template.option.WorkshopTaskTemplateCreateParamsBO;
+import online.longlian.app.pojo.bo.workflow.template.option.WorkshopTaskTemplateListParamsBO;
+import online.longlian.app.pojo.bo.workflow.template.option.WorkshopTaskTemplateUpdateParamsBO;
 import online.longlian.app.pojo.entity.ProjectWorkshop;
-import online.longlian.app.pojo.bo.app.projectworkshop.WorkshopProjectInfoResultBO;
-import online.longlian.app.pojo.bo.app.projectworkshop.WorkshopTaskTemplateResultBO;
+import online.longlian.app.pojo.bo.project.workshop.WorkshopProjectInfoResultBO;
+import online.longlian.app.pojo.bo.project.workshop.WorkshopTaskTemplateResultBO;
 
 /**
  * 用户端个人工坊服务接口。

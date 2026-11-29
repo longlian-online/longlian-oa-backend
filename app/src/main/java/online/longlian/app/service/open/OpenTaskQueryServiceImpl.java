@@ -1,11 +1,11 @@
 package online.longlian.app.service.open;
 
 import lombok.RequiredArgsConstructor;
-import online.longlian.app.pojo.bo.app.taskinstance.TaskAttachmentResultBO;
-import online.longlian.app.pojo.bo.app.taskinstance.TaskInstanceDetailParamsBO;
-import online.longlian.app.pojo.bo.app.taskinstance.TaskInstanceDetailResultBO;
-import online.longlian.app.pojo.bo.app.taskinstance.TaskSubmissionVersionResultBO;
-import online.longlian.app.pojo.bo.app.taskinstance.TaskSubmissionVersionsParamsBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskAttachmentResultBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskInstanceDetailParamsBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskInstanceDetailResultBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskSubmissionVersionResultBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskSubmissionVersionsParamsBO;
 import online.longlian.app.pojo.bo.open.OpenSubmissionFieldBO;
 import online.longlian.app.pojo.bo.open.OpenSubmissionFileBO;
 import online.longlian.app.pojo.bo.open.OpenSubmissionVersionBO;
@@ -15,8 +15,8 @@ import online.longlian.app.pojo.bo.open.OpenTaskParticipantBO;
 import online.longlian.app.pojo.bo.open.OpenTaskSubmissionBO;
 import online.longlian.app.pojo.bo.open.OpenTaskSubmissionsParamsBO;
 import online.longlian.app.pojo.entity.TaskInstance;
-import online.longlian.app.service.app.taskinstance.TaskInstanceReadSupport;
-import online.longlian.app.service.app.taskinstance.TaskInstanceService;
+import online.longlian.app.service.workflow.task.TaskInstanceReadSupport;
+import online.longlian.app.service.workflow.task.TaskInstanceService;
 import org.springframework.stereotype.Service;
 
 import java.util.List;

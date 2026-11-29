@@ -1,6 +1,6 @@
 package online.longlian.app.service.open;
 
-import online.longlian.app.pojo.bo.app.taskplaza.PlazaProjectGroupResultBO;
+import online.longlian.app.pojo.bo.workflow.plaza.PlazaProjectGroupResultBO;
 import online.longlian.app.pojo.bo.open.OpenPageResultBO;
 import online.longlian.app.pojo.bo.open.OpenTaskPlazaListParamsBO;
 

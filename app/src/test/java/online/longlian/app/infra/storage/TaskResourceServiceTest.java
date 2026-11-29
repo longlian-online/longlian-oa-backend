@@ -8,8 +8,8 @@ import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.mapper.ResourceMapper;
 import online.longlian.app.pojo.bo.common.ResourceBindBatchParamsBO;
 import online.longlian.app.pojo.entity.Resource;
-import online.longlian.app.pojo.bo.app.taskinstance.TaskAttachmentResultBO;
-import online.longlian.app.service.app.taskinstance.impl.TaskAttachmentPresenter;
+import online.longlian.app.pojo.bo.workflow.task.TaskAttachmentResultBO;
+import online.longlian.app.service.workflow.task.impl.TaskAttachmentPresenter;
 import online.longlian.common.enumeration.FileProcessStatus;
 import online.longlian.common.enumeration.StorageType;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
@@ -302,7 +302,7 @@ class TaskResourceServiceTest {
         return new TaskAttachmentPresenter(resourceService).present(TASK_ID, ORG_ID, resourceIds);
     }
 
-    private online.longlian.app.pojo.bo.app.project.ProjectAttachmentDownloadResultBO download(
+    private online.longlian.app.pojo.bo.project.ProjectAttachmentDownloadResultBO download(
             ResourceService resourceService, Long resourceId) {
         return new TaskAttachmentPresenter(resourceService).download(TASK_ID, ORG_ID, resourceId);
     }

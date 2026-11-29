@@ -1,9 +1,9 @@
 package online.longlian.app.service.app.mytask;
 
-import online.longlian.app.pojo.bo.app.mytask.MyTaskKeysetParamsBO;
-import online.longlian.app.pojo.bo.app.mytask.MyTaskKeysetResultBO;
-import online.longlian.app.pojo.bo.app.mytask.MyTaskParamsBO;
-import online.longlian.app.pojo.bo.app.mytask.MyTaskResultBO;
+import online.longlian.app.pojo.bo.workflow.mytask.MyTaskKeysetParamsBO;
+import online.longlian.app.pojo.bo.workflow.mytask.MyTaskKeysetResultBO;
+import online.longlian.app.pojo.bo.workflow.mytask.MyTaskParamsBO;
+import online.longlian.app.pojo.bo.workflow.mytask.MyTaskResultBO;
 import online.longlian.app.pojo.bo.common.PageResultBO;
 
 /**

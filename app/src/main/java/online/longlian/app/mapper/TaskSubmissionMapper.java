@@ -3,7 +3,7 @@ package online.longlian.app.mapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import online.longlian.app.pojo.entity.TaskSubmission;
-import online.longlian.app.pojo.bo.app.projectworkshop.ProjectLatestSubmissionBO;
+import online.longlian.app.pojo.bo.project.workshop.ProjectLatestSubmissionBO;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Select;

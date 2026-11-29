@@ -1,9 +1,9 @@
 package online.longlian.app.service.app.taskplaza;
 
-import online.longlian.app.pojo.bo.app.taskplaza.TaskPlazaKeysetParamsBO;
-import online.longlian.app.pojo.bo.app.taskplaza.TaskPlazaKeysetResultBO;
-import online.longlian.app.pojo.bo.app.taskplaza.TaskPlazaParamsBO;
-import online.longlian.app.pojo.bo.app.taskplaza.PlazaProjectGroupResultBO;
+import online.longlian.app.pojo.bo.workflow.plaza.TaskPlazaKeysetParamsBO;
+import online.longlian.app.pojo.bo.workflow.plaza.TaskPlazaKeysetResultBO;
+import online.longlian.app.pojo.bo.workflow.plaza.TaskPlazaParamsBO;
+import online.longlian.app.pojo.bo.workflow.plaza.PlazaProjectGroupResultBO;
 import online.longlian.app.pojo.bo.common.PageResultBO;
 
 /**

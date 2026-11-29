@@ -4,14 +4,14 @@ import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.util.OpenCursorCodec;
-import online.longlian.app.pojo.bo.app.item.ItemKeysetListParamsBO;
-import online.longlian.app.pojo.bo.app.item.ItemKeysetListResultBO;
-import online.longlian.app.pojo.bo.app.item.ProjectItemListResultBO;
+import online.longlian.app.pojo.bo.workflow.item.ItemKeysetListParamsBO;
+import online.longlian.app.pojo.bo.workflow.item.ItemKeysetListResultBO;
+import online.longlian.app.pojo.bo.workflow.item.ProjectItemListResultBO;
 import online.longlian.app.pojo.bo.open.OpenCursorBO;
 import online.longlian.app.pojo.bo.open.OpenPageResultBO;
 import online.longlian.app.pojo.bo.open.OpenProjectItemBO;
 import online.longlian.app.pojo.bo.open.OpenProjectItemListParamsBO;
-import online.longlian.app.service.app.item.ItemService;
+import online.longlian.app.service.workflow.item.ItemService;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;

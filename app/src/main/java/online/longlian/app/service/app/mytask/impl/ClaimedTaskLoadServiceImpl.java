@@ -1,17 +1,17 @@
 package online.longlian.app.service.app.mytask.impl;
-import online.longlian.app.service.app.taskstage.SlotLabels;
-import online.longlian.app.service.app.taskstage.StageUnlockPolicy;
+import online.longlian.app.service.workflow.task.stage.SlotLabels;
+import online.longlian.app.service.workflow.task.stage.StageUnlockPolicy;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.enumeration.MyTaskBucket;
 import online.longlian.app.mapper.TaskInstanceMapper;
-import online.longlian.app.pojo.bo.app.mytask.ClaimedTaskLoadParamsBO;
-import online.longlian.app.pojo.bo.app.mytask.ClaimedTaskLoadResultBO;
-import online.longlian.app.pojo.bo.app.mytask.ClaimedTaskLoadRowBO;
-import online.longlian.app.pojo.bo.app.taskinstance.ItemStageNodeStatusBO;
+import online.longlian.app.pojo.bo.workflow.mytask.ClaimedTaskLoadParamsBO;
+import online.longlian.app.pojo.bo.workflow.mytask.ClaimedTaskLoadResultBO;
+import online.longlian.app.pojo.bo.workflow.mytask.ClaimedTaskLoadRowBO;
+import online.longlian.app.pojo.bo.workflow.task.ItemStageNodeStatusBO;
 import online.longlian.app.service.app.mytask.ClaimedTaskLoadService;
-import online.longlian.app.pojo.bo.app.mytask.ProjectClaimedTaskParamsBO;
+import online.longlian.app.pojo.bo.workflow.mytask.ProjectClaimedTaskParamsBO;
 import online.longlian.app.pojo.entity.TaskInstance;
 import online.longlian.common.enumeration.TaskInstanceStatus;
 import org.springframework.stereotype.Service;
