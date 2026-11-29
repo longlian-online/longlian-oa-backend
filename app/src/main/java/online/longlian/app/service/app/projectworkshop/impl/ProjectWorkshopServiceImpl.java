@@ -2,10 +2,9 @@ package online.longlian.app.service.app.projectworkshop.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import lombok.RequiredArgsConstructor;
+import online.longlian.app.common.util.PageResults;
 import online.longlian.app.mapper.ProjectMapper;
-import online.longlian.app.mapper.ProjectWorkshopMapper;
 import online.longlian.app.mapper.TaskTemplateMapper;
 import online.longlian.app.mapper.TaskTemplateNodeMapper;
 import online.longlian.app.pojo.bo.common.PageResultBO;
@@ -37,7 +36,7 @@ import java.util.concurrent.TimeUnit;
 
 @Service
 @RequiredArgsConstructor
-public class ProjectWorkshopServiceImpl extends ServiceImpl<ProjectWorkshopMapper, ProjectWorkshop> implements ProjectWorkshopService {
+public class ProjectWorkshopServiceImpl implements ProjectWorkshopService {
 
     private final ProjectMapper projectMapper;
     private final BaseTaskService baseTaskService;
@@ -56,14 +55,7 @@ public class ProjectWorkshopServiceImpl extends ServiceImpl<ProjectWorkshopMappe
         Page<Project> page = new Page<>(params.getPage().getPageNum(), params.getPage().getPageSize());
         LambdaQueryWrapper<Project> queryWrapper = workshopQueryBuilder.buildWorkshopProjectQuery(params, typeId);
         Page<Project> projectPage = projectMapper.selectPage(page, queryWrapper);
-
-        if (projectPage.getRecords().isEmpty()) {
-            return new PageResultBO<>(Collections.emptyList(), projectPage.getTotal());
-        }
-
-        return new PageResultBO<>(
-                workshopAssembler.assembleProjectList(projectPage.getRecords()),
-                projectPage.getTotal());
+        return PageResults.fromBatch(projectPage, workshopAssembler::assembleProjectList);
     }
 
     @Override
@@ -72,14 +64,8 @@ public class ProjectWorkshopServiceImpl extends ServiceImpl<ProjectWorkshopMappe
         LambdaQueryWrapper<TaskTemplate> queryWrapper = workshopQueryBuilder.buildCombinedTemplateQuery(
                 params.getOrgId(), params.getUserId(), params.getKeyword(), params.getIsMyCreated());
         Page<TaskTemplate> templatePage = taskTemplateMapper.selectPage(page, queryWrapper);
-
-        if (templatePage.getRecords().isEmpty()) {
-            return new PageResultBO<>(Collections.emptyList(), templatePage.getTotal());
-        }
-
-        return new PageResultBO<>(
-                workshopAssembler.assembleTemplateList(templatePage.getRecords(), params.getUserId()),
-                templatePage.getTotal());
+        return PageResults.fromBatch(templatePage,
+                records -> workshopAssembler.assembleTemplateList(records, params.getUserId()));
     }
 
     @Override

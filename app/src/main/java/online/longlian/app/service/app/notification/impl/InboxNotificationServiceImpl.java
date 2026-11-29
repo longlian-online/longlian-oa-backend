@@ -24,7 +24,6 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
-import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import online.longlian.app.mapper.UserNotificationMapper;
 import online.longlian.app.pojo.bo.app.notification.NotificationBatchCreateParamsBO;
 import online.longlian.app.pojo.entity.UserNotification;
@@ -36,8 +35,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @RequiredArgsConstructor
 @Service
-public class InboxNotificationServiceImpl extends ServiceImpl<UserNotificationMapper, UserNotification>
-        implements InboxNotificationService {
+public class InboxNotificationServiceImpl implements InboxNotificationService {
+    private final UserNotificationMapper userNotificationMapper;
     private final NotificationSourceResolver sourceResolver;
     private final ResourceService resourceService;
     private final Clock clock;
@@ -45,7 +44,7 @@ public class InboxNotificationServiceImpl extends ServiceImpl<UserNotificationMa
 
     @Override
     public NotificationStatusResultBO getStatus(NotificationStatusParamsBO params) {
-        UserNotification unread = baseMapper.selectOne(inbox(params.getOrgId(), params.getUserId())
+        UserNotification unread = userNotificationMapper.selectOne(inbox(params.getOrgId(), params.getUserId())
                 .select(UserNotification::getId).isNull(UserNotification::getReadAt).last("LIMIT 1"));
         return new NotificationStatusResultBO(unread != null);
     }
@@ -69,11 +68,11 @@ public class InboxNotificationServiceImpl extends ServiceImpl<UserNotificationMa
                                         .lt(UserNotification::getId, beforeId)));
             }
         }
-        List<UserNotification> rows = baseMapper.selectList(query.last(
+        List<UserNotification> rows = userNotificationMapper.selectList(query.last(
                 "ORDER BY (read_at IS NULL) DESC, created_at DESC, id DESC LIMIT 21"));
         boolean hasNext = rows.size() > 20;
         List<UserNotification> page = hasNext ? rows.subList(0, 20) : rows;
-        long unreadCount = baseMapper.selectCount(inbox(params.getOrgId(), params.getUserId())
+        long unreadCount = userNotificationMapper.selectCount(inbox(params.getOrgId(), params.getUserId())
                 .isNull(UserNotification::getReadAt));
         Map<Long, NotificationResolvedSourceBO> sources = sourceResolver.resolve(new NotificationSourceResolveParamsBO(
                 params.getOrgId(), page.stream().map(row -> new NotificationSourceRefBO(
@@ -99,7 +98,7 @@ public class InboxNotificationServiceImpl extends ServiceImpl<UserNotificationMa
     @Override
     @Transactional(rollbackFor = Exception.class)
     public NotificationReadResultBO markRead(NotificationReadParamsBO params) {
-        UserNotification row = baseMapper.selectOne(inbox(params.getOrgId(), params.getUserId())
+        UserNotification row = userNotificationMapper.selectOne(inbox(params.getOrgId(), params.getUserId())
                 .eq(UserNotification::getId, params.getId()).last("FOR UPDATE"));
         if (row == null) {
             throw new AppException(ResultCode.DATA_NOT_EXIT, "通知不存在");
@@ -108,7 +107,7 @@ public class InboxNotificationServiceImpl extends ServiceImpl<UserNotificationMa
             return new NotificationReadResultBO(row.getId(), row.getReadAt());
         }
         LocalDateTime now = LocalDateTime.now(clock).withNano(0);
-        baseMapper.update(null, new LambdaUpdateWrapper<UserNotification>()
+        userNotificationMapper.update(null, new LambdaUpdateWrapper<UserNotification>()
                 .eq(UserNotification::getId, row.getId()).set(UserNotification::getReadAt, now)
                 .set(UserNotification::getUpdatedAt, now));
         return new NotificationReadResultBO(row.getId(), now);
@@ -118,7 +117,7 @@ public class InboxNotificationServiceImpl extends ServiceImpl<UserNotificationMa
     @Transactional(rollbackFor = Exception.class)
     public NotificationReadAllResultBO markAllRead(NotificationReadAllParamsBO params) {
         LocalDateTime now = LocalDateTime.now(clock).withNano(0);
-        baseMapper.update(null, new LambdaUpdateWrapper<UserNotification>()
+        userNotificationMapper.update(null, new LambdaUpdateWrapper<UserNotification>()
                 .eq(UserNotification::getOrgId, params.getOrgId())
                 .eq(UserNotification::getRecipientUserId, params.getUserId())
                 .isNull(UserNotification::getReadAt).set(UserNotification::getReadAt, now)
@@ -130,6 +129,7 @@ public class InboxNotificationServiceImpl extends ServiceImpl<UserNotificationMa
         return new LambdaQueryWrapper<UserNotification>().eq(UserNotification::getOrgId, orgId)
                 .eq(UserNotification::getRecipientUserId, userId);
     }
+
     @Override
     @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
     public void createBatch(NotificationBatchCreateParamsBO params) {
@@ -145,7 +145,9 @@ public class InboxNotificationServiceImpl extends ServiceImpl<UserNotificationMa
                 .createdAt(notification.getCreatedAt())
                 .updatedAt(notification.getCreatedAt())
                 .build()).toList();
-        saveBatch(notifications);
+        for (UserNotification notification : notifications) {
+            userNotificationMapper.insert(notification);
+        }
         if (notifications.stream().anyMatch(notification -> notification.getId() == null)) {
             throw new IllegalStateException("站内通知未生成ID");
         }

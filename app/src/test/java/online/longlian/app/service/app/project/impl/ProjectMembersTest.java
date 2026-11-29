@@ -11,6 +11,7 @@ import online.longlian.app.pojo.bo.common.ResourceReadUrlGetResultBO;
 import online.longlian.app.pojo.entity.Project;
 import online.longlian.app.pojo.entity.ProjectWorkshop;
 import online.longlian.app.pojo.bo.common.OrganizationMemberDetailsResultBO;
+import online.longlian.app.service.app.project.PlanningAccessPolicy;
 import online.longlian.app.service.organization.OrganizationMembershipService;
 import online.longlian.app.service.app.taskinstance.impl.ProjectMemberSubmissionStats;
 import online.longlian.app.service.resource.ResourceService;
@@ -37,11 +38,16 @@ class ProjectMembersTest {
     @Mock private OrganizationMembershipService organizationMembershipService;
     @Mock private ResourceService resourceService;
     @Mock private ProjectMemberSubmissionStats projectMemberSubmissionStats;
-    @InjectMocks private ProjectServiceImpl service;
+    private ProjectServiceImpl service;
 
     @BeforeEach
     void setUp() {
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), ProjectWorkshop.class);
+        service = new ProjectServiceImpl(
+                projectMapper, null, projectWorkshopMapper, null, resourceService,
+                null, null, null, null, null, organizationMembershipService,
+                new PlanningAccessPolicy(projectMapper, organizationMembershipService),
+                null, projectMemberSubmissionStats, null);
         lenient().when(projectMemberSubmissionStats.forMembers(any(), any())).thenReturn(Map.of());
     }
 

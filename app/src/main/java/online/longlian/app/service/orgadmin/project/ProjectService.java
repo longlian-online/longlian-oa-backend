@@ -1,6 +1,5 @@
 package online.longlian.app.service.orgadmin.project;
 
-import com.baomidou.mybatisplus.extension.service.IService;
 import online.longlian.app.pojo.bo.common.PageResultBO;
 import online.longlian.app.pojo.bo.orgadmin.project.ProjectAdminListParamsBO;
 import online.longlian.app.pojo.bo.orgadmin.project.ProjectAdminListResultBO;
@@ -13,7 +12,7 @@ import online.longlian.app.pojo.entity.Project;
  * 提供组织管理员视角的企划管理能力，包括分页查询和状态变更。
  * 组织管理员可查看本组织下所有企划（不限创建者），并可启用或禁用企划。
  */
-public interface ProjectService extends IService<Project> {
+public interface ProjectService {
 
     /**
      * 分页查询组织下的企划列表（管理端）。

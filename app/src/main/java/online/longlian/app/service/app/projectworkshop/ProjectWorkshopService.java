@@ -1,6 +1,5 @@
 package online.longlian.app.service.app.projectworkshop;
 
-import com.baomidou.mybatisplus.extension.service.IService;
 import online.longlian.app.pojo.bo.common.PageResultBO;
 import online.longlian.app.pojo.bo.app.projectworkshop.WorkshopListParamsBO;
 import online.longlian.app.pojo.bo.app.tasktemplate.WorkshopTaskTemplateCreateParamsBO;
@@ -22,7 +21,7 @@ import online.longlian.app.pojo.bo.app.projectworkshop.WorkshopTaskTemplateResul
  *       与组织级模板一并展示，创建项目时可选用</li>
  * </ol>
  */
-public interface ProjectWorkshopService extends IService<ProjectWorkshop> {
+public interface ProjectWorkshopService {
 
     /**
      * 分页查询当前用户的工坊企划列表。

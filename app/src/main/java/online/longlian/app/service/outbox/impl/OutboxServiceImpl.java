@@ -1,6 +1,6 @@
 package online.longlian.app.service.outbox.impl;
 
-import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import lombok.RequiredArgsConstructor;
 import online.longlian.app.mapper.OutboxMessageMapper;
 import online.longlian.app.pojo.entity.OutboxMessage;
 import online.longlian.app.service.outbox.OutboxService;
@@ -11,11 +11,19 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 
 @Service
-public class OutboxServiceImpl extends ServiceImpl<OutboxMessageMapper, OutboxMessage> implements OutboxService {
+@RequiredArgsConstructor
+public class OutboxServiceImpl implements OutboxService {
+
+    private final OutboxMessageMapper outboxMessageMapper;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
     public void enqueueAll(List<OutboxMessage> messages) {
-        saveBatch(messages);
+        if (messages == null || messages.isEmpty()) {
+            return;
+        }
+        for (OutboxMessage message : messages) {
+            outboxMessageMapper.insert(message);
+        }
     }
 }

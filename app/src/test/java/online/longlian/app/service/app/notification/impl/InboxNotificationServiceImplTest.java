@@ -38,11 +38,10 @@ class InboxNotificationServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        service = new InboxNotificationServiceImpl(resolver, resources, clock, writer);
+        service = new InboxNotificationServiceImpl(mapper, resolver, resources, clock, writer);
         com.baomidou.mybatisplus.core.metadata.TableInfoHelper.initTableInfo(
                 new org.apache.ibatis.builder.MapperBuilderAssistant(new com.baomidou.mybatisplus.core.MybatisConfiguration(), ""),
                 UserNotification.class);
-        ReflectionTestUtils.setField(service, "baseMapper", mapper);
     }
 
     @Test
@@ -134,25 +133,21 @@ class InboxNotificationServiceImplTest {
 
     @Test
     void shouldRejectMissingNotificationIdsWithoutEnqueue() {
-        InboxNotificationServiceImpl spyService = spy(service);
-        doReturn(true).when(spyService).saveBatch(anyCollection());
-        assertThatThrownBy(() -> spyService.createBatch(new NotificationBatchCreateParamsBO(1L, List.of(created()))))
+        when(mapper.insert(any(UserNotification.class))).thenReturn(1);
+        assertThatThrownBy(() -> service.createBatch(new NotificationBatchCreateParamsBO(1L, List.of(created()))))
                 .isInstanceOf(IllegalStateException.class).hasMessage("站内通知未生成ID");
         verifyNoInteractions(writer);
     }
 
     @Test
     void shouldEnqueueNotificationsAfterIdsAreGenerated() {
-        InboxNotificationServiceImpl spyService = spy(service);
+        var nextId = new java.util.concurrent.atomic.AtomicLong(11);
         doAnswer(invocation -> {
-            List<UserNotification> rows = invocation.getArgument(0);
-            long id = 11;
-            for (UserNotification row : rows) {
-                row.setId(id++);
-            }
-            return true;
-        }).when(spyService).saveBatch(anyCollection());
-        spyService.createBatch(new NotificationBatchCreateParamsBO(8L, List.of(created(), created())));
+            UserNotification row = invocation.getArgument(0);
+            row.setId(nextId.getAndIncrement());
+            return 1;
+        }).when(mapper).insert(any(UserNotification.class));
+        service.createBatch(new NotificationBatchCreateParamsBO(8L, List.of(created(), created())));
         verify(writer).enqueue(eq(8L), argThat(rows -> rows.stream().map(UserNotification::getId).toList().equals(List.of(11L, 12L))));
     }
 
