@@ -1,7 +1,7 @@
 # 后端单元测试与 API 测试系统整理与优化方案
 
 > **适用范围**：`app/src/test/`（单元测试与 API 集成测试）、`docs/unit_test.md`、`docs/api_test_standard.md` 与测试运行环境配置（`devops/docker-compose.test.yml`）  
-> **前置基线**：基于 `docs/service-refactoring-plan_2026-11-29`（#345）完成 `usecase / service / infra` 三层重构后的代码结构  
+> **前置基线**：基于 `main`（已合并 #347 完成 `usecase / service / infra` 三层重构后的代码结构）  
 > **核心前提**：**零业务行为回归、零覆盖率下降**（JaCoCo / DeepSource 覆盖率不低于基线），按阶段小步提交、每步绿测可回滚  
 > **当前状态**：方案评审中（Draft）
 
@@ -22,7 +22,7 @@
 
 ## 2. 现状体检报告
 
-基于 `docs/service-refactoring-plan_2026-11-29` 的静态扫描，当前 `app/src/test/java` 共 **233 个 Java 文件、49,109 行代码、2,091 个测试方法**：
+基于当前 `main` 的静态扫描，当前 `app/src/test/java` 共 **233 个 Java 文件、49,109 行代码、2,091 个测试方法**：
 
 | 维度 | 单元测试（默认 `mvn test`） | API 测试（`-Papi-test`） | 辅助/基类 | 合计 |
 |---|---:|---:|---:|---:|
@@ -211,7 +211,7 @@ flowchart TD
 ### 阶段四：架构守门与测试金字塔补齐
 
 #### 4.1 引入 ArchUnit 架构单测（`app/src/test/java/online/longlian/app/arch/ArchitectureRulesTest.java`）
-在默认 `mvn test` 阶段自动校验 `docs/service-refactoring-plan.md` 与 `docs/standard.md` 确立的硬性规则：
+在默认 `mvn test` 阶段自动校验 `AGENTS.md` 与 `docs/standard.md` 确立的硬性规则：
 1. **三层单向依赖**：`infra` 不依赖 `service`/`usecase`/`controller`；`service` 不依赖 `usecase`/`controller`；`usecase` 不依赖 `controller`。
 2. **禁止 `ServiceImpl` 与 `IService`**：`usecase` / `service` / `infra` 中任何类不得继承 `ServiceImpl` 或实现 `IService`。
 3. **禁止业务层直拼 Wrapper**：`usecase` / `service` / `infra` 不得直接引用 `LambdaQueryWrapper` / `LambdaUpdateWrapper`（仅允许 `mapper` 层使用）。
@@ -248,4 +248,4 @@ flowchart TD
 
 1. **Mapper 测试运行归属**：Mapper 数据层测试依赖真实 MariaDB，建议归入 `-Papi-test`（或新增 `-Pintegration-test` 统一跑 Mapper + API），保持默认 `mvn test` 零外部依赖、纯内存毫秒级执行——是否认可？
 2. **4 个 `@Disabled` 手工脚本的去向**：`MailUtilTest`、`NotificationManagerTest`、`OssStorageServiceTest`、`AdminBootstrapTest` 是直接删除（管理员引导改由脚本/CLI 或文档说明），还是保留其中部分到独立目录？
-3. **推进方式**：是待 `#345` 合并后按阶段拆 2–3 个独立 PR 推进（例如 PR1：阶段一底座与规范；PR2：阶段二命名与结构对齐；PR3：阶段三与阶段四），还是在同一分支内分步提交？
+3. **推进方式**：是按阶段拆 2–3 个独立 PR 推进（例如 PR1：阶段一底座与规范；PR2：阶段二命名与结构对齐；PR3：阶段三与阶段四），还是在当前 PR 分支内分步提交？
