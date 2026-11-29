@@ -2,7 +2,6 @@ package online.longlian.app.infra.storage;
 
 import online.longlian.app.pojo.bo.common.PresignedUploadUrlParamsBO;
 import online.longlian.app.pojo.bo.common.PresignedUploadUrlResultBO;
-import online.longlian.app.infra.storage.impl.OssStorageService;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;

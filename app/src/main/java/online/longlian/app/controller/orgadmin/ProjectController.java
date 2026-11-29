@@ -18,7 +18,7 @@ import online.longlian.app.pojo.dto.common.ChangeStatusDTO;
 import online.longlian.app.pojo.dto.orgadmin.ProjectAdminListDTO;
 import online.longlian.app.pojo.vo.common.PageResultVO;
 import online.longlian.app.pojo.vo.orgadmin.ProjectAdminInfoVO;
-import online.longlian.app.service.project.admin.ProjectService;
+import online.longlian.app.service.project.admin.OrgAdminProjectService;
 import org.springframework.beans.BeanUtils;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -33,7 +33,7 @@ import java.util.List;
 @PreAuthorize("hasRole('ORG_ADMIN')")
 public class ProjectController {
 
-    private final ProjectService projectService;
+    private final OrgAdminProjectService projectService;
 
     @Operation(summary = "管理端分页查询企划列表", description = "支持标题模糊搜索、类型精确筛选、创建时间区间，默认创建时间倒序")
     @PostMapping("")

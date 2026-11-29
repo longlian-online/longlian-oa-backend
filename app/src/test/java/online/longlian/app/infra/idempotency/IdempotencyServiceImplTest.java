@@ -32,12 +32,12 @@ class IdempotencyServiceImplTest {
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneId.of("Asia/Shanghai"));
 
     private IdempotencyRecordMapper mapper;
-    private IdempotencyServiceImpl service;
+    private IdempotencyService service;
 
     @BeforeEach
     void setUp() {
         mapper = mock(IdempotencyRecordMapper.class);
-        service = new IdempotencyServiceImpl(mapper, CLOCK);
+        service = new IdempotencyService(mapper, CLOCK);
     }
 
     private IdempotencyCheckParamsBO checkParams(String method, String path, String bodyHash) {

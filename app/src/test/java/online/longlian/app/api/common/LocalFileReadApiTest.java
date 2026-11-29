@@ -9,7 +9,7 @@ import online.longlian.app.pojo.dto.common.CreateFileReqDTO;
 import online.longlian.app.infra.storage.LocalFileUrlSigner;
 import online.longlian.app.infra.storage.ResourceService;
 import online.longlian.common.enumeration.FileProcessStatus;
-import online.longlian.app.infra.storage.impl.LocalStorageService;
+import online.longlian.app.infra.storage.LocalStorageService;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

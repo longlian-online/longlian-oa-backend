@@ -1,28 +1,68 @@
 package online.longlian.app.service.organization.profile;
 
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import online.longlian.app.common.exception.AppException;
+import online.longlian.app.common.result.ResultCode;
+import online.longlian.app.mapper.OrganizationMapper;
 import online.longlian.app.pojo.bo.organization.OrgAdminGetOrganizationInfoResultBO;
 import online.longlian.app.pojo.bo.organization.OrgAdminUpdateOrganizationInfoParamsBO;
+import online.longlian.app.pojo.bo.common.ResourceBindParamsBO;
+import online.longlian.app.pojo.entity.Organization;
+import online.longlian.app.infra.storage.ImageResizePreset;
+import online.longlian.app.infra.storage.ResourceService;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-/**
- * 组织管理端组织信息设置服务接口。
- * <p>
- * 提供组织管理员视角的组织信息查看和编辑功能，
- * 包括组织名称、头像、描述等基本信息的维护。
- */
-public interface OrgAdminOrganizationService {
 
-    /**
-     * 获取当前组织的详细信息。
-     *
-     * @param orgId 组织 ID
-     * @return 包含名称、头像（含访问 URL）、描述等字段的组织信息
-     */
-    OrgAdminGetOrganizationInfoResultBO getOrganizationInfo(Long orgId);
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class OrgAdminOrganizationService {
 
-    /**
-     * 更新组织基本信息（名称、头像、描述）；头像文件 ID 为空时保持原头像。
-     *
-     * @param params 包含组织 ID 及待更新字段的参数
-     */
-    void updateOrganizationInfo(OrgAdminUpdateOrganizationInfoParamsBO params);
+    private final OrganizationMapper organizationMapper;
+    private final ResourceService resourceService;
+
+    public OrgAdminGetOrganizationInfoResultBO getOrganizationInfo(Long orgId) {
+        Organization organization = organizationMapper.selectById(orgId);
+        if (organization == null) {
+            throw new AppException(ResultCode.DATA_NOT_EXIT, "组织不存在");
+        }
+        return OrgAdminGetOrganizationInfoResultBO.builder()
+                .id(organization.getId())
+                .avatarFileId(organization.getAvatarFileId())
+                .name(organization.getName())
+                .description(organization.getDescription())
+                .avatarUrl(organization.getAvatarFileId() != null && organization.getAvatarFileId() > 0
+                        ? ImageResizePreset.AVATAR.apply(resourceService.getResourceReadUrl(organization.getAvatarFileId()))
+                        : null)
+                .build();
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void updateOrganizationInfo(OrgAdminUpdateOrganizationInfoParamsBO params) {
+        LambdaUpdateWrapper<Organization> updateWrapper = new LambdaUpdateWrapper<Organization>()
+                .eq(Organization::getId, params.getOrgId())
+                .set(Organization::getName, params.getName())
+                .set(Organization::getDescription, params.getDescription());
+
+        if (params.getAvatarFileId() != null) {
+            if (params.getAvatarFileId() > 0
+                    && !params.getAvatarFileId().equals(organizationMapper.selectById(params.getOrgId())
+                            .getAvatarFileId())) {
+                resourceService.bindBizResource(ResourceBindParamsBO.builder()
+                        .resourceId(params.getAvatarFileId())
+                        .bizType("avatar")
+                        .bizId(params.getOrgId())
+                        .creatorId(params.getUserId())
+                        .orgId(params.getOrgId())
+                        .build());
+            }
+            updateWrapper.set(Organization::getAvatarFileId,
+                    params.getAvatarFileId() > 0 ? params.getAvatarFileId() : null);
+        }
+
+        organizationMapper.update(null, updateWrapper);
+    }
 }

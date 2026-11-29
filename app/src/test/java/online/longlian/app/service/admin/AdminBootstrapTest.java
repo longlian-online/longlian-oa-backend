@@ -1,7 +1,7 @@
 package online.longlian.app.service.admin;
 
 import online.longlian.app.pojo.bo.admin.AdminCreateParamsBO;
-import online.longlian.app.service.admin.account.impl.AdminManagementServiceImpl;
+import online.longlian.app.service.admin.account.AdminManagementService;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -10,7 +10,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 /**
  * 管理员引导测试，用于系统首次初始化时创建管理员账号。
- * 通过 {@link AdminManagementServiceImpl#createInternal} 无权限校验的纯创建方法，
+ * 通过 {@link AdminManagementService#createInternal} 无权限校验的纯创建方法，
  * 解除"需要 root 才能创建 root"的鸡生蛋依赖。
  */
 @SpringBootTest
@@ -19,7 +19,7 @@ import org.springframework.test.context.ActiveProfiles;
 class AdminBootstrapTest {
 
     @Autowired
-    private AdminManagementServiceImpl impl;
+    private AdminManagementService impl;
 
     /**
      * 创建 root 管理员并打印明文密码，方便配置后通过外部接口登录。

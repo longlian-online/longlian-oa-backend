@@ -12,7 +12,7 @@ import online.longlian.common.enumeration.OTPType;
  * 每种 OTP 类型（邮箱验证码、组织邀请码、用户邀请码等）
  * 封装完整的生成、校验、使用逻辑，由 {@link OTPServiceFactory} 自动注册和路由。
  * <p>
- * 典型实现示例：{@link online.longlian.app.infra.otp.impl.EmailVerifyService}（生成后异步发送邮件，
+ * 典型实现示例：{@link online.longlian.app.infra.otp.EmailVerifyService}（生成后异步发送邮件，
  * 事务提交后才发送以避免回滚导致验证码无效）。
  */
 public interface OTPStrategyService {

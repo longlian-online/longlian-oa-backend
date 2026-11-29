@@ -1,21 +1,49 @@
 package online.longlian.app.infra.scheduled;
 
+import com.baomidou.mybatisplus.core.incrementer.DefaultIdentifierGenerator;
+import com.baomidou.mybatisplus.core.incrementer.IdentifierGenerator;
+import lombok.RequiredArgsConstructor;
+import online.longlian.app.mapper.ScheduledTaskLogMapper;
+import online.longlian.app.pojo.entity.ScheduledTaskLog;
 import online.longlian.common.enumeration.ScheduledTaskStatus;
 import online.longlian.common.enumeration.TriggerSource;
+import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 
-public interface ScheduledTaskLogService {
+@Service
+@RequiredArgsConstructor
+public class ScheduledTaskLogService {
 
-    /**
-     * 记录任务开始执行，返回生成的日志ID
-     */
-    Long insertRunningLog(String taskName, LocalDateTime executeTime,
-                          TriggerSource source, String traceId, Long triggeredBy, LocalDateTime startedAt);
+    private final ScheduledTaskLogMapper taskLogMapper;
+    private final IdentifierGenerator idGenerator = new DefaultIdentifierGenerator();
 
-    /**
-     * 更新任务执行结果
-     */
-    void updateLog(Long logId, ScheduledTaskStatus status, String errorMessage,
-                   LocalDateTime endedAt, long durationMs);
+    public Long insertRunningLog(String taskName, LocalDateTime executeTime,
+                                 TriggerSource source, String traceId, Long triggeredBy, LocalDateTime startedAt) {
+        Long logId = idGenerator.nextId(new ScheduledTaskLog()).longValue();
+        ScheduledTaskLog logEntry = ScheduledTaskLog.builder()
+                .id(logId)
+                .taskName(taskName)
+                .triggerSource(source)
+                .executeTimeParam(executeTime)
+                .status(ScheduledTaskStatus.RUNNING)
+                .executionId(traceId)
+                .triggeredBy(triggeredBy)
+                .startedAt(startedAt)
+                .build();
+        taskLogMapper.insert(logEntry);
+        return logId;
+    }
+
+    public void updateLog(Long logId, ScheduledTaskStatus status, String errorMessage,
+                          LocalDateTime endedAt, long durationMs) {
+        ScheduledTaskLog update = ScheduledTaskLog.builder()
+                .id(logId)
+                .status(status)
+                .errorMessage(errorMessage)
+                .endedAt(endedAt)
+                .durationMs(durationMs)
+                .build();
+        taskLogMapper.updateById(update);
+    }
 }

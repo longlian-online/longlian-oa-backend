@@ -48,7 +48,7 @@ class OpenApiKeyServiceImplTest {
     private OrganizationMemberMapper organizationMemberMapper;
     private LockService lockService;
     private OpenApiProperties properties;
-    private OpenApiKeyServiceImpl service;
+    private OpenApiKeyService service;
 
     @BeforeEach
     void setUp() {
@@ -61,7 +61,7 @@ class OpenApiKeyServiceImplTest {
         organizationMemberMapper = mock(OrganizationMemberMapper.class);
         lockService = mock(LockService.class);
         properties = new OpenApiProperties();
-        service = new OpenApiKeyServiceImpl(openApiKeyMapper, organizationMapper, organizationMemberMapper,
+        service = new OpenApiKeyService(openApiKeyMapper, organizationMapper, organizationMemberMapper,
                 lockService, properties, CLOCK);
     }
 

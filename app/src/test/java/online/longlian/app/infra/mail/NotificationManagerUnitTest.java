@@ -2,7 +2,6 @@ package online.longlian.app.infra.mail;
 
 import online.longlian.app.common.enumeration.NotificationType;
 import online.longlian.app.common.exception.AppException;
-import online.longlian.app.infra.mail.impl.EmailNotificationService;
 import online.longlian.app.common.util.MailUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

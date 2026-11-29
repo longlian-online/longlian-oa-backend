@@ -9,7 +9,6 @@ import online.longlian.app.pojo.bo.common.PresignedUploadUrlParamsBO;
 import online.longlian.app.pojo.bo.common.ResourceCreateParamsBO;
 import online.longlian.app.pojo.entity.Resource;
 import online.longlian.app.pojo.bo.common.ResourceCreateResultBO;
-import online.longlian.app.infra.storage.impl.OssStorageService;
 import org.mockito.ArgumentCaptor;
 import online.longlian.common.enumeration.StorageType;
 import org.junit.jupiter.api.Assertions;

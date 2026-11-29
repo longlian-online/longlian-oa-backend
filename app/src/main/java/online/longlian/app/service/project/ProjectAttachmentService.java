@@ -1,63 +1,157 @@
 package online.longlian.app.service.project;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import lombok.RequiredArgsConstructor;
+import online.longlian.app.common.exception.AppException;
+import online.longlian.app.common.result.ResultCode;
+import online.longlian.app.mapper.ProjectAttachmentMapper;
+import online.longlian.app.pojo.bo.project.ProjectAccessParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectAttachmentCreateParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectAttachmentDeleteParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectAttachmentDownloadParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectAttachmentDownloadResultBO;
 import online.longlian.app.pojo.bo.project.ProjectAttachmentListParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectAttachmentResultBO;
+import online.longlian.app.pojo.bo.common.ActivatedResourceResultBO;
+import online.longlian.app.pojo.bo.common.ActivatedResourceReadResultBO;
+import online.longlian.app.pojo.bo.common.ResourceBindParamsBO;
+import online.longlian.app.pojo.entity.ProjectAttachment;
+import online.longlian.app.service.user.UserService;
+import online.longlian.app.infra.storage.ResourceService;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
-/**
- * 用户端企划附件服务接口。
- * <p>
- * 附件文件元信息复用通用 {@code resource} 表，本服务只维护企划与文件的关联：
- * <ol>
- *   <li><b>附件列表</b>：按上传时间新到旧返回，仅输出已授权文件的元信息，不签发读取链接</li>
- *   <li><b>绑定附件</b>：仅企划负责人可操作，把当前上传人未绑定的 {@code project_attachment} 上传绑定到企划</li>
- *   <li><b>删除附件</b>：仅企划负责人可操作，逻辑删除关联。文件是否仍被引用由资源弃置任务判断</li>
- *   <li><b>下载附件</b>：点击时按原文件名新取签名链接</li>
- * </ol>
- */
-public interface ProjectAttachmentService {
+@Service
+@RequiredArgsConstructor
+public class ProjectAttachmentService {
 
-    /**
-     * 查询企划附件列表，仅组织内可见的企划可访问。
-     *
-     * @param params 包含企划 ID 和组织 ID 的查询参数
-     * @return 按上传时间新到旧的附件元信息列表
-     */
-    List<ProjectAttachmentResultBO> getProjectAttachments(ProjectAttachmentListParamsBO params);
+    /** 企划附件的资源业务类型；文件元信息仍由 resource 表承载。 */
+    private static final String BIZ_TYPE = "project_attachment";
 
-    /**
-     * 把已上传文件绑定为企划附件，仅企划负责人可操作。
-     *
-     * @param params 包含企划 ID、文件 ID、操作人和组织 ID 的绑定参数
-     */
-    void createProjectAttachment(ProjectAttachmentCreateParamsBO params);
+    private final ProjectAttachmentMapper projectAttachmentMapper;
+    private final ProjectService projectService;
+    private final ResourceService resourceService;
+    private final UserService userService;
+    private final ProjectAttachmentHandler projectAttachmentHandler;
+    private final Clock clock;
 
-    /**
-     * 逻辑删除企划附件，仅企划负责人可操作。文件是否仍被引用由资源弃置任务判断。
-     *
-     * @param params 包含企划 ID、附件 ID、操作人和组织 ID 的删除参数
-     */
-    void deleteProjectAttachment(ProjectAttachmentDeleteParamsBO params);
+    public List<ProjectAttachmentResultBO> getProjectAttachments(ProjectAttachmentListParamsBO params) {
+        projectService.requireVisibleProject(new ProjectAccessParamsBO(params.getProjectId(), params.getOrgId()));
+        List<ProjectAttachment> attachments = projectAttachmentMapper.selectList(
+                new LambdaQueryWrapper<ProjectAttachment>()
+                        .eq(ProjectAttachment::getProjectId, params.getProjectId())
+                        .orderByDesc(ProjectAttachment::getCreatedAt)
+                        .orderByDesc(ProjectAttachment::getId));
+        if (attachments.isEmpty()) {
+            return List.of();
+        }
+        List<Long> fileIds = attachments.stream().map(ProjectAttachment::getFileId).distinct().toList();
+        Map<Long, ActivatedResourceResultBO> resources = resourceService.findActivated(
+                BIZ_TYPE, params.getProjectId(), params.getOrgId(), fileIds);
+        Map<Long, String> uploaderNames = userService.displayNames(
+                attachments.stream().map(ProjectAttachment::getUploaderId).distinct().toList());
+        return attachments.stream()
+                .filter(attachment -> resources.containsKey(attachment.getFileId()))
+                .map(attachment -> {
+                    ActivatedResourceResultBO resource = resources.get(attachment.getFileId());
+                    return ProjectAttachmentResultBO.builder()
+                            .id(attachment.getId())
+                            .fileId(attachment.getFileId())
+                            .fileName(resource.fileName())
+                            .fileSize(resource.fileSize())
+                            .fileMime(resource.fileMime())
+                            .uploaderId(attachment.getUploaderId())
+                            .uploaderName(uploaderNames.get(attachment.getUploaderId()))
+                            .createdAt(attachment.getCreatedAt())
+                            .build();
+                })
+                .toList();
+    }
 
-    /**
-     * 获取附件下载链接，仅组织内可见的企划可访问，每次调用重新签发。
-     *
-     * @param params 包含企划 ID、附件 ID 和组织 ID 的下载参数
-     * @return 原文件名读取地址及签名到期时间（Unix 秒）
-     */
-    ProjectAttachmentDownloadResultBO getProjectAttachmentDownload(ProjectAttachmentDownloadParamsBO params);
+    @Transactional(rollbackFor = Exception.class)
+    public void createProjectAttachment(ProjectAttachmentCreateParamsBO params) {
+        requireProjectCreator(params.getProjectId(), params.getUserId(), params.getOrgId());
+        resourceService.bindBizResource(ResourceBindParamsBO.builder()
+                .resourceId(params.getFileId())
+                .bizType(BIZ_TYPE)
+                .bizId(params.getProjectId())
+                .creatorId(params.getUserId())
+                .orgId(params.getOrgId())
+                .build());
+        LocalDateTime now = LocalDateTime.now(clock);
+        projectAttachmentMapper.insert(ProjectAttachment.builder()
+                .projectId(params.getProjectId())
+                .fileId(params.getFileId())
+                .uploaderId(params.getUserId())
+                .createdAt(now)
+                .updatedAt(now)
+                .build());
+    }
 
-    /**
-     * 按文件 ID 解析附件行并签发下载链接。开放面列表只暴露 fileId，
-     * 读取链接必须与列表对齐才能自洽使用；站内路径继续用 attachmentId。
-     *
-     * @param params 包含企划 ID、fileId 和组织 ID 的下载参数
-     * @return 原文件名读取地址及签名到期时间（Unix 秒）
-     */
-    ProjectAttachmentDownloadResultBO getProjectAttachmentDownloadByFileId(ProjectAttachmentDownloadParamsBO params);
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteProjectAttachment(ProjectAttachmentDeleteParamsBO params) {
+        requireProjectCreator(params.getProjectId(), params.getUserId(), params.getOrgId());
+        ProjectAttachment attachment = requireAttachment(params.getProjectId(), params.getAttachmentId());
+        projectAttachmentHandler.deleteAttachment(attachment);
+    }
+
+    public ProjectAttachmentDownloadResultBO getProjectAttachmentDownload(ProjectAttachmentDownloadParamsBO params) {
+        projectService.requireVisibleProject(new ProjectAccessParamsBO(params.getProjectId(), params.getOrgId()));
+        ProjectAttachment attachment = requireAttachment(params.getProjectId(), params.getAttachmentId());
+        return signAttachmentDownload(attachment, params.getProjectId(), params.getOrgId());
+    }
+
+    public ProjectAttachmentDownloadResultBO getProjectAttachmentDownloadByFileId(ProjectAttachmentDownloadParamsBO params) {
+        projectService.requireVisibleProject(new ProjectAccessParamsBO(params.getProjectId(), params.getOrgId()));
+        ProjectAttachment attachment = requireAttachmentByFileId(params.getProjectId(), params.getFileId());
+        return signAttachmentDownload(attachment, params.getProjectId(), params.getOrgId());
+    }
+
+    private ProjectAttachmentDownloadResultBO signAttachmentDownload(ProjectAttachment attachment, Long projectId, Long orgId) {
+        Map<Long, ActivatedResourceResultBO> matched = resourceService.findActivated(
+                BIZ_TYPE, projectId, orgId, List.of(attachment.getFileId()));
+        ActivatedResourceResultBO resource = matched.get(attachment.getFileId());
+        if (resource == null) {
+            throw new AppException(ResultCode.DATA_NOT_EXIT, "附件不存在");
+        }
+        ActivatedResourceReadResultBO read = resourceService.signDownload(resource);
+        return ProjectAttachmentDownloadResultBO.builder()
+                .readUrl(read.readUrl())
+                .expireAt(read.expiresAt())
+                .build();
+    }
+
+    private ProjectAttachment requireAttachment(Long projectId, Long attachmentId) {
+        ProjectAttachment attachment = projectAttachmentMapper.selectOne(new LambdaQueryWrapper<ProjectAttachment>()
+                .eq(ProjectAttachment::getId, attachmentId)
+                .eq(ProjectAttachment::getProjectId, projectId));
+        if (attachment == null) {
+            throw new AppException(ResultCode.DATA_NOT_EXIT, "附件不存在");
+        }
+        return attachment;
+    }
+
+    private ProjectAttachment requireAttachmentByFileId(Long projectId, Long fileId) {
+        ProjectAttachment attachment = projectAttachmentMapper.selectOne(new LambdaQueryWrapper<ProjectAttachment>()
+                .eq(ProjectAttachment::getProjectId, projectId)
+                .eq(ProjectAttachment::getFileId, fileId)
+                .last("LIMIT 1"));
+        if (attachment == null) {
+            throw new AppException(ResultCode.DATA_NOT_EXIT, "附件不存在");
+        }
+        return attachment;
+    }
+
+    /** 附件属于企划编辑范围；加锁保证与企划删除互斥。创建者和本组织管理者可增删。 */
+    private void requireProjectCreator(Long projectId, Long userId, Long orgId) {
+        Long creatorId = projectService.lockEnabledProject(new ProjectAccessParamsBO(projectId, orgId)).getCreatorId();
+        if (!creatorId.equals(userId) && !projectService.isPlanningManager(creatorId, userId, orgId)) {
+            throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "仅企划负责人可编辑附件");
+        }
+    }
 }

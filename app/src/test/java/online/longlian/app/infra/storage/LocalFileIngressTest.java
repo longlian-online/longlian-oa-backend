@@ -7,7 +7,6 @@ import online.longlian.app.pojo.bo.common.LocalFileReadParamsBO;
 import online.longlian.app.pojo.bo.common.LocalFileReadResultBO;
 import online.longlian.app.pojo.bo.common.LocalFileWriteParamsBO;
 import online.longlian.app.pojo.entity.Resource;
-import online.longlian.app.infra.storage.impl.LocalStorageService;
 import online.longlian.common.enumeration.StorageType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

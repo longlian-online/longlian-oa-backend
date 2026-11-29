@@ -5,7 +5,7 @@ import io.opentelemetry.api.OpenTelemetry;
 import online.longlian.app.common.handler.ResultResponseBodyAdvice;
 import online.longlian.app.common.metrics.ApiResultMetrics;
 import online.longlian.app.common.result.ResultCode;
-import online.longlian.app.infra.system.impl.SystemInfoServiceImpl;
+import online.longlian.app.infra.system.SystemInfoService;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.info.BuildProperties;
 import org.springframework.http.MediaType;
@@ -31,7 +31,7 @@ class SystemControllerTest {
         Properties buildProperties = new Properties();
         buildProperties.setProperty("version", properties.getProperty("build.version"));
         buildProperties.setProperty("time", properties.getProperty("build.time"));
-        var service = new SystemInfoServiceImpl(new BuildProperties(buildProperties), "测试 <OA> & 团队");
+        var service = new SystemInfoService(new BuildProperties(buildProperties), "测试 <OA> & 团队");
         var converter = new FastJsonHttpMessageConverter();
         converter.setSupportedMediaTypes(List.of(MediaType.APPLICATION_JSON));
         MockMvc mvc = MockMvcBuilders.standaloneSetup(new SystemController(service))

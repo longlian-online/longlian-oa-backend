@@ -1,140 +1,457 @@
 package online.longlian.app.service.project;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import online.longlian.app.common.mybatis.OffsetPage;
+import lombok.RequiredArgsConstructor;
+import online.longlian.app.common.exception.AppException;
+import online.longlian.app.common.result.ResultCode;
+import online.longlian.app.common.util.PageResults;
+import online.longlian.app.mapper.ItemMapper;
+import online.longlian.app.mapper.ProjectMapper;
+import online.longlian.app.mapper.ProjectTypeMapper;
+import online.longlian.app.mapper.ProjectWorkshopMapper;
 import online.longlian.app.pojo.bo.common.PageResultBO;
+import online.longlian.app.pojo.bo.project.ProjectProgressBO;
+import online.longlian.app.pojo.bo.project.ProjectMemberKeysetItemBO;
+import online.longlian.app.pojo.bo.project.ProjectMemberKeysetParamsBO;
+import online.longlian.app.pojo.bo.project.ProjectMemberKeysetResultBO;
+import online.longlian.app.pojo.bo.project.ProjectMemberListParamsBO;
+import online.longlian.app.pojo.bo.project.ProjectMemberResultBO;
+import online.longlian.app.pojo.bo.project.ProjectMemberSubmissionStatBO;
+import online.longlian.app.pojo.bo.common.OrganizationMemberDetailsResultBO;
 import online.longlian.app.pojo.bo.project.ProjectAccessParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectAccessResultBO;
 import online.longlian.app.pojo.bo.project.ProjectCreateParamsBO;
-import online.longlian.app.pojo.bo.project.ProjectDetailResultBO;
 import online.longlian.app.pojo.bo.project.ProjectDeleteParamsBO;
+import online.longlian.app.pojo.bo.project.ProjectDetailResultBO;
 import online.longlian.app.pojo.bo.project.ProjectListParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectListResultBO;
-import online.longlian.app.pojo.bo.project.ProjectMemberListParamsBO;
-import online.longlian.app.pojo.bo.project.ProjectMemberKeysetParamsBO;
-import online.longlian.app.pojo.bo.project.ProjectMemberKeysetResultBO;
-import online.longlian.app.pojo.bo.project.ProjectMemberResultBO;
+import online.longlian.app.pojo.bo.project.ProjectSearchResultBO;
 import online.longlian.app.pojo.bo.project.ProjectUpdateParamsBO;
 import online.longlian.app.pojo.bo.project.workshop.ProjectWorkshopAddParamsBO;
 import online.longlian.app.pojo.bo.project.workshop.ProjectWorkshopAddResultBO;
 import online.longlian.app.pojo.bo.project.workshop.ProjectWorkshopRemoveParamsBO;
+import online.longlian.app.pojo.bo.workflow.mytask.ProjectClaimedTaskParamsBO;
+import online.longlian.app.pojo.bo.common.ResourceBindParamsBO;
+import online.longlian.app.pojo.entity.Item;
+import online.longlian.app.pojo.entity.Project;
+import online.longlian.app.pojo.entity.ProjectType;
+import online.longlian.app.pojo.entity.ProjectWorkshop;
+import online.longlian.app.pojo.bo.project.type.ProjectTypeCustomFieldResultBO;
 import online.longlian.app.pojo.bo.project.ProjectTypeInfoResultBO;
+import online.longlian.app.infra.storage.ImageResizePreset;
+import online.longlian.app.service.organization.OrganizationMembershipService;
+import online.longlian.app.service.project.type.ProjectTypeCustomFormService;
+import online.longlian.app.service.workflow.task.ProjectMemberSubmissionStats;
+import online.longlian.app.usecase.mytask.ClaimedTaskLoadService;
+import online.longlian.app.infra.storage.ResourceService;
+import online.longlian.common.enumeration.ProjectStatus;
+import online.longlian.common.enumeration.Status;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
-/**
- * 用户端企划服务接口。
- * <p>
- * 负责企划的浏览、创建、编辑以及个人工坊管理：
- * <ol>
- *   <li><b>企划列表</b>：分页查询，支持关键词搜索、类型筛选、排序，仅返回启用状态的企划</li>
- *   <li><b>企划详情</b>：返回基本信息、类型、封面、进度统计、是否仍有项目，以及当前用户的权限标记
- *       （{@code isCreator} / {@code inWorkshop}）</li>
- *   <li><b>企划类型</b>：获取当前组织下所有启用的企划类型列表</li>
- *   <li><b>个人工坊</b>：创建时默认加入创建者工坊；也可手动添加/移除，添加操作幂等</li>
- *   <li><b>删除企划</b>：仅企划负责人可删；仍有项目时拒绝</li>
- * </ol>
- */
-public interface ProjectService {
+@Service
+@RequiredArgsConstructor
+public class ProjectService {
 
-    /** 当前企划未退出成员，过滤已删除的组织成员和用户后按用户 ID 升序分页。 */
-    PageResultBO<ProjectMemberResultBO> getProjectMembers(ProjectMemberListParamsBO params);
+    private final ProjectMapper projectMapper;
+    private final ProjectTypeMapper projectTypeMapper;
+    private final ProjectWorkshopMapper projectWorkshopMapper;
+    private final ItemMapper itemMapper;
+    private final ResourceService resourceService;
+    private final ProjectQueryBuilder projectQueryBuilder;
+    private final ProjectAssembler projectAssembler;
+    private final ProjectProgressHandler projectProgressHandler;
+    private final ProjectTypeCustomFormService projectTypeCustomFormService;
+    private final ProjectAttachmentHandler projectAttachmentHandler;
+    private final OrganizationMembershipService organizationMembershipService;
+    private final PlanningAccessPolicy planningAccessPolicy;
+    private final ClaimedTaskLoadService claimedTaskLoadService;
+    private final ProjectMemberSubmissionStats projectMemberSubmissionStats;
+    private final Clock clock;
 
-    /**
-     * 企划成员键集分页：口径与 {@link #getProjectMembers(ProjectMemberListParamsBO)} 一致
-     * （过滤已删除的组织成员和用户、按用户 ID 升序），afterUserId 之后取 limit+1 行判定 hasMore。
-     * 供开放面顺序翻页使用。
-     */
-    ProjectMemberKeysetResultBO getProjectMembersKeyset(ProjectMemberKeysetParamsBO params);
+    public PageResultBO<ProjectMemberResultBO> getProjectMembers(ProjectMemberListParamsBO params) {
+        Project project = getVisibleProject(params.getProjectId(), params.getOrgId());
+        List<Long> userIds = projectWorkshopMapper.selectList(new LambdaQueryWrapper<ProjectWorkshop>()
+                        .eq(ProjectWorkshop::getProjectId, params.getProjectId()))
+                .stream().map(ProjectWorkshop::getUserId).distinct().toList();
+        // 先过滤已删除的组织成员及用户，再分页，确保 total 和页内条数都基于当前成员。
+        List<OrganizationMemberDetailsResultBO> members = organizationMembershipService.listMemberProfiles(params.getOrgId(), userIds);
+        long offset = ((long) params.getPage().getPageNum() - 1) * params.getPage().getPageSize();
+        List<OrganizationMemberDetailsResultBO> page = members.stream().skip(offset).limit(params.getPage().getPageSize()).toList();
+        List<Long> avatarIds = page.stream().map(OrganizationMemberDetailsResultBO::avatarFileId)
+                .filter(id -> id != null && id > 0).distinct().toList();
+        Map<Long, String> avatars = ImageResizePreset.AVATAR.apply(resourceService.getResourceReadUrls(avatarIds));
+        Map<Long, ProjectMemberSubmissionStatBO> submissionStats = projectMemberSubmissionStats.forMembers(
+                params.getProjectId(), page.stream().map(OrganizationMemberDetailsResultBO::userId).toList());
+        List<ProjectMemberResultBO> results = page.stream().map(member -> {
+            String avatarUrl = member.avatarFileId() == null ? null : avatars.get(member.avatarFileId());
+            ProjectMemberSubmissionStatBO stat = submissionStats.get(member.userId());
+            return new ProjectMemberResultBO(member.userId(), member.nickname(),
+                    avatarUrl, project.getCreatorId().equals(member.userId()),
+                    stat == null ? null : stat.lastSubmittedAt(), stat == null ? 0 : stat.completedCount());
+        }).toList();
+        return new PageResultBO<>(results, (long) members.size());
+    }
 
-    /**
-     * 分页查询企划列表，支持关键词搜索、类型筛选和排序。
-     *
-     * @param params 包含分页参数、搜索关键词、类型、排序方式及组织 ID 的查询参数
-     * @return 分页的企划列表结果
-     */
-    PageResultBO<ProjectListResultBO> getProjectList(ProjectListParamsBO params);
+    public ProjectMemberKeysetResultBO getProjectMembersKeyset(ProjectMemberKeysetParamsBO params) {
+        Project project = getVisibleProject(params.projectId(), params.orgId());
+        List<ProjectWorkshop> workshopRows = projectWorkshopMapper.selectList(new LambdaQueryWrapper<ProjectWorkshop>()
+                .eq(ProjectWorkshop::getProjectId, params.projectId())
+                .orderByAsc(ProjectWorkshop::getUserId)
+                .orderByAsc(ProjectWorkshop::getId));
+        if (workshopRows.isEmpty()) {
+            return new ProjectMemberKeysetResultBO(List.of(), null, false);
+        }
+        // 与 getProjectMembers 同口径：先过滤已删除的组织成员及用户，再按键集取窗
+        Map<Long, ProjectWorkshop> joinedByUser = new LinkedHashMap<>();
+        for (ProjectWorkshop row : workshopRows) {
+            joinedByUser.putIfAbsent(row.getUserId(), row);
+        }
+        List<OrganizationMemberDetailsResultBO> members = organizationMembershipService.listMemberProfiles(
+                params.orgId(), List.copyOf(joinedByUser.keySet()));
+        List<OrganizationMemberDetailsResultBO> window = members.stream()
+                .filter(member -> params.afterUserId() == null || member.userId() > params.afterUserId())
+                .limit((long) params.limit() + 1)
+                .toList();
+        boolean hasMore = window.size() > params.limit();
+        List<OrganizationMemberDetailsResultBO> page = hasMore ? window.subList(0, params.limit()) : window;
+        if (page.isEmpty()) {
+            return new ProjectMemberKeysetResultBO(List.of(), null, false);
+        }
+        Map<Long, ProjectMemberSubmissionStatBO> stats = projectMemberSubmissionStats.forMembers(
+                params.projectId(), page.stream().map(OrganizationMemberDetailsResultBO::userId).toList());
+        List<ProjectMemberKeysetItemBO> items = page.stream().map(member -> {
+            ProjectMemberSubmissionStatBO stat = stats.get(member.userId());
+            ProjectWorkshop joined = joinedByUser.get(member.userId());
+            return new ProjectMemberKeysetItemBO(member.userId(), member.nickname(),
+                    joined == null ? null : joined.getCreatedAt(),
+                    project.getCreatorId().equals(member.userId()),
+                    stat == null ? 0 : stat.completedCount(),
+                    stat == null ? null : stat.lastSubmittedAt());
+        }).toList();
+        return new ProjectMemberKeysetResultBO(items, page.get(page.size() - 1).userId(), hasMore);
+    }
 
-    /**
-     * 获取企划详情，包含进度统计和当前用户的权限标记。
-     * <p>
-     * {@code isCreator = true} 时前端展示编辑和分享按钮，
-     * {@code inWorkshop = true} 表示当前用户已收藏至工坊。
-     *
-     * @param projectId 企划 ID
-     * @param userId    当前用户 ID
-     * @param orgId     当前组织 ID（用于校验企划归属）
-     * @return 企划详情，含封面、类型名、进度数据及用户权限标记
-     */
-    ProjectDetailResultBO getProjectDetail(Long projectId, Long userId, Long orgId);
+    public List<ProjectTypeInfoResultBO> getProjectTypes(Long orgId) {
+        List<ProjectType> types = projectTypeMapper.selectList(
+                new LambdaQueryWrapper<ProjectType>()
+                        .eq(ProjectType::getOrgId, orgId)
+                        .eq(ProjectType::getStatus, Status.ENABLED)
+                        .orderByDesc(ProjectType::getPriority)
+                        .orderByAsc(ProjectType::getId)
+        );
+        if (types.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, List<ProjectTypeCustomFieldResultBO>> forms = projectTypeCustomFormService.listByTypeIds(
+                orgId, types.stream().map(ProjectType::getId).toList());
+        return types.stream()
+                .map(type -> ProjectTypeInfoResultBO.builder()
+                        .id(type.getId())
+                        .name(type.getName())
+                        .customFields(forms.getOrDefault(type.getId(), List.of()).stream()
+                                .map(field -> ProjectTypeCustomFieldResultBO.builder()
+                                        .presetFieldId(field.getPresetFieldId())
+                                        .name(field.getName())
+                                        .required(field.getRequired())
+                                        .build())
+                                .toList())
+                        .build())
+                .toList();
+    }
 
-    /**
-     * 获取当前组织下所有启用的企划类型列表。
-     *
-     * @param orgId 组织 ID
-     * @return 企划类型 ID 和名称列表
-     */
-    List<ProjectTypeInfoResultBO> getProjectTypes(Long orgId);
+    public PageResultBO<ProjectListResultBO> getProjectList(ProjectListParamsBO params) {
+        Long typeId = null;
+        if (StringUtils.hasText(params.getProjectType())) {
+            ProjectType projectType = projectTypeMapper.selectOne(
+                    new LambdaQueryWrapper<ProjectType>()
+                            .eq(ProjectType::getOrgId, params.getOrgId())
+                            .eq(ProjectType::getName, params.getProjectType().trim())
+                            .eq(ProjectType::getStatus, Status.ENABLED)
+                            .last("LIMIT 1")
+            );
+            if (projectType == null) {
+                throw new AppException(ResultCode.PARAM_ERROR, "企划类型不存在或已禁用");
+            }
+            typeId = projectType.getId();
+        }
 
-    /**
-     * 创建企划，默认状态为「进行中」，并自动加入创建者的个人工坊。
-     *
-     * @param params 包含标题、类型、描述、封面等信息的创建参数
-     */
-    void createProject(ProjectCreateParamsBO params);
+        if (StringUtils.hasText(params.getKeyword())) {
+            return searchProjects(params, typeId);
+        }
 
-    /**
-     * 更新企划。创建者，或本组织启用中的组织所有者、组织管理员可操作。不改变创建者。
-     *
-     * @param params 包含企划 ID、编辑者 ID 及更新字段的参数
-     */
-    void updateProject(ProjectUpdateParamsBO params);
+        Page<Project> page = buildWindow(params);
+        LambdaQueryWrapper<Project> queryWrapper = projectQueryBuilder.buildListQuery(params, typeId);
+        Page<Project> projectPage = projectMapper.selectPage(page, queryWrapper);
+        return PageResults.fromBatch(projectPage, projects -> projectAssembler.assembleList(projects, params.getOrgId()));
+    }
 
-    /**
-     * 将企划添加至当前用户的个人工坊，已添加则幂等返回。
-     *
-     * @param params 包含企划 ID 和用户 ID 的添加参数
-     * @return 是否在当前事务中新增了有效关联，已加入时为 false
-     */
-    ProjectWorkshopAddResultBO addToWorkshop(ProjectWorkshopAddParamsBO params);
+    private PageResultBO<ProjectListResultBO> searchProjects(ProjectListParamsBO params, Long typeId) {
+        Page<ProjectSearchResultBO> page = buildWindow(params);
+        Page<ProjectSearchResultBO> searchPage = projectMapper.selectSearchPage(
+                page, ProjectSearchSupport.buildParams(params, typeId));
+        return PageResults.fromBatch(searchPage, records -> {
+            List<ProjectListResultBO> results = projectAssembler.assembleList(
+                    records.stream().map(ProjectSearchResultBO::getProject).toList(), params.getOrgId());
+            for (int i = 0; i < results.size(); i++) {
+                ProjectListResultBO result = results.get(i);
+                result.setMetadata(ProjectSearchSupport.prioritizeMetadata(
+                        result.getMetadata(), records.get(i).getMatchedMetadataPaths()));
+            }
+            return results;
+        });
+    }
 
-    /**
-     * 将企划从当前用户的个人工坊中移除（软删除）。
-     * 企划负责人不能退出自己创建的企划。
-     *
-     * @param params 包含企划 ID 和用户 ID 的移除参数
-     */
-    void removeFromWorkshop(ProjectWorkshopRemoveParamsBO params);
+    /** 显式 offset 优先：传入 pageOffset 时以绝对偏移取窗，供各页条数不一致的分页使用 */
+    private <T> Page<T> buildWindow(ProjectListParamsBO params) {
+        if (params.getPageOffset() != null) {
+            return new OffsetPage<>(params.getPage().getPageSize(), params.getPageOffset());
+        }
+        return new Page<>(params.getPage().getPageNum(), params.getPage().getPageSize());
+    }
+
+    public ProjectDetailResultBO getProjectDetail(Long projectId, Long userId, Long orgId) {
+        Project project = getVisibleProject(projectId, orgId);
+
+        String coverUrl = null;
+        if (project.getCoverFileId() != null && project.getCoverFileId() > 0) {
+            coverUrl = resourceService.getResourceReadUrl(project.getCoverFileId());
+        }
+        String thumbnailUrl = null;
+        if (project.getThumbnailFileId() != null && project.getThumbnailFileId() > 0) {
+            thumbnailUrl = resourceService.getResourceReadUrl(project.getThumbnailFileId());
+        }
+
+        String typeName = null;
+        if (project.getTypeId() != null) {
+            ProjectType projectType = projectTypeMapper.selectById(project.getTypeId());
+            typeName = projectType != null ? projectType.getName() : null;
+        }
+
+        boolean isCreator = project.getCreatorId().equals(userId);
+
+        boolean inWorkshop = projectWorkshopMapper.selectCount(
+                new LambdaQueryWrapper<ProjectWorkshop>()
+                        .eq(ProjectWorkshop::getProjectId, projectId)
+                        .eq(ProjectWorkshop::getUserId, userId)
+        ) > 0;
+
+        ProjectProgressBO progress = projectProgressHandler.computeProgress(projectId);
+        boolean hasItems = itemMapper.selectCount(new LambdaQueryWrapper<Item>()
+                .eq(Item::getProjectId, projectId)) > 0;
+
+        return ProjectDetailResultBO.builder()
+                .id(project.getId())
+                .title(project.getTitle())
+                .alias(project.getAlias())
+                .coverUrl(coverUrl)
+                .thumbnailUrl(thumbnailUrl)
+                .typeId(project.getTypeId())
+                .typeName(typeName)
+                .metadata(project.getMetadata())
+                .description(project.getDescription())
+                .status(project.getStatus())
+                .progressPercent(progress.getProgressPercent())
+                .claimedTaskCount(progress.getClaimedTaskCount())
+                .pendingTaskCount(progress.getPendingTaskCount())
+                .inWorkshop(inWorkshop)
+                .isCreator(isCreator)
+                .canManage(isPlanningManager(project.getCreatorId(), userId, orgId))
+                .hasItems(hasItems)
+                .createdAt(project.getCreatedAt())
+                .updatedAt(project.getUpdatedAt())
+                .build();
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void createProject(ProjectCreateParamsBO params) {
+        requireEnabledType(params.getTypeId(), params.getOrgId());
+        ProjectMetadataValidator.validate(params.getMetadata());
+        requireCustomFields(params.getOrgId(), params.getTypeId(), params.getMetadata());
+
+        LocalDateTime now = LocalDateTime.now(clock);
+        Project project = Project.builder()
+                .orgId(params.getOrgId())
+                .typeId(params.getTypeId())
+                .title(params.getTitle())
+                .alias(params.getAlias())
+                .metadata(params.getMetadata())
+                .coverFileId(params.getCoverFileId())
+                .thumbnailFileId(params.getThumbnailFileId())
+                .description(params.getDescription())
+                .status(ProjectStatus.IN_PROGRESS)
+                .resourceStatus(Status.ENABLED)
+                .creatorId(params.getCreatorId())
+                .createdAt(now)
+                .updatedAt(now)
+                .build();
+        projectMapper.insert(project);
+        resourceService.bindBizResource(ResourceBindParamsBO.builder()
+                .resourceId(params.getCoverFileId())
+                .bizType("cover")
+                .bizId(project.getId())
+                .creatorId(params.getCreatorId())
+                .orgId(params.getOrgId())
+                .build());
+        if (params.getThumbnailFileId() != null) {
+            resourceService.bindBizResource(ResourceBindParamsBO.builder()
+                    .resourceId(params.getThumbnailFileId())
+                    .bizType("thumbnail")
+                    .bizId(project.getId())
+                    .creatorId(params.getCreatorId())
+                    .orgId(params.getOrgId())
+                    .build());
+        }
+        projectProgressHandler.addToWorkshop(ProjectWorkshopAddParamsBO.builder()
+                .projectId(project.getId())
+                .userId(params.getCreatorId())
+                .orgId(params.getOrgId())
+                .build());
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void updateProject(ProjectUpdateParamsBO params) {
+        Project project = getVisibleProject(params.getProjectId(), params.getOrgId());
+        requirePlanningManager(project.getCreatorId(), params.getUserId(), params.getOrgId(), "仅创建者可编辑企划");
+        ProjectMetadataValidator.validate(params.getMetadata());
+        if (params.getStatus() == ProjectStatus.ARCHIVED) {
+            throw new AppException(ResultCode.PARAM_ERROR, "不允许将企划修改为已归档状态");
+        }
+        if (params.getTypeId() != null) {
+            requireEnabledType(params.getTypeId(), params.getOrgId());
+        }
+        Long typeId = params.getTypeId() != null ? params.getTypeId() : project.getTypeId();
+        requireCustomFields(params.getOrgId(), typeId, params.getMetadata());
+
+        projectMapper.update(null,
+                new LambdaUpdateWrapper<Project>()
+                        .eq(Project::getId, params.getProjectId())
+                        .set(Project::getTitle, params.getTitle())
+                        .set(Project::getAlias, params.getAlias())
+                        .set(Project::getMetadata, params.getMetadata())
+                        .set(Project::getDescription, params.getDescription())
+                        .set(params.getTypeId() != null, Project::getTypeId, params.getTypeId())
+                        .set(params.getCoverFileId() != null, Project::getCoverFileId, params.getCoverFileId())
+                        .set(params.getThumbnailFileId() != null, Project::getThumbnailFileId, params.getThumbnailFileId())
+                        .set(params.getStatus() != null, Project::getStatus, params.getStatus())
+                        .set(Project::getUpdatedAt, LocalDateTime.now(clock))
+        );
+        if (params.getCoverFileId() != null && !params.getCoverFileId().equals(project.getCoverFileId())) {
+            resourceService.bindBizResource(ResourceBindParamsBO.builder()
+                    .resourceId(params.getCoverFileId())
+                    .bizType("cover")
+                    .bizId(params.getProjectId())
+                    .creatorId(params.getUserId())
+                    .orgId(params.getOrgId())
+                    .build());
+        }
+        if (params.getThumbnailFileId() != null
+                && !params.getThumbnailFileId().equals(project.getThumbnailFileId())) {
+            resourceService.bindBizResource(ResourceBindParamsBO.builder()
+                    .resourceId(params.getThumbnailFileId())
+                    .bizType("thumbnail")
+                    .bizId(params.getProjectId())
+                    .creatorId(params.getUserId())
+                    .orgId(params.getOrgId())
+                    .build());
+        }
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public ProjectWorkshopAddResultBO addToWorkshop(ProjectWorkshopAddParamsBO params) {
+        getVisibleProject(params.getProjectId(), params.getOrgId());
+        return projectProgressHandler.addToWorkshop(params);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void removeFromWorkshop(ProjectWorkshopRemoveParamsBO params) {
+        Project project = getVisibleProject(params.getProjectId(), params.getOrgId());
+        if (project.getCreatorId().equals(params.getUserId())) {
+            throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "企划负责人不能退出企划");
+        }
+        // 先锁定成员关联，再当前读检查责任；接取/分配在同一事务中确认关联，避免退出漏掉并发接取。
+        projectWorkshopMapper.update(null,
+                new LambdaUpdateWrapper<ProjectWorkshop>()
+                        .eq(ProjectWorkshop::getProjectId, params.getProjectId())
+                        .eq(ProjectWorkshop::getUserId, params.getUserId())
+                        .set(ProjectWorkshop::getDeletedAt, LocalDateTime.now(clock))
+        );
+        if (claimedTaskLoadService.hasClaimedTasksInProject(ProjectClaimedTaskParamsBO.builder()
+                .projectId(params.getProjectId()).assigneeId(params.getUserId()).build())) {
+            throw new AppException(ResultCode.OPERATION_FAIL, "还有未完成的任务，请先提交或放弃后再退出企划");
+        }
+    }
 
 
-    /**
-     * 删除企划。创建者，或本组织启用中的组织所有者、组织管理员可操作；企划下仍有项目时拒绝，须改走审核。
-     *
-     * @param params 包含企划 ID、操作人 ID 和组织 ID 的删除参数
-     */
-    void deleteProject(ProjectDeleteParamsBO params);
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteProject(ProjectDeleteParamsBO params) {
+        Project project = getVisibleProject(params.getProjectId(), params.getOrgId());
+        requirePlanningManager(project.getCreatorId(), params.getUserId(), params.getOrgId(), "仅企划负责人可删除企划");
+        if (itemMapper.selectCount(new LambdaQueryWrapper<Item>()
+                .eq(Item::getProjectId, params.getProjectId())) > 0) {
+            throw new AppException(ResultCode.PARAM_ERROR, "企划已存在项目，请提交删除申请");
+        }
+        projectAttachmentHandler.deleteProjectAttachments(params.getProjectId());
+        projectMapper.deleteById(params.getProjectId());
+    }
 
-    /**
-     * 确认当前用户可管理该启用企划，并返回企划名称。
-     * 创建者、本组织启用中的组织所有者和组织管理员可以。不改变创建者。
-     */
-    String requireCreatorProjectTitle(Long projectId, Long userId, Long orgId);
+    public String requireCreatorProjectTitle(Long projectId, Long userId, Long orgId) {
+        Project project = getVisibleProject(projectId, orgId);
+        requirePlanningManager(project.getCreatorId(), userId, orgId, "仅企划负责人可删除企划");
+        return project.getTitle();
+    }
 
-    /**
-     * 创建者，或本组织启用中的组织所有者、组织管理员。
-     * 只判断操作权，不把操作者变成企划负责人。
-     */
-    boolean isPlanningManager(Long creatorId, Long userId, Long orgId);
+    public boolean isPlanningManager(Long creatorId, Long userId, Long orgId) {
+        return planningAccessPolicy.isManager(creatorId, userId, orgId);
+    }
 
-    /** 锁定启用企划，供调用方事务中的项目写入共用。 */
-    ProjectAccessResultBO lockEnabledProject(ProjectAccessParamsBO params);
+    private void requirePlanningManager(Long creatorId, Long userId, Long orgId, String deniedMessage) {
+        planningAccessPolicy.requireManager(creatorId, userId, orgId, deniedMessage);
+    }
 
-    /**
-     * 确认企划在当前组织可见（启用且归属组织），并返回其负责人 ID。
-     * <p>只读访问，不参与调用方事务，供附件等需要详情可见性但不写入的读取路径使用。
-     */
-    ProjectAccessResultBO requireVisibleProject(ProjectAccessParamsBO params);
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ProjectAccessResultBO lockEnabledProject(ProjectAccessParamsBO params) {
+        Project project = planningAccessPolicy.lockEnabledProject(params.getProjectId(), params.getOrgId());
+        return new ProjectAccessResultBO(project.getCreatorId());
+    }
 
-    /**
-     * 审核通过后软删除企划。调用方须已处理其下项目。
-     */
-    void deleteProjectForReview(Long projectId, Long orgId);
+    public ProjectAccessResultBO requireVisibleProject(ProjectAccessParamsBO params) {
+        return new ProjectAccessResultBO(getVisibleProject(params.getProjectId(), params.getOrgId()).getCreatorId());
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteProjectForReview(Long projectId, Long orgId) {
+        Project project = getVisibleProject(projectId, orgId);
+        projectAttachmentHandler.deleteProjectAttachments(projectId);
+        projectMapper.deleteById(project.getId());
+    }
+
+    private Project getVisibleProject(Long projectId, Long orgId) {
+        return planningAccessPolicy.requireVisibleProject(projectId, orgId);
+    }
+
+    private void requireCustomFields(Long orgId, Long typeId, String metadata) {
+        ProjectCustomFieldRequirements.requireSatisfied(
+                metadata, projectTypeCustomFormService.requiredFieldNames(orgId, typeId));
+    }
+
+    private void requireEnabledType(Long typeId, Long orgId) {
+        ProjectType projectType = projectTypeMapper.selectById(typeId);
+        if (projectType == null || !projectType.getOrgId().equals(orgId)
+                || projectType.getStatus() != Status.ENABLED) {
+            throw new AppException(ResultCode.PARAM_ERROR, "企划类型不存在或已禁用");
+        }
+    }
 }

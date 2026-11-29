@@ -1,56 +1,161 @@
 package online.longlian.app.infra.otp;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import lombok.RequiredArgsConstructor;
+import online.longlian.app.common.exception.AppException;
+import online.longlian.app.common.result.ResultCode;
+import online.longlian.app.common.util.RandomCodeUtil;
+import online.longlian.app.mapper.OneTimePasswordMapper;
 import online.longlian.app.pojo.bo.common.OneTimePasswordCreateParamsBO;
 import online.longlian.app.pojo.entity.OneTimePassword;
+import online.longlian.common.enumeration.OTPStatus;
 import online.longlian.common.enumeration.OTPType;
+import org.springframework.stereotype.Service;
 
-/**
- * 一次性密码（OTP）持久化服务接口。
- * <p>
- * 负责 OTP 的生成、校验和使用等底层持久化操作，不包含具体业务逻辑。
- * 各类 OTP 的业务流程（如邮箱验证码发送、组织邀请码消费后的后续处理）
- * 由 {@link OTPStrategyService} 各实现封装。
- */
-public interface OneTimePasswordService {
+import java.time.Clock;
+import java.time.LocalDateTime;
 
-    /**
-     * 生成一次性密码并持久化。
-     *
-     * @param params 包含业务类型、过期时间及关联目标（如邮箱/用户 ID）的生成参数
-     * @return 已持久化的一次性密码实体
-     */
-    OneTimePassword generateOTP(OneTimePasswordCreateParamsBO params);
+@Service
+@RequiredArgsConstructor
+public class OneTimePasswordService {
 
-    /**
-     * 获取有效且未使用的一次性密码。
-     *
-     * @param code    验证码
-     * @param bizType 业务类型（区分邮箱验证码/组织邀请码等）
-     * @return 有效的一次性密码，不存在或已过期/已使用时抛出异常
-     */
-    OneTimePassword getValidOTP(String code, OTPType bizType);
+    private final OneTimePasswordMapper oneTimePasswordMapper;
+    private final Clock clock;
 
-    /**
-     * 使用（消费）一次性密码，将其标记为已使用。
-     *
-     * @param otpId 一次性密码 ID
-     */
-    void useOTP(Long otpId);
+    private static final int CODE_CONFLICT_RETRY = 5;
 
-    /**
-     * 将仍处于待使用状态的验证码置为失效（到期时间改为当前时间）。
-     *
-     * @param otpId 一次性密码 ID
-     * @return 是否失效成功；已使用、已过期或已被并发修改时返回 false
-     */
-    boolean revokeOTP(Long otpId);
+    public OneTimePassword generateOTP(OneTimePasswordCreateParamsBO params) {
+        if (params.getMaxUses() != null && params.getMaxUses() < 1) {
+            throw new AppException(ResultCode.PARAM_ERROR, "使用次数必须为正整数");
+        }
+        // 不限次数只属于加入组织邀请码；到期时间与次数互不冲突。
+        if (params.getMaxUses() == null && params.getBizType() != OTPType.OrganizationUserInvite) {
+            throw new AppException(ResultCode.PARAM_ERROR, "只有加入组织邀请码可以不限次数");
+        }
+        if (params.getExpiredAt() == null && params.getBizType() != OTPType.OrganizationUserInvite) {
+            throw new AppException(ResultCode.PARAM_ERROR, "到期时间必须晚于当前时间");
+        }
+        OneTimePassword oneTimePassword = OneTimePassword.builder()
+                .code(params.getCode())
+                .expiredAt(requireFutureExpiry(params.getExpiredAt()))
+                .maxUses(params.getMaxUses())
+                .useCount(0)
+                .bizType(params.getBizType())
+                .status(OTPStatus.PENDING)
+                .creatorId(params.getCreatorId())
+                .build();
+        oneTimePasswordMapper.insert(oneTimePassword);
+        return oneTimePassword;
+    }
 
-    /**
-     * 生成与同业务类型下现有有效记录（待使用且未过期）不冲突的随机码。
-     *
-     * @param length  随机码长度
-     * @param bizType 业务类型
-     * @return 不与现有有效记录重复的随机码
-     */
-    String generateUniqueCode(int length, OTPType bizType);
+    public String generateUniqueCode(int length, OTPType bizType) {
+        for (int attempt = 0; attempt < CODE_CONFLICT_RETRY; attempt++) {
+            String code = RandomCodeUtil.generateCode(length);
+            // 校验按 (code, bizType) 取最新一条有效记录，同码并存会互相干扰，生成时必须排除冲突
+            boolean conflict = oneTimePasswordMapper.selectCount(
+                    new LambdaQueryWrapper<OneTimePassword>()
+                            .eq(OneTimePassword::getCode, code)
+                            .eq(OneTimePassword::getBizType, bizType)
+                            .eq(OneTimePassword::getStatus, OTPStatus.PENDING)
+                            .and(w -> w.gt(OneTimePassword::getExpiredAt, LocalDateTime.now(clock))
+                                    .or().isNull(OneTimePassword::getExpiredAt))
+            ) > 0;
+            if (!conflict) {
+                return code;
+            }
+        }
+        throw new AppException(ResultCode.OPERATION_FAIL, "验证码生成冲突，请稍后重试");
+    }
+
+    private LocalDateTime requireFutureExpiry(LocalDateTime expiredAt) {
+        if (expiredAt != null && !expiredAt.isAfter(LocalDateTime.now(clock))) {
+            throw new AppException(ResultCode.PARAM_ERROR, "到期时间必须晚于当前时间");
+        }
+        return expiredAt;
+    }
+
+    public OneTimePassword getValidOTP(String code, OTPType bizType) {
+        OneTimePassword oneTimePassword = oneTimePasswordMapper.selectOne(
+                new LambdaQueryWrapper<OneTimePassword>()
+                        .eq(OneTimePassword::getCode, code)
+                        .eq(OneTimePassword::getBizType, bizType)
+                        .eq(OneTimePassword::getStatus, OTPStatus.PENDING)
+                        .orderByDesc(OneTimePassword::getCreatedAt)
+                        .last("LIMIT 1")
+        );
+        validateOtpAvailability(oneTimePassword, bizType);
+        return oneTimePassword;
+    }
+
+    public void useOTP(Long otpId) {
+        OneTimePassword oneTimePassword = oneTimePasswordMapper.selectById(otpId);
+        if (oneTimePassword == null) {
+            throw new AppException(ResultCode.OPERATION_FAIL, "一次性密码不存在");
+        }
+        validateOtpAvailability(oneTimePassword, oneTimePassword.getBizType());
+
+        boolean finalUse = isFinalUse(oneTimePassword);
+        LambdaUpdateWrapper<OneTimePassword> update = new LambdaUpdateWrapper<OneTimePassword>()
+                .eq(OneTimePassword::getId, otpId)
+                .eq(OneTimePassword::getStatus, OTPStatus.PENDING)
+                .setSql("use_count = use_count + 1");
+        if (oneTimePassword.getExpiredAt() == null) {
+            update.isNull(OneTimePassword::getExpiredAt);
+        } else {
+            update.gt(OneTimePassword::getExpiredAt, LocalDateTime.now(clock));
+        }
+        if (oneTimePassword.getMaxUses() == null) {
+            update.isNull(OneTimePassword::getMaxUses);
+        } else {
+            update.apply("use_count < {0}", oneTimePassword.getMaxUses());
+        }
+        // 一次即失效的旧记录仍以使用时间为准；可重复使用的记录只看剩余次数。
+        if (oneTimePassword.getMaxUses() != null && oneTimePassword.getMaxUses() == 1) {
+            update.isNull(OneTimePassword::getUsedAt);
+        }
+        if (finalUse) {
+            update.set(OneTimePassword::getUsedAt, LocalDateTime.now(clock))
+                    .set(OneTimePassword::getStatus, OTPStatus.USED);
+        }
+        int rows = oneTimePasswordMapper.update(null, update);
+        if (rows == 0) {
+            throw new AppException(ResultCode.OPERATION_FAIL, oneTimePassword.getBizType().getDesc() + "已被使用");
+        }
+    }
+
+    public boolean revokeOTP(Long otpId) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        int rows = oneTimePasswordMapper.update(null, new LambdaUpdateWrapper<OneTimePassword>()
+                .eq(OneTimePassword::getId, otpId)
+                .eq(OneTimePassword::getStatus, OTPStatus.PENDING)
+                .set(OneTimePassword::getExpiredAt, now)
+                .set(OneTimePassword::getUpdatedAt, now));
+        return rows > 0;
+    }
+
+    private boolean isFinalUse(OneTimePassword oneTimePassword) {
+        int useCount = oneTimePassword.getUseCount() == null ? 0 : oneTimePassword.getUseCount();
+        return oneTimePassword.getMaxUses() != null && useCount + 1 >= oneTimePassword.getMaxUses();
+    }
+
+    private void validateOtpAvailability(OneTimePassword oneTimePassword, OTPType bizType) {
+        if (oneTimePassword == null) {
+            throw new AppException(ResultCode.OPERATION_FAIL, bizType.getDesc() + "不存在");
+        }
+        if (oneTimePassword.getStatus() == OTPStatus.USED || isExhausted(oneTimePassword)) {
+            throw new AppException(ResultCode.OPERATION_FAIL, bizType.getDesc() + "已使用");
+        }
+        if (oneTimePassword.getExpiredAt() != null && !oneTimePassword.getExpiredAt().isAfter(LocalDateTime.now(clock))) {
+            throw new AppException(ResultCode.OPERATION_FAIL, bizType.getDesc() + "已过期");
+        }
+    }
+
+    private boolean isExhausted(OneTimePassword oneTimePassword) {
+        if (oneTimePassword.getMaxUses() == null) {
+            return false;
+        }
+        int useCount = oneTimePassword.getUseCount() == null ? 0 : oneTimePassword.getUseCount();
+        return useCount >= oneTimePassword.getMaxUses();
+    }
 }

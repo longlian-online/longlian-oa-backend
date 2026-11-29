@@ -1,149 +1,210 @@
 package online.longlian.app.service.workflow.task;
 
-import online.longlian.app.pojo.bo.workflow.task.TaskInstanceDetailParamsBO;
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
+import lombok.RequiredArgsConstructor;
+import online.longlian.app.common.exception.AppException;
+import online.longlian.app.common.result.ResultCode;
+import online.longlian.app.pojo.bo.notification.NotificationBatchCreateParamsBO;
+import online.longlian.app.pojo.bo.notification.NotificationCreateBO;
+import online.longlian.app.pojo.bo.project.ProjectAttachmentDownloadResultBO;
+import online.longlian.app.pojo.bo.project.workshop.ProjectWorkshopAddParamsBO;
+import online.longlian.app.pojo.bo.project.workshop.ProjectWorkshopAddResultBO;
+import online.longlian.app.pojo.bo.workflow.task.ItemTaskInstanceResultBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskAttachmentDownloadParamsBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskClaimResultBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskInstanceAbandonParamsBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskInstanceAssignParamsBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskInstanceDetailParamsBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskInstanceDetailResultBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskInstanceListParamsBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskInstanceOperateParamsBO;
-import online.longlian.app.pojo.bo.workflow.task.TaskInstanceAssignParamsBO;
-import online.longlian.app.pojo.bo.workflow.task.TaskInstanceAbandonParamsBO;
-import online.longlian.app.pojo.bo.workflow.task.TaskInstanceRejectParamsBO;
-import online.longlian.app.pojo.bo.workflow.task.TaskInstanceSubmitParamsBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskInstanceProxySubmitParamsBO;
-import online.longlian.app.pojo.bo.workflow.task.TaskSubmissionVersionsParamsBO;
-import online.longlian.app.pojo.bo.project.ProjectAttachmentDownloadResultBO;
-import online.longlian.app.pojo.bo.workflow.task.TaskAttachmentDownloadParamsBO;
-import online.longlian.app.pojo.bo.workflow.task.ItemTaskInstanceResultBO;
-import online.longlian.app.pojo.bo.workflow.task.TaskInstanceDetailResultBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskInstanceRejectParamsBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskInstanceRejectResultBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskInstanceSubmitParamsBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskSubmissionVersionResultBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskSubmissionVersionsParamsBO;
+import online.longlian.app.usecase.notification.InboxNotificationService;
+import online.longlian.app.service.project.ProjectService;
+import online.longlian.app.infra.audit.UserOperationLogService;
+import online.longlian.app.service.organization.OrganizationMembershipService;
+import online.longlian.common.enumeration.InboxNotificationKind;
+import online.longlian.common.enumeration.UserOperationType;
+import org.springframework.stereotype.Service;
 
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * 用户端任务实例服务接口。
- * <p>
- * 负责任务实例的全生命周期管理，状态流转如下：
- * <pre>
- *   PENDING  ──claimTask / assignTask──▶  CLAIMED  ──submitTask──▶  COMPLETED
- *      │
- *      └──proxySubmitTask──▶ COMPLETED
- *                  ▲              │                          │
- *                  │  abandonTask │                          │
- *                  └──────────────┘                          │
- *                                            resetTask      │ rejectTask
- *                                            (回到 CLAIMED) │ (回到 CLAIMED)
- * </pre>
- * <ul>
- *   <li>接取（claim）：任何待接取任务均可被成员接取</li>
- *   <li>分配（assign）：仅企划负责人可将待接取任务直接分给启用组员，组员无需再领取</li>
- *   <li>放弃（abandon）：仅接取人可将已接取任务退回待接取状态</li>
- *   <li>提交（submit）：接取人提交任务成果并生成
- *       {@link online.longlian.app.pojo.entity.TaskSubmission TaskSubmission} 记录，
- *       同时累加提交统计</li>
- *   <li>代提交（proxySubmit）：仅企划负责人把未接取任务记到指定组员名下，提交时间使用设定值</li>
- *   <li>重置（reset）：接取人可在下一个任务被接取前可重置任务并重新提交</li>
- *   <li>打回（reject）：后一节点接取人可将已提交任务打回至已接取状态，
- *       附打回意见（视为审核），同时扣减提交统计</li>
- * </ul>
+ * 任务实例服务：将只读查询与草稿暂存分别委托给 QueryHandler / DraftHandler，自身聚焦状态机命令编排。
  */
-public interface TaskInstanceService {
+@Service
+@RequiredArgsConstructor
+public class TaskInstanceService {
 
-    /**
-     * 获取任务实例详情，包含最近一次提交的内容数据。
-     *
-     * @param params 包含任务实例 ID 的查询参数
-     * @return 任务实例详情，含提交的 metadata 内容
-     */
-    TaskInstanceDetailResultBO getTaskInstanceDetail(TaskInstanceDetailParamsBO params);
+    private static final DateTimeFormatter SUBMITTED_AT_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
-    /**
-     * 获取任务实例的全部提交版本，按版本号倒序。
-     * <p>
-     * 每个版本包含提交人/打回人与按表单快照组织的展示字段；存量数据无法回放时
-     * 该版本标记 {@code unreadable}。
-     *
-     * @param params 包含任务实例 ID 的查询参数
-     * @return 版本列表；未提交过时为空列表
-     */
-    List<TaskSubmissionVersionResultBO> listSubmissionVersions(TaskSubmissionVersionsParamsBO params);
+    private final TaskInstanceQueryHandler queryHandler;
+    private final TaskInstanceDraftHandler draftHandler;
+    private final TaskInstanceMutationSupport mutationSupport;
+    private final TaskInstanceCommandHandler taskInstanceCommandHandler;
+    private final UserOperationLogService operationLogService;
+    private final OrganizationMembershipService organizationMembershipService;
+    private final ProjectService projectService;
+    private final InboxNotificationService inboxNotificationService;
+    private final Clock clock;
 
-    /**
-     * 为当前可见任务上的一个已绑定附件签发读取链接。详情本身不带链接。
-     */
-    ProjectAttachmentDownloadResultBO getTaskAttachmentDownload(TaskAttachmentDownloadParamsBO params);
+    public List<ItemTaskInstanceResultBO> listItemTaskInstances(TaskInstanceListParamsBO params) {
+        return queryHandler.listItemTaskInstances(params);
+    }
 
-    /**
-     * 查询指定项目下所有任务实例及其节点信息。
-     *
-     * @param params 包含项目 ID 的查询参数
-     * @return 任务实例列表，含节点名称和基础任务信息
-     */
-    List<ItemTaskInstanceResultBO> listItemTaskInstances(TaskInstanceListParamsBO params);
+    public TaskClaimResultBO claimTask(TaskInstanceOperateParamsBO params) {
+        return mutationSupport.mutateTask(params.getInstanceId(), params.getOrgId(), null, (instance, project) -> {
+            taskInstanceCommandHandler.validateClaimable(instance);
+            // 先确认企划成员关系再锁 task_instance，与 removeFromWorkshop 的加锁顺序保持一致，避免 AB-BA 死锁。
+            ProjectWorkshopAddResultBO membership = projectService.addToWorkshop(
+                    ProjectWorkshopAddParamsBO.builder()
+                            .projectId(instance.getProjectId())
+                            .userId(params.getUserId())
+                            .orgId(params.getOrgId())
+                            .build());
+            taskInstanceCommandHandler.claim(instance, params.getUserId());
+            operationLogService.log(params.getUserId(), instance.getProjectId(),
+                    instance.getItemId(), UserOperationType.TASK_CLAIM, params);
+            return new TaskClaimResultBO(membership.isAdded());
+        });
+    }
 
-    /**
-     * 接取任务：{@code PENDING → CLAIMED}，将接取人设为当前用户，并按需加入企划工坊。
-     *
-     * @param params 包含任务实例 ID 和用户 ID 的操作参数
-     * @return 是否在本次接取中实际新增了有效企划工坊关联
-     */
-    TaskClaimResultBO claimTask(TaskInstanceOperateParamsBO params);
+    public TaskClaimResultBO assignTask(TaskInstanceAssignParamsBO params) {
+        return mutationSupport.mutateTask(params.getInstanceId(), params.getOrgId(), params.getUserId(), (instance, project) -> {
+            if (!mutationSupport.managesPlanning(project, params.getUserId())) {
+                throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "仅企划负责人可分配任务");
+            }
+            organizationMembershipService.requireAssignableMember(params.getAssigneeId(), params.getOrgId());
+            taskInstanceCommandHandler.validateAssignable(instance, params.getExpectedRevision());
+            // 先确认企划成员关系再锁 task_instance，与 removeFromWorkshop 的加锁顺序保持一致，避免 AB-BA 死锁。
+            ProjectWorkshopAddResultBO membership = projectService.addToWorkshop(ProjectWorkshopAddParamsBO.builder()
+                    .projectId(instance.getProjectId())
+                    .userId(params.getAssigneeId())
+                    .orgId(params.getOrgId())
+                    .build());
+            taskInstanceCommandHandler.assign(instance, params.getAssigneeId(), params.getExpectedRevision());
+            LocalDateTime assignedAt = LocalDateTime.now(clock);
+            inboxNotificationService.createBatch(new NotificationBatchCreateParamsBO(project.getOrgId(),
+                    List.of(new NotificationCreateBO(params.getAssigneeId(), InboxNotificationKind.TASK_ASSIGNED,
+                            instance.getId(), IdWorker.getId(), assignedAt))));
+            mutationSupport.logOwnerOperation(instance, params.getUserId(), params.getExpectedRevision(), null,
+                    UserOperationType.TASK_ASSIGN, "OWNER_ASSIGN", params.getAssigneeId());
+            return new TaskClaimResultBO(membership.isAdded());
+        });
+    }
 
-    /**
-     * 分配任务：{@code PENDING → CLAIMED}，将接取人设为指定组员，并按需加入企划工坊。
-     * 仅企划负责人可操作；已接取或已完成的任务不能再次分配。
-     *
-     * @param params 包含操作人、被分配组员和当前修订号
-     */
-    TaskClaimResultBO assignTask(TaskInstanceAssignParamsBO params);
+    public void abandonTask(TaskInstanceAbandonParamsBO params) {
+        mutationSupport.mutateTask(params.getInstanceId(), params.getOrgId(), params.getUserId(), (instance, project) -> {
+            boolean projectCreator = mutationSupport.managesPlanning(project, params.getUserId());
+            taskInstanceCommandHandler.abandon(instance, params.getUserId(), projectCreator,
+                    params.getExpectedRevision());
+            taskInstanceCommandHandler.discardDraft(instance);
+            if (projectCreator && !params.getUserId().equals(instance.getAssigneeId())) {
+                mutationSupport.logOwnerOperation(instance, params.getUserId(), params.getExpectedRevision(), null,
+                        UserOperationType.TASK_ABANDON, "OWNER_CANCEL");
+            } else {
+                operationLogService.log(params.getUserId(), instance.getProjectId(),
+                        instance.getItemId(), UserOperationType.TASK_ABANDON, params);
+            }
+            return null;
+        });
+    }
 
+    public void submitTask(TaskInstanceSubmitParamsBO params) {
+        mutationSupport.submitAndRecord(params.getInstanceId(), params.getOrgId(), null, params.getUserId(),
+                (instance, project) -> taskInstanceCommandHandler.submit(
+                        instance, params.getUserId(), params.getOrgId(), params.getValues()),
+                (instance, result) -> operationLogService.log(params.getUserId(), instance.getProjectId(),
+                        instance.getItemId(), UserOperationType.TASK_SUBMIT, params));
+    }
 
-    /**
-     * 放弃任务：{@code CLAIMED → PENDING}，清除接取人，接取人或企划创建人可操作。
-     *
-     * @param params 包含当前修订号；主动放弃与取消他人接取均无需填写原因
-     */
-    void abandonTask(TaskInstanceAbandonParamsBO params);
+    public Map<String, Object> getTaskDraft(TaskInstanceOperateParamsBO params) {
+        return draftHandler.getTaskDraft(params);
+    }
 
-    /**
-     * 提交任务：{@code CLAIMED → COMPLETED}，生成提交记录并累加提交统计。
-     * <p>
-     * 仅接取人可提交。
-     *
-     * @param params 包含任务实例 ID、提交内容及其他元数据的提交参数
-     */
-    void submitTask(TaskInstanceSubmitParamsBO params);
+    public Long saveTaskDraft(TaskInstanceSubmitParamsBO params) {
+        return draftHandler.saveTaskDraft(params);
+    }
 
-    /** 读取当前接取人的暂存内容。没有暂存时值为空。 */
-    java.util.Map<String, Object> getTaskDraft(TaskInstanceOperateParamsBO params);
+    public void submitTaskDraft(TaskInstanceOperateParamsBO params) {
+        draftHandler.submitTaskDraft(params);
+    }
 
-    /** 保存或覆盖当前接取人的一条暂存提交，不改变任务状态。 */
-    Long saveTaskDraft(TaskInstanceSubmitParamsBO params);
+    public void proxySubmitTask(TaskInstanceProxySubmitParamsBO params) {
+        mutationSupport.submitAndRecord(params.getInstanceId(), params.getOrgId(), params.getUserId(), params.getAssigneeId(),
+                (instance, project) -> {
+                    if (!mutationSupport.managesPlanning(project, params.getUserId())) {
+                        throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "仅企划负责人可代提交");
+                    }
+                    organizationMembershipService.requireAssignableMember(params.getAssigneeId(), params.getOrgId());
+                    return taskInstanceCommandHandler.proxySubmit(
+                            instance, params.getAssigneeId(), params.getOrgId(), params.getUserId(),
+                            params.getValues(), params.getSubmittedAt(), params.getExpectedRevision());
+                },
+                (instance, result) -> {
+                    Map<String, Object> audit = new LinkedHashMap<>();
+                    audit.put("action", "PROXY_SUBMIT");
+                    audit.put("instanceId", instance.getId());
+                    audit.put("assigneeId", params.getAssigneeId());
+                    audit.put("submittedAt", params.getSubmittedAt().format(SUBMITTED_AT_FORMAT));
+                    audit.put("expectedRevision", params.getExpectedRevision());
+                    audit.put("revision", Long.toString(instance.getRevision() + 1));
+                    operationLogService.logSynchronously(params.getUserId(), instance.getProjectId(),
+                            instance.getItemId(), UserOperationType.TASK_SUBMIT, audit);
+                });
+    }
 
-    /** 把当前暂存提交正式提交。 */
-    void submitTaskDraft(TaskInstanceOperateParamsBO params);
+    public void resetTask(TaskInstanceOperateParamsBO params) {
+        mutationSupport.mutateTask(params.getInstanceId(), params.getOrgId(), null, (instance, project) -> {
+            taskInstanceCommandHandler.reset(instance, params.getUserId());
+            mutationSupport.reopenCompletedItem(instance.getItemId());
+            operationLogService.log(params.getUserId(), instance.getProjectId(),
+                    instance.getItemId(), UserOperationType.TASK_RESET, params);
+            return null;
+        });
+    }
 
-    /**
-     * 代提交：{@code PENDING → COMPLETED}。仅企划负责人可把未接取任务记到指定组员名下，
-     * 提交时间使用设定值。组员必须是当前组织的启用成员，不要求已加入该企划，也不会自动加入。
-     */
-    void proxySubmitTask(TaskInstanceProxySubmitParamsBO params);
+    public void rejectTask(TaskInstanceRejectParamsBO params) {
+        mutationSupport.mutateTask(params.getInstanceId(), params.getOrgId(), params.getUserId(), (instance, project) -> {
+            boolean projectCreator = mutationSupport.managesPlanning(project, params.getUserId());
+            TaskInstanceRejectResultBO result = taskInstanceCommandHandler.reject(instance, params.getUserId(),
+                    projectCreator, params.getExpectedRevision(), params.getReviewComment());
+            mutationSupport.reopenCompletedItem(instance.getItemId());
+            if (instance.getAssigneeId() != null) {
+                inboxNotificationService.createBatch(new NotificationBatchCreateParamsBO(project.getOrgId(),
+                        List.of(new NotificationCreateBO(instance.getAssigneeId(), InboxNotificationKind.TASK_REJECTED,
+                                result.getSubmissionId(), result.getSubmissionId(), result.getTriggeredAt()))));
+            }
+            if (projectCreator) {
+                mutationSupport.logOwnerOperation(instance, params.getUserId(), params.getExpectedRevision(),
+                        params.getReviewComment(), UserOperationType.TASK_REJECT, "OWNER_REJECT");
+            } else {
+                operationLogService.log(params.getUserId(), instance.getProjectId(),
+                        instance.getItemId(), UserOperationType.TASK_REJECT, params);
+            }
+            return null;
+        });
+    }
 
-    /**
-     * 重置任务：{@code COMPLETED → CLAIMED}，将提交记录标记为 {@code RESET} 并扣减提交统计。
-     * <p>
-     * 仅接取人可在下一节点被接取前重置。
-     *
-     * @param params 包含任务实例 ID 和用户 ID 的操作参数
-     */
-    void resetTask(TaskInstanceOperateParamsBO params);
+    public TaskInstanceDetailResultBO getTaskInstanceDetail(TaskInstanceDetailParamsBO params) {
+        return queryHandler.getTaskInstanceDetail(params);
+    }
 
-    /**
-     * 打回任务：{@code COMPLETED → CLAIMED}，将提交记录标记为 {@code REJECTED} 并附打回意见。
-     * <p>
-     * 企划创建人或下一阶段执行人可操作，必须匹配当前修订号并填写打回意见。
-     * 两项操作均禁止后续阶段存在完成任务；打回精确标记唯一当前提交，按实际提交人扣减统计。
-     *
-     * @param params 包含任务实例 ID、操作者 ID 及打回意见的打回参数
-     */
-    void rejectTask(TaskInstanceRejectParamsBO params);
+    public ProjectAttachmentDownloadResultBO getTaskAttachmentDownload(TaskAttachmentDownloadParamsBO params) {
+        return queryHandler.getTaskAttachmentDownload(params);
+    }
 
+    public List<TaskSubmissionVersionResultBO> listSubmissionVersions(TaskSubmissionVersionsParamsBO params) {
+        return queryHandler.listSubmissionVersions(params);
+    }
 }

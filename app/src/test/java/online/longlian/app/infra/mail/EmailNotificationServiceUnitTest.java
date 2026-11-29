@@ -1,7 +1,6 @@
 package online.longlian.app.infra.mail;
 
 import online.longlian.app.common.util.MailUtil;
-import online.longlian.app.infra.mail.impl.EmailNotificationService;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.core.io.DefaultResourceLoader;
