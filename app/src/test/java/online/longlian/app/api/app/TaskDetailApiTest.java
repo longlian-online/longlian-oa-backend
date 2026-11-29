@@ -404,10 +404,6 @@ class TaskDetailApiTest extends BaseApiTest {
         return authRequest(token).get("/app/task/instance/" + taskId + "/detail");
     }
 
-    private void assertSuccess(Response response) {
-        response.then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode()));
-    }
-
     private void assertParamError(Response response) {
         response.then().statusCode(200).body("code", equalTo(ResultCode.PARAM_ERROR.getCode()));
     }

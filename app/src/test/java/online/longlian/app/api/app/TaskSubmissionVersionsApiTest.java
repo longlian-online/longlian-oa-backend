@@ -226,8 +226,4 @@ class TaskSubmissionVersionsApiTest extends BaseApiTest {
     private Response versions(String username, String password, long taskId) {
         return authRequest(loginAs(username, password)).get("/app/task/instance/" + taskId + "/submissions");
     }
-
-    private void assertSuccess(Response response) {
-        response.then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode()));
-    }
 }
