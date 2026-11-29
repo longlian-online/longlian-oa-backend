@@ -27,7 +27,7 @@ import java.util.stream.Collectors;
 
 @Component
 @RequiredArgsConstructor
-public class WorkshopAssembler {
+class WorkshopAssembler {
 
     private final UserSummaryResolver userSummaryResolver;
     private final BaseTaskMapper baseTaskMapper;

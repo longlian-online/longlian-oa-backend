@@ -26,7 +26,7 @@ import java.util.stream.Collectors;
 
 @Slf4j
 @Service
-public class CosStorageService implements StorageService, DisposableBean {
+class CosStorageService implements StorageService, DisposableBean {
 
 
     private final COSClient cosClient;

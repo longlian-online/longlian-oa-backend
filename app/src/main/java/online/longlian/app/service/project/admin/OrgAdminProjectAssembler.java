@@ -17,7 +17,7 @@ import java.util.stream.Collectors;
 
 @RequiredArgsConstructor
 @Component("orgAdminProjectAssembler")
-public class OrgAdminProjectAssembler {
+class OrgAdminProjectAssembler {
 
     private final ProjectTypeMapper projectTypeMapper;
     private final UserMapper userMapper;

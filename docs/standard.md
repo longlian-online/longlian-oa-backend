@@ -41,7 +41,7 @@
     - `service/` 存放单一业务域的核心规则与不变量（状态机、校验、本域读写），按业务域组织，不按端别（`app` / `orgadmin` / `open`）拆分同名类，**禁止反向依赖 `usecase/`**。
     - `usecase/` 存放跨模块编排与页面级聚合查询（如组织文件树、任务广场、工坊、待办、删除审核、通知来源解析），不含端别概念，只能向下依赖 `service/`、`infra/` 与只读 Mapper。简单 CRUD 允许 `Controller → service/` 直达，不为形式在 `usecase/` 增加透传类。
     - 跨模块副作用（如改密联动吊销会话与 OpenAPI 密钥、任务提交联动统计与通知）优先通过 Spring 事务内 `ApplicationEvent` 解耦，避免底层 `service/` 之间产生交叉依赖。
-13. **接口最小化与包级封装**：仅当组件存在真实多实现或策略扩展点时定义接口（如 `StorageService`、`OTPStrategyService`、`NotificationService`、`OutboxHandler`）；单一实现的业务类直接定义为具体类放在域根目录，不新建 1:1 空壳接口与 `impl/` 子包。域内专属辅助类（Assembler、QueryBuilder、Planner、Support 等）使用包级可见（package-private）放在同包内，防止被跨域直接引用。
+13. **接口最小化、包级封装与 `package-info.java`**：仅当组件存在真实多实现或策略扩展点时定义接口（如 `StorageService`、`OTPStrategyService`、`NotificationService`、`OutboxHandler`）；单一实现的业务类直接定义为具体类放在域根目录，不新建 1:1 空壳接口与 `impl/` 子包。域内专属辅助类（Assembler、QueryBuilder、Handler、Support、Planner 等）统一使用包级可见（package-private）放在同包内，防止被跨域直接引用；多文件域（≥ 2 个文件）在包根维护极简 `package-info.java`，用一句职责说明加 `{@link ...}` 列出对外入口类。
 14. **按内聚职责拆分，禁止机械拆文件**：单类超过约 300 行或承担多种正交生命周期时，按业务子职责或读写分离（如 Query / Draft / Command）拆分为独立类；200 行以内的简单业务域直接单类完成，不为凑齐 `Assembler` / `QueryBuilder` / `Handler` 后缀而机械拆包。
 15. **横切能力统一复用**：高频横切逻辑统一收敛到共享支撑组件，禁止在各业务类或 Assembler 中重复拼装：
     - 企划/项目/任务权限与可见性判定：复用 `service/project/PlanningAccessPolicy`

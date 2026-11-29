@@ -16,7 +16,7 @@ import java.util.stream.Collectors;
  * 将提交记录按原子任务维度聚合计数并组装为 BO 结果。
  */
 @Component
-public class SubmissionCountAssembler {
+class SubmissionCountAssembler {
 
     /**
      * 按原子任务聚合提交数并构建结果。

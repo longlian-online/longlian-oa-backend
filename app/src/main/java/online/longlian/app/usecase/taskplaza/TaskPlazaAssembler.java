@@ -22,7 +22,7 @@ import java.util.stream.Collectors;
  * 任务广场装配：将企划聚合行与阶段内任务实例行装配为按企划分组的结果 BO。
  */
 @Component
-public class TaskPlazaAssembler {
+class TaskPlazaAssembler {
 
     /**
      * @param summaries           企划聚合行（已分页排序）

@@ -39,7 +39,7 @@ import java.util.Map;
  */
 @Component
 @RequiredArgsConstructor
-public class TaskInstanceCommandHandler {
+class TaskInstanceCommandHandler {
 
     private final TaskInstanceMapper taskInstanceMapper;
     private final TaskSubmissionMapper taskSubmissionMapper;

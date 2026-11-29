@@ -18,7 +18,7 @@ import java.time.LocalDateTime;
  */
 @Component
 @RequiredArgsConstructor
-public class MemberStatusHandler {
+class MemberStatusHandler {
 
     private final OrganizationMemberMapper organizationMemberMapper;
     private final Clock clock;
