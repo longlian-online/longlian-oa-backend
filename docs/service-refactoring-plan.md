@@ -2,7 +2,7 @@
 
 > **适用范围**：`app` 模块（重点为 `service/` 层与 `pojo/bo/`，兼顾 `controller/` 与 `service/` 协作边界）  
 > **核心前提**：**零对外接口破坏**（所有 HTTP / OpenAPI 路径、入参 DTO、出参 VO、错误码、事务与并发语义保持 100% 兼容）  
-> **当前状态**：架构决策已确认，新规范已同步落入 [`standard.md`](standard.md) 与 [`AGENTS.md`](../AGENTS.md)；所有重构步骤均在本 PR 内按路线图从阶段一（Step-1）起**分步提交**（每步一个独立 commit，每步验证通过）。
+> **当前状态**：已完成全部三阶段重构（Step-1 至 Step-12），新规范已同步落入 [`standard.md`](standard.md)、[`AGENTS.md`](../AGENTS.md) 与 [`structure.md`](structure.md)。
 
 ---
 
