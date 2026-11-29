@@ -78,6 +78,52 @@ class ItemTaskFlowEditPlannerTest {
                 .hasMessage(ItemTaskFlowEditPlanner.STALE);
     }
 
+    @Test
+    void shouldRejectEmptyDuplicateOverlapLongNameAndInvalidSort() {
+        var c1 = current(1L, 100L, "N1", 10L, 1L, TaskInstanceStatus.PENDING, null, 0);
+        var c2 = current(2L, 101L, "N2", 20L, 1L, TaskInstanceStatus.PENDING, null, 0);
+
+        assertThatThrownBy(() -> ItemTaskFlowEditPlanner.plan(List.of(c1), List.of(), List.of()))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(online.longlian.app.common.result.ResultCode.PARAM_ERROR.getCode());
+
+        assertThatThrownBy(() -> ItemTaskFlowEditPlanner.plan(
+                List.of(c1, c1), List.of(desired(1L, 100L, 1, 1, "A", 1L)), List.of()))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(online.longlian.app.common.result.ResultCode.OPERATION_FAIL.getCode());
+
+        assertThatThrownBy(() -> ItemTaskFlowEditPlanner.plan(
+                List.of(c1),
+                List.of(desired(1L, 100L, 1, 1, "A", 1L), desired(1L, 100L, 2, 1, "B", 1L)),
+                List.of()))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(online.longlian.app.common.result.ResultCode.PARAM_ERROR.getCode());
+
+        assertThatThrownBy(() -> ItemTaskFlowEditPlanner.plan(
+                List.of(c1, c2),
+                List.of(desired(1L, 100L, 1, 1, "A", 1L)),
+                List.of(new ItemTaskFlowEditPlanner.RemovedNode(2L, 1L), new ItemTaskFlowEditPlanner.RemovedNode(2L, 1L))))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(online.longlian.app.common.result.ResultCode.PARAM_ERROR.getCode());
+
+        assertThatThrownBy(() -> ItemTaskFlowEditPlanner.plan(
+                List.of(c1),
+                List.of(desired(1L, 100L, 1, 1, "A", 1L)),
+                List.of(new ItemTaskFlowEditPlanner.RemovedNode(1L, 1L))))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(online.longlian.app.common.result.ResultCode.PARAM_ERROR.getCode());
+
+        assertThatThrownBy(() -> ItemTaskFlowEditPlanner.plan(
+                List.of(c1), List.of(desired(1L, 100L, 1, 1, "a".repeat(101), 1L)), List.of()))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(online.longlian.app.common.result.ResultCode.PARAM_ERROR.getCode());
+
+        assertThatThrownBy(() -> ItemTaskFlowEditPlanner.plan(
+                List.of(c1), List.of(desired(1L, 100L, 0, 1, "A", 1L)), List.of()))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(online.longlian.app.common.result.ResultCode.PARAM_ERROR.getCode());
+    }
+
     private static ItemTaskFlowEditPlanner.CurrentNode current(long id, long baseTaskId, String name,
                                                                long instanceId, long revision,
                                                                TaskInstanceStatus status, Long assigneeId,
