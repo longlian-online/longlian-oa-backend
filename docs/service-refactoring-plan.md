@@ -53,10 +53,11 @@
 | [`TaskInstanceServiceImpl.java`](../app/src/main/java/online/longlian/app/service/app/taskinstance/impl/TaskInstanceServiceImpl.java) + [`TaskInstanceCommandHandler.java`](../app/src/main/java/online/longlian/app/service/app/taskinstance/impl/TaskInstanceCommandHandler.java) | 500 + 537 | 14 + 7 | 查询/详情组装、草稿暂存、状态机流转（接取/分配/提交/代提交/打回/重置/放弃）、通知与审计 |
 | [`ProjectServiceImpl.java`](../app/src/main/java/online/longlian/app/service/app/project/impl/ProjectServiceImpl.java) | 493 | 14（4 Mapper, 6 Service） | 企划 CRUD、成员查询、工坊加入退出、权限与可见性校验 |
 
-#### 病灶四：跨领域直调 Mapper 泛滥，重复查询多
-虽然 [`AGENTS.md`](../AGENTS.md) 约定“Service 不直接使用其他领域的 Mapper”，但实际有 **24 个 Service 直接注入 ≥ 3 个 Mapper**：
-- `ItemServiceImpl`（9 个）、`OrgFileServiceImpl`（7 个）、`NotificationSourceResolver`（7 个）、`ItemTaskFlowServiceImpl` / `ItemTaskFlowEditor` / `TaskInstanceServiceImpl`（各 6 个）、`OpenTaskQueryServiceImpl`（5 个）、`OpenTaskCommandServiceImpl`（4 个）。
-- 全 `service/` 共出现 **172 次 `new LambdaQueryWrapper`**（分布在 61 个文件），大量存在性检查、软删过滤、节点/提交联查被重复实现。
+#### 病灶四：数据库访问散落 Service 层，跨领域直调 Mapper 泛滥
+虽然 [`AGENTS.md`](../AGENTS.md) 约定“Service 不直接使用其他领域的 Mapper”，但当前存在三类数据访问越界问题：
+- **24 个 Service 直接注入 ≥ 3 个 Mapper**：`ItemServiceImpl`（9 个）、`OrgFileServiceImpl`（7 个）、`NotificationSourceResolver`（7 个）、`ItemTaskFlowServiceImpl` / `ItemTaskFlowEditor` / `TaskInstanceServiceImpl`（各 6 个）、`OpenTaskQueryServiceImpl`（5 个）、`OpenTaskCommandServiceImpl`（4 个）。
+- **Service 层直接拼写查询条件泛滥**：全 `service/` 共出现 **172 次 `new LambdaQueryWrapper`**（分布在 61 个文件），大量存在性检查、软删过滤、节点/提交联查被重复散落在业务编排代码中。
+- **残留 `ServiceImpl` / `IService` 继承**：仍有 **6 个实现类**继承 `com.baomidou.mybatisplus.extension.service.impl.ServiceImpl`（`InboxNotificationServiceImpl`、`ProjectWorkshopServiceImpl`、`UserServiceImpl`、`orgadmin/project/ProjectServiceImpl`、`OneTimePasswordServiceImpl`、`OutboxServiceImpl`）及 **3 个接口**继承 `IService`，将持久化通用 CRUD 直接泄漏到业务层。
 
 #### 病灶五：高频横切逻辑分散，复用率低
 - **权限与可见性判断分散**：`isPlanningManager` / `managesPlanning` / `checkProjectCreator` / `getCreatorId()` / `OrgRole` 校验散落在 **25 个文件（60+ 处）**。
@@ -101,16 +102,17 @@ flowchart TD
     DomainServices --> SharedSupport
 ```
 
-### 3.2 四条明确的设计约定（已同步落入 [`standard.md`](standard.md)）
+### 3.2 五条明确的设计约定（已同步落入 [`standard.md`](standard.md)）
 
 1. **接口最小化原则**：仅对存在多实现/策略扩展的组件定义接口（`StorageService`、`OTPStrategyService`、`NotificationService`、`OutboxHandler`）；单一实现的业务 Service 直接作为具体类放在域根目录，不再创建 `XxxService` + `impl/XxxServiceImpl` 双份文件。
-2. **按职责内聚拆分，不按技术后缀机械拆分**：
+2. **禁止 `ServiceImpl`，数据库操作全归 Mapper 层**：严禁继承 `com.baomidou.mybatisplus.extension.service.impl.ServiceImpl` 或 `IService`；所有数据库读写（含常规 `LambdaQueryWrapper` / `LambdaUpdateWrapper` 条件构造）必须收敛在 Mapper 层实现（优先使用 Mapper 接口的 `default` 方法，复杂 SQL 按规范使用注解或 XML），Service 层只调用语义化的 Mapper 方法，不再直接拼写 Wrapper。
+3. **按职责内聚拆分，不按技术后缀机械拆分**：
    - 单个 Service 超过 ~300 行或承担多种正交生命周期时，按**业务子职责 / CQRS（读 vs 写）**拆成独立服务类。
    - 200 行以内的简单 CRUD 域直接单类搞定，不为形式硬拆 `Assembler`、`QueryBuilder`、`Handler`。
-3. **Mapper 访问收敛规则**：
+4. **Mapper 访问收敛规则**：
    - **写操作**必须经由该表所属领域的 Service 完成，禁止跨领域直接 `insert/update/delete` 别人的 Mapper。
-   - **跨表只读聚合**（如文件树、通知来源解析、任务详情）优先复用共享只读查询支撑类（如 `WorkflowReadSupport`、`UserSummaryResolver`），避免同一套 `LambdaQueryWrapper` 在各处复制粘贴。
-4. **端别逻辑归位**：`app`、`orgadmin`、`open` 的差异本质是**鉴权范围**与**返回字段裁剪**——鉴权留在 Controller `@PreAuthorize` + `PlanningAccessPolicy`，字段裁剪留在 Controller/VO 映射或极薄的 `open/` 适配层，核心领域规则只写一份。
+   - **跨表只读聚合**（如文件树、通知来源解析、任务详情）优先复用共享只读查询支撑类（如 `WorkflowReadSupport`、`UserSummaryResolver`），底层查询下沉到对应 Mapper 的语义化方法。
+5. **端别逻辑归位**：`app`、`orgadmin`、`open` 的差异本质是**鉴权范围**与**返回字段裁剪**——鉴权留在 Controller `@PreAuthorize` + `PlanningAccessPolicy`，字段裁剪留在 Controller/VO 映射或极薄的 `open/` 适配层，核心领域规则只写一份。
 
 ---
 
@@ -306,5 +308,6 @@ service/
 ## 8. 已确认的架构决策
 
 1. **去掉 1:1 空壳接口**：仅对 `StorageService`、`OTPStrategyService`、`NotificationService`、`OutboxHandler` 保留接口；其余单一实现 Service 改为域根具体类，域内辅助类使用 package-private 替代 `impl/` 子包。
-2. **`pojo/bo/` 随阶段三同步整理**：阶段一、二不动 `pojo/bo/`；阶段三按业务域与 `service/` 同步归位（见 6.3 节）。
-3. **优先快速消除重复代码**：按路线图从阶段一 **PR-1（`PlanningAccessPolicy` + `PageResults`）→ PR-2（`UserSummaryResolver`）→ PR-3（收口 `open/` 直调 Mapper）** 顺序起步。
+2. **禁止 `ServiceImpl`，数据库操作全归 Mapper 层**：移除存量 6 处 `ServiceImpl` 与 3 处 `IService` 继承；所有数据库读写（含 `LambdaQueryWrapper` / `LambdaUpdateWrapper`）下沉至 Mapper 层 `default` 方法或显式方法，由 Service 层调用。在 PR-1 ~ PR-10c 触及对应模块时同步完成迁移。
+3. **`pojo/bo/` 随阶段三同步整理**：阶段一、二不动 `pojo/bo/`；阶段三按业务域与 `service/` 同步归位（见 6.3 节）。
+4. **优先快速消除重复代码**：按路线图从阶段一 **PR-1（`PlanningAccessPolicy` + `PageResults`）→ PR-2（`UserSummaryResolver`）→ PR-3（收口 `open/` 直调 Mapper）** 顺序起步。

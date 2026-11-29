@@ -41,11 +41,12 @@
 14. **按内聚职责拆分，禁止机械拆文件**：单个 Service 超过约 300 行或承担多种正交生命周期时，按业务子职责或读写分离（如 Query / Draft / Command）拆分为独立服务；200 行以内的简单业务域直接单类完成，不为凑齐 `Assembler` / `QueryBuilder` / `Handler` 后缀而机械拆包。
 15. **横切能力统一复用**：企划/项目/任务权限与可见性判定、用户摘要与头像（`ImageResizePreset.AVATAR`）批量解析、分页结果映射等高频横切逻辑，统一收敛到共享支撑组件，禁止在各 Service 或 Assembler 中重复拼装。
 16. **协议适配层保持极薄**：`service/open/` 等协议适配层仅负责密钥/幂等/限流与响应字段裁剪，业务读写一律委托对应领域 Service，不得绕过 Service 直接注入多张业务表 Mapper。
-17. **存量渐进迁移**：新增 Service 与 BO 直接遵循第 12–16 条；存量按端别分包及 `impl/` 结构按 [`service-refactoring-plan.md`](service-refactoring-plan.md) 分阶段迁移，不在无关业务 PR 中顺手大范围搬移文件。
+17. **禁止继承 MyBatis Plus `ServiceImpl` / `IService`**：严禁使用 `com.baomidou.mybatisplus.extension.service.impl.ServiceImpl` 或 `IService`；Service 层不得暴露底层通用 CRUD，也不得直接构造 `LambdaQueryWrapper` / `LambdaUpdateWrapper` 执行数据库操作。所有数据库读写均须封装在 Mapper 层，由 Service 层调用具有明确业务语义的 Mapper 方法。
+18. **存量渐进迁移**：新增 Service、Mapper 与 BO 直接遵循第 12–17 条；存量按端别分包、`impl/` 结构、`ServiceImpl` 继承及 Service 层 `LambdaQueryWrapper` 按 [`service-refactoring-plan.md`](service-refactoring-plan.md) 分阶段迁移，不在无关业务 PR 中顺手大范围搬移文件。
 
 ## Mapper
-1. 数据库操作通过 Mapper 方法执行，优先复用 MyBatis Plus 的 `BaseMapper` 能力。
-2. 查询 SQL 优先在 Java 代码中使用 `LambdaQueryWrapper` 构建，通过实体方法引用指定字段，保证类型安全；常规筛选、排序、分页、计数等查询不得另写 SQL 注解或 XML。
+1. 所有数据库操作（查询、插入、更新、删除、计数、分页）必须在 Mapper 层实现，由 Service 层调用；Mapper 继承 MyBatis Plus 的 `BaseMapper<Entity>`，通过具有明确业务语义的方法对外提供数据访问能力。
+2. 常规筛选、排序、分页、计数和条件更新，优先在 Mapper 接口的 `default` 方法中使用 `LambdaQueryWrapper` / `LambdaUpdateWrapper` 调用 `BaseMapper` 实现，通过实体方法引用指定字段以保证类型安全，不得另写 SQL 注解或 XML。
 3. 仅当 `LambdaQueryWrapper` 无法清晰表达所需 SQL，或有明确的性能需求时，才允许在 Mapper 中使用 SQL 注解或 XML，例如复杂多表关联、窗口函数或数据库特有语法。不得为绕过此规范而改用字符串拼接、`apply` 或 `last` 堆砌复杂 SQL。
 4. 使用 SQL 注解或 XML 时，应在对应 Mapper 方法或 SQL 附近说明不能使用 `LambdaQueryWrapper` 的原因；参数必须使用绑定参数（如 `#{param}`），禁止拼接外部输入或使用 `${}` 直接替换外部输入。
 

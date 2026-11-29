@@ -29,8 +29,8 @@ Controller → Service → Mapper(interface)（优先 BaseMapper + LambdaQueryWr
 
 - Controller 只做参数提取、鉴权声明、DTO/BO/VO 转换和调用 Service，不做业务逻辑
 - **接口最小化**：仅多实现/策略扩展点（如 `StorageService`、`OTPStrategyService`、`NotificationService`、`OutboxHandler`）定义接口；单一实现的业务 Service 直接作为具体类位于业务域根目录，域内辅助类使用 package-private 放在同包内，不新建 1:1 空壳接口与 `impl/` 子包
-- Service 按业务域组织，只处理本领域，跨模块调用对应 Service，不直接使用其他领域的 Mapper。详细规则见 [`docs/standard.md`](docs/standard.md) 的「Service」章节。
-- Mapper 接口继承 MyBatis Plus 的 `BaseMapper<Entity>`；查询优先在 Java 中使用 `LambdaQueryWrapper`，常规查询不另写 SQL 注解或 XML。仅在 Wrapper 无法清晰表达所需 SQL 或有明确性能需求时使用注解/XML，并说明原因；XML 文件同名放在 `resources/mapper/` 下。详细规则见 [`docs/standard.md`](docs/standard.md) 的「Mapper」章节。
+- **禁止使用 `com.baomidou.mybatisplus.extension.service.impl.ServiceImpl`（及 `IService`）**：所有数据库操作必须在 Mapper 层实现，由 Service 层调用语义化的 Mapper 方法；Service 层不得直接构造 `LambdaQueryWrapper` / `LambdaUpdateWrapper`。Service 按业务域组织，只处理本领域，跨模块调用对应 Service，不直接使用其他领域的 Mapper。详细规则见 [`docs/standard.md`](docs/standard.md) 的「Service」章节。
+- Mapper 接口继承 MyBatis Plus 的 `BaseMapper<Entity>`；常规查询与条件更新优先在 Mapper 的 `default` 方法中使用 `LambdaQueryWrapper` / `LambdaUpdateWrapper`，不另写 SQL 注解或 XML。仅在 Wrapper 无法清晰表达所需 SQL 或有明确性能需求时使用注解/XML，并说明原因；XML 文件同名放在 `resources/mapper/` 下。详细规则见 [`docs/standard.md`](docs/standard.md) 的「Mapper」章节。
 
 ## 数据库变更规范
 
