@@ -11,6 +11,7 @@ import online.longlian.app.pojo.entity.OrganizationMember;
 import online.longlian.app.pojo.entity.Project;
 import online.longlian.app.pojo.entity.ProjectType;
 import online.longlian.app.pojo.entity.User;
+import online.longlian.app.service.app.user.UserSummaryResolver;
 import online.longlian.app.service.resource.ResourceService;
 import online.longlian.common.enumeration.ProjectStatus;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
@@ -53,7 +54,8 @@ class ProjectAssemblerTest {
     void setUp() {
         TableInfoHelper.initTableInfo(
                 new MapperBuilderAssistant(new MybatisConfiguration(), ""), OrganizationMember.class);
-        assembler = new ProjectAssembler(projectTypeMapper, userMapper, organizationMemberMapper, resourceService);
+        assembler = new ProjectAssembler(projectTypeMapper,
+                new UserSummaryResolver(userMapper, resourceService), organizationMemberMapper, resourceService);
     }
 
     @Test

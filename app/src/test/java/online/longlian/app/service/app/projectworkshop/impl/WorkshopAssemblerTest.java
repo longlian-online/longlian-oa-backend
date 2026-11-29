@@ -12,6 +12,7 @@ import online.longlian.app.pojo.entity.TaskTemplateNode;
 import online.longlian.app.pojo.entity.User;
 import online.longlian.app.pojo.bo.app.projectworkshop.WorkshopProjectInfoResultBO;
 import online.longlian.app.pojo.bo.app.projectworkshop.WorkshopTaskTemplateResultBO;
+import online.longlian.app.service.app.user.UserSummaryResolver;
 import online.longlian.app.service.resource.ResourceService;
 import online.longlian.common.enumeration.Status;
 import online.longlian.common.enumeration.TaskTemplateScope;
@@ -56,7 +57,9 @@ class WorkshopAssemblerTest {
 
     @BeforeEach
     void setUp() {
-        assembler = new WorkshopAssembler(userMapper, baseTaskMapper, taskTemplateNodeMapper, resourceService, taskSubmissionMapper);
+        assembler = new WorkshopAssembler(
+                new UserSummaryResolver(userMapper, resourceService),
+                baseTaskMapper, taskTemplateNodeMapper, resourceService, taskSubmissionMapper);
     }
 
     // ---- assembleProjectList ----

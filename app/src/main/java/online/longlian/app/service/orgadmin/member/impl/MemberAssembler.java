@@ -1,24 +1,21 @@
 package online.longlian.app.service.orgadmin.member.impl;
 
 import lombok.RequiredArgsConstructor;
-import online.longlian.app.mapper.UserMapper;
 import online.longlian.app.pojo.bo.app.mytask.ClaimedTaskLoadParamsBO;
 import online.longlian.app.pojo.bo.app.mytask.ClaimedTaskLoadResultBO;
+import online.longlian.app.pojo.bo.common.UserSummaryBO;
 import online.longlian.app.pojo.bo.orgadmin.member.OrgAdminApplicationInfoResultBO;
 import online.longlian.app.pojo.bo.orgadmin.member.OrgMemberInfoResultBO;
 import online.longlian.app.pojo.entity.GroupApplication;
 import online.longlian.app.pojo.entity.OrganizationMember;
-import online.longlian.app.pojo.entity.User;
 import online.longlian.app.service.app.mytask.ClaimedTaskLoadService;
-import online.longlian.app.service.resource.ImageResizePreset;
-import online.longlian.app.service.resource.ResourceService;
+import online.longlian.app.service.app.user.UserSummaryResolver;
 import online.longlian.common.enumeration.ApplicationType;
 import org.springframework.stereotype.Component;
 
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -28,8 +25,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class MemberAssembler {
 
-    private final UserMapper userMapper;
-    private final ResourceService resourceService;
+    private final UserSummaryResolver userSummaryResolver;
     private final ClaimedTaskLoadService claimedTaskLoadService;
 
     public List<OrgMemberInfoResultBO> assembleMembers(Long orgId, List<OrganizationMember> members) {
@@ -37,22 +33,11 @@ public class MemberAssembler {
             return Collections.emptyList();
         }
 
-        // 批量查询关联用户，回填昵称、用户名等展示字段
         List<Long> userIds = members.stream()
                 .map(OrganizationMember::getUserId)
                 .distinct()
                 .toList();
-        Map<Long, User> userMap = userMapper.selectBatchIds(userIds)
-                .stream()
-                .collect(Collectors.toMap(User::getId, Function.identity()));
-
-        // 头像通过 ResourceService 批量获取 URL，统一按头像规格缩放
-        Map<Long, String> avatarUrlMap = ImageResizePreset.AVATAR.apply(
-                resourceService.getResourceReadUrls(userMap.values().stream()
-                        .map(User::getAvatarFileId)
-                        .filter(fileId -> fileId != null && fileId > 0)
-                        .distinct()
-                        .toList()));
+        Map<Long, UserSummaryBO> userMap = userSummaryResolver.resolveByIds(userIds);
 
         // 当前接取任务数由任务域提供，批量取回后按接取人聚合，避免成员查询里再写任务统计 SQL
         Map<Long, Long> claimedCountByUser = claimedTaskLoadService.listClaimedTasks(
@@ -61,7 +46,7 @@ public class MemberAssembler {
                 .collect(Collectors.groupingBy(ClaimedTaskLoadResultBO::getAssigneeId, Collectors.counting()));
 
         return members.stream()
-                .map(member -> toMemberInfoResult(member, userMap, avatarUrlMap, claimedCountByUser))
+                .map(member -> toMemberInfoResult(member, userMap, claimedCountByUser))
                 .toList();
     }
 
@@ -77,32 +62,21 @@ public class MemberAssembler {
                 .distinct()
                 .toList();
 
-        Map<Long, User> existingUserMap = existingUserIds.isEmpty()
-                ? Collections.emptyMap()
-                : userMapper.selectBatchIds(existingUserIds)
-                        .stream()
-                        .collect(Collectors.toMap(User::getId, Function.identity()));
-
-        Map<Long, String> avatarUrlMap = ImageResizePreset.AVATAR.apply(
-                resourceService.getResourceReadUrls(existingUserMap.values().stream()
-                        .map(User::getAvatarFileId)
-                        .filter(fileId -> fileId != null && fileId > 0)
-                        .distinct()
-                        .toList()));
+        Map<Long, UserSummaryBO> existingUserMap = userSummaryResolver.resolveByIds(existingUserIds);
 
         return applications.stream()
-                .map(application -> toApplicationInfoResult(application, existingUserMap, avatarUrlMap))
+                .map(application -> toApplicationInfoResult(application, existingUserMap))
                 .toList();
     }
 
-    private OrgMemberInfoResultBO toMemberInfoResult(OrganizationMember member, Map<Long, User> userMap, Map<Long, String> avatarUrlMap, Map<Long, Long> claimedCountByUser) {
-        User user = userMap.get(member.getUserId());
+    private OrgMemberInfoResultBO toMemberInfoResult(OrganizationMember member, Map<Long, UserSummaryBO> userMap, Map<Long, Long> claimedCountByUser) {
+        UserSummaryBO user = userMap.get(member.getUserId());
         return OrgMemberInfoResultBO.builder()
                 .id(member.getId())
                 .userId(member.getUserId())
-                .nickname(user != null ? user.getNickname() : null)
-                .username(user != null ? user.getUsername() : null)
-                .avatarUrl(user != null && user.getAvatarFileId() != null ? avatarUrlMap.get(user.getAvatarFileId()) : null)
+                .nickname(user != null ? user.nickname() : null)
+                .username(user != null ? user.username() : null)
+                .avatarUrl(user != null ? user.avatarUrl() : null)
                 .joinedAt(member.getJoinedAt())
                 .lastSubmittedAt(member.getLastSubmittedAt())
                 .submitCount(member.getSubmitCount())
@@ -112,18 +86,16 @@ public class MemberAssembler {
                 .build();
     }
 
-    private OrgAdminApplicationInfoResultBO toApplicationInfoResult(GroupApplication application, Map<Long, User> existingUserMap, Map<Long, String> avatarUrlMap) {
+    private OrgAdminApplicationInfoResultBO toApplicationInfoResult(GroupApplication application, Map<Long, UserSummaryBO> existingUserMap) {
         OrgAdminApplicationInfoResultBO.OrgAdminApplicationInfoResultBOBuilder builder = OrgAdminApplicationInfoResultBO.builder()
                 .id(application.getId())
                 .userId(application.getUserId())
                 .appliedAt(application.getCreatedAt());
-        User user = existingUserMap.get(application.getUserId());
+        UserSummaryBO user = existingUserMap.get(application.getUserId());
         if (user != null) {
-            builder.nickname(user.getNickname())
-                    .username(user.getUsername());
-            if (user.getAvatarFileId() != null) {
-                builder.avatarUrl(avatarUrlMap.get(user.getAvatarFileId()));
-            }
+            builder.nickname(user.nickname())
+                    .username(user.username())
+                    .avatarUrl(user.avatarUrl());
         } else {
             builder.nickname(application.getNickname())
                     .username(application.getUsername());

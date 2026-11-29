@@ -4,12 +4,12 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.mapper.OrganizationMemberMapper;
 import online.longlian.app.mapper.ProjectTypeMapper;
-import online.longlian.app.mapper.UserMapper;
 import online.longlian.app.pojo.bo.app.project.ProjectListResultBO;
+import online.longlian.app.pojo.bo.common.UserSummaryBO;
 import online.longlian.app.pojo.entity.OrganizationMember;
 import online.longlian.app.pojo.entity.Project;
 import online.longlian.app.pojo.entity.ProjectType;
-import online.longlian.app.pojo.entity.User;
+import online.longlian.app.service.app.user.UserSummaryResolver;
 import online.longlian.app.service.resource.ImageResizePreset;
 import online.longlian.app.service.resource.ResourceService;
 import org.springframework.stereotype.Component;
@@ -25,7 +25,7 @@ import java.util.stream.Collectors;
 public class ProjectAssembler {
 
     private final ProjectTypeMapper projectTypeMapper;
-    private final UserMapper userMapper;
+    private final UserSummaryResolver userSummaryResolver;
     private final OrganizationMemberMapper organizationMemberMapper;
     private final ResourceService resourceService;
 
@@ -39,8 +39,7 @@ public class ProjectAssembler {
                 .collect(Collectors.toMap(ProjectType::getId, ProjectType::getName));
 
         List<Long> creatorIds = projects.stream().map(Project::getCreatorId).distinct().toList();
-        Map<Long, User> userMap = userMapper.selectBatchIds(creatorIds).stream()
-                .collect(Collectors.toMap(User::getId, Function.identity()));
+        Map<Long, UserSummaryBO> userMap = userSummaryResolver.resolveByIds(creatorIds);
 
         Map<Long, OrganizationMember> memberMap = organizationMemberMapper.selectList(
                 new LambdaQueryWrapper<OrganizationMember>()
@@ -55,20 +54,10 @@ public class ProjectAssembler {
                 ? Collections.emptyMap()
                 : ImageResizePreset.COVER.apply(resourceService.getResourceReadUrls(coverFileIds));
 
-        List<Long> avatarFileIds = userMap.values().stream()
-                .map(User::getAvatarFileId).filter(id -> id != null && id > 0).distinct().toList();
-        Map<Long, String> avatarUrlMap = avatarFileIds.isEmpty()
-                ? Collections.emptyMap()
-                : ImageResizePreset.AVATAR.apply(resourceService.getResourceReadUrls(avatarFileIds));
-
         return projects.stream()
                 .map(project -> {
-                    User creator = userMap.get(project.getCreatorId());
+                    UserSummaryBO creator = userMap.get(project.getCreatorId());
                     OrganizationMember member = memberMap.get(project.getCreatorId());
-                    String avatarUrl = null;
-                    if (creator != null && creator.getAvatarFileId() != null) {
-                        avatarUrl = avatarUrlMap.get(creator.getAvatarFileId());
-                    }
                     return ProjectListResultBO.builder()
                             .id(project.getId())
                             .title(project.getTitle())
@@ -78,8 +67,8 @@ public class ProjectAssembler {
                             .projectType(typeNameMap.get(project.getTypeId()))
                             .projectStatus(project.getStatus())
                             .metadata(project.getMetadata())
-                            .creatorAvatarUrl(avatarUrl)
-                            .creatorNickname(creator != null ? creator.getNickname() : null)
+                            .creatorAvatarUrl(creator != null ? creator.avatarUrl() : null)
+                            .creatorNickname(creator != null ? creator.nickname() : null)
                             .creatorLastSubmittedAt(member != null ? member.getLastSubmittedAt() : null)
                             .build();
                 })

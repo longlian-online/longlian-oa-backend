@@ -5,16 +5,16 @@ import lombok.RequiredArgsConstructor;
 import online.longlian.app.mapper.BaseTaskMapper;
 import online.longlian.app.mapper.TaskSubmissionMapper;
 import online.longlian.app.mapper.TaskTemplateNodeMapper;
-import online.longlian.app.mapper.UserMapper;
+import online.longlian.app.pojo.bo.common.UserSummaryBO;
 import online.longlian.app.pojo.entity.BaseTask;
 import online.longlian.app.pojo.entity.Project;
 import online.longlian.app.pojo.entity.TaskTemplate;
 import online.longlian.app.pojo.entity.TaskTemplateNode;
-import online.longlian.app.pojo.entity.User;
 import online.longlian.app.pojo.bo.app.projectworkshop.ProjectLatestSubmissionBO;
 import online.longlian.app.pojo.bo.app.projectworkshop.WorkshopProjectInfoResultBO;
 import online.longlian.app.pojo.bo.app.projectworkshop.WorkshopTaskTemplateNodeResultBO;
 import online.longlian.app.pojo.bo.app.projectworkshop.WorkshopTaskTemplateResultBO;
+import online.longlian.app.service.app.user.UserSummaryResolver;
 import online.longlian.app.service.resource.ImageResizePreset;
 import online.longlian.app.service.resource.ResourceService;
 import org.springframework.stereotype.Component;
@@ -29,7 +29,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class WorkshopAssembler {
 
-    private final UserMapper userMapper;
+    private final UserSummaryResolver userSummaryResolver;
     private final BaseTaskMapper baseTaskMapper;
     private final TaskTemplateNodeMapper taskTemplateNodeMapper;
     private final ResourceService resourceService;
@@ -58,25 +58,18 @@ public class WorkshopAssembler {
                 : ImageResizePreset.THUMBNAIL.apply(resourceService.getResourceReadUrls(thumbnailFileIds));
 
         List<Long> creatorIds = projects.stream().map(Project::getCreatorId).distinct().toList();
-        Map<Long, User> userMap = userMapper.selectBatchIds(creatorIds).stream()
-                .collect(Collectors.toMap(User::getId, Function.identity()));
-
-        List<Long> avatarFileIds = userMap.values().stream()
-                .map(User::getAvatarFileId).filter(id -> id != null && id > 0).distinct().toList();
-        Map<Long, String> avatarUrlMap = avatarFileIds.isEmpty()
-                ? Collections.emptyMap()
-                : ImageResizePreset.AVATAR.apply(resourceService.getResourceReadUrls(avatarFileIds));
+        Map<Long, UserSummaryBO> userMap = userSummaryResolver.resolveByIds(creatorIds);
 
         return projects.stream()
                 .map(project -> {
-                    User creator = userMap.get(project.getCreatorId());
+                    UserSummaryBO creator = userMap.get(project.getCreatorId());
                     WorkshopProjectInfoResultBO projectInfoResultBO = new WorkshopProjectInfoResultBO();
                     projectInfoResultBO.setId(project.getId());
                     projectInfoResultBO.setTitle(project.getTitle());
                     projectInfoResultBO.setCoverUrl(coverUrlMap.get(project.getCoverFileId()));
                     projectInfoResultBO.setThumbnailUrl(thumbnailUrlMap.get(project.getThumbnailFileId()));
-                    if (creator != null && creator.getAvatarFileId() != null) {
-                        projectInfoResultBO.setCreatorAvatarUrl(avatarUrlMap.get(creator.getAvatarFileId()));
+                    if (creator != null) {
+                        projectInfoResultBO.setCreatorAvatarUrl(creator.avatarUrl());
                     }
                     ProjectLatestSubmissionBO latestSubmission = latestSubmissionMap.get(project.getId());
                     if (latestSubmission != null) {

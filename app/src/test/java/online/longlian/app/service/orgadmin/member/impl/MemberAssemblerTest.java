@@ -9,6 +9,7 @@ import online.longlian.app.pojo.entity.GroupApplication;
 import online.longlian.app.pojo.entity.OrganizationMember;
 import online.longlian.app.pojo.entity.User;
 import online.longlian.app.service.app.mytask.ClaimedTaskLoadService;
+import online.longlian.app.service.app.user.UserSummaryResolver;
 import online.longlian.app.service.resource.ResourceService;
 import online.longlian.common.enumeration.ApplicationType;
 import online.longlian.common.enumeration.Status;
@@ -42,7 +43,7 @@ class MemberAssemblerTest {
 
     @BeforeEach
     void setUp() {
-        assembler = new MemberAssembler(userMapper, resourceService, claimedTaskLoadService);
+        assembler = new MemberAssembler(new UserSummaryResolver(userMapper, resourceService), claimedTaskLoadService);
     }
 
     @Test
@@ -80,7 +81,6 @@ class MemberAssemblerTest {
                 .joinedAt(LocalDateTime.now()).submitCount(0).status(Status.ENABLED)
                 .build();
         when(userMapper.selectBatchIds(anyList())).thenReturn(Collections.emptyList());
-        when(resourceService.getResourceReadUrls(anyList())).thenReturn(Collections.emptyMap());
         when(claimedTaskLoadService.listClaimedTasks(any())).thenReturn(Collections.emptyList());
 
         List<OrgMemberInfoResultBO> result = assembler.assembleMembers(100L, List.of(member));
@@ -123,8 +123,6 @@ class MemberAssemblerTest {
                 .nickname("NewUser").username("newuser")
                 .createdAt(LocalDateTime.now())
                 .build();
-        when(resourceService.getResourceReadUrls(anyList())).thenReturn(Collections.emptyMap());
-
         List<OrgAdminApplicationInfoResultBO> result = assembler.assembleApplications(List.of(app));
 
         assertThat(result).hasSize(1);
