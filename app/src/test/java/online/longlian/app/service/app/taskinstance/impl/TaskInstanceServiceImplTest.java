@@ -39,6 +39,7 @@ import online.longlian.app.pojo.entity.TaskInstance;
 import online.longlian.app.pojo.entity.TaskSubmission;
 import online.longlian.app.pojo.bo.app.taskinstance.ItemTaskInstanceResultBO;
 import online.longlian.app.pojo.bo.app.taskinstance.TaskInstanceDetailResultBO;
+import online.longlian.app.service.app.project.PlanningAccessPolicy;
 import online.longlian.app.service.app.project.ProjectService;
 import online.longlian.app.service.audit.UserOperationLogService;
 import online.longlian.app.service.organization.OrganizationMembershipService;
@@ -110,7 +111,9 @@ class TaskInstanceServiceImplTest {
                 taskSubmissionMapper,
                 itemMapper, projectMapper, itemTaskNodeMapper,
                 taskInstanceAssembler, taskInstanceCommandHandler, operationLogService,
-                itemTaskFlowMapper, organizationMembershipService, transactionManager, projectService,
+                itemTaskFlowMapper, organizationMembershipService,
+                new PlanningAccessPolicy(projectMapper, organizationMembershipService),
+                transactionManager, projectService,
                 inboxNotificationService, Clock.fixed(Instant.parse("2026-10-26T01:00:00Z"), ZoneId.of("UTC")));
         lenient().when(itemTaskFlowMapper.selectOne(any())).thenReturn(ItemTaskFlow.builder()
                 .id(6L).itemId(1L).projectId(2L).build());

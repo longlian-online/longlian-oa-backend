@@ -45,6 +45,7 @@ import online.longlian.app.pojo.bo.app.taskinstance.ItemTaskInstanceResultBO;
 import online.longlian.app.pojo.bo.app.taskinstance.TaskInstanceDetailResultBO;
 import online.longlian.app.pojo.bo.app.taskinstance.TaskSubmissionVersionResultBO;
 
+import online.longlian.app.service.app.project.PlanningAccessPolicy;
 import online.longlian.app.service.app.project.ProjectService;
 import online.longlian.app.service.app.notification.InboxNotificationService;
 import online.longlian.common.enumeration.InboxNotificationKind;
@@ -88,6 +89,7 @@ public class TaskInstanceServiceImpl implements TaskInstanceService {
     private final UserOperationLogService operationLogService;
     private final ItemTaskFlowMapper itemTaskFlowMapper;
     private final OrganizationMembershipService organizationMembershipService;
+    private final PlanningAccessPolicy planningAccessPolicy;
     private final PlatformTransactionManager transactionManager;
     private final ProjectService projectService;
     private final InboxNotificationService inboxNotificationService;
@@ -355,8 +357,7 @@ public class TaskInstanceServiceImpl implements TaskInstanceService {
      */
     /** 创建者，或本组织启用中的组织所有者、组织管理员。不改变企划创建者。 */
     private boolean managesPlanning(Project project, Long userId) {
-        return java.util.Objects.equals(userId, project.getCreatorId())
-                || organizationMembershipService.isEnabledAdministrator(userId, project.getOrgId());
+        return planningAccessPolicy.isManager(project, userId);
     }
 
     /** 已完成项目下的任务被重置或打回后，项目不再满足全部完成，回到进行中。 */

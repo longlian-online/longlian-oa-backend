@@ -16,6 +16,7 @@ import online.longlian.app.pojo.entity.Project;
 import online.longlian.app.pojo.entity.ProjectWorkshop;
 import online.longlian.app.service.app.mytask.ClaimedTaskLoadService;
 import online.longlian.app.service.app.taskinstance.impl.ProjectMemberSubmissionStats;
+import online.longlian.app.service.app.project.PlanningAccessPolicy;
 import online.longlian.app.service.organization.OrganizationMembershipService;
 import online.longlian.app.service.orgadmin.projecttype.ProjectTypeCustomFormService;
 import online.longlian.app.service.resource.ResourceService;
@@ -73,7 +74,8 @@ class ProjectServiceImplMemberKeysetTest {
         service = new ProjectServiceImpl(projectMapper, projectTypeMapper, projectWorkshopMapper,
                 itemMapper, resourceService, projectQueryBuilder, projectAssembler,
                 projectProgressHandler, projectTypeCustomFormService, projectAttachmentHandler,
-                organizationMembershipService, mock(ClaimedTaskLoadService.class),
+                organizationMembershipService, new PlanningAccessPolicy(projectMapper, organizationMembershipService),
+                mock(ClaimedTaskLoadService.class),
                 projectMemberSubmissionStats, Clock.systemUTC());
     }
 

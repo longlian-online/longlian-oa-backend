@@ -7,6 +7,7 @@ import online.longlian.app.common.mybatis.OffsetPage;
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
+import online.longlian.app.common.util.PageResults;
 import online.longlian.app.mapper.ItemMapper;
 import online.longlian.app.mapper.ProjectMapper;
 import online.longlian.app.mapper.ProjectTypeMapper;
@@ -40,6 +41,7 @@ import online.longlian.app.pojo.entity.ProjectType;
 import online.longlian.app.pojo.entity.ProjectWorkshop;
 import online.longlian.app.pojo.bo.orgadmin.projecttype.ProjectTypeCustomFieldResultBO;
 import online.longlian.app.pojo.bo.app.project.ProjectTypeInfoResultBO;
+import online.longlian.app.service.app.project.PlanningAccessPolicy;
 import online.longlian.app.service.app.project.ProjectService;
 import online.longlian.app.service.resource.ImageResizePreset;
 import online.longlian.app.service.organization.OrganizationMembershipService;
@@ -76,6 +78,7 @@ public class ProjectServiceImpl implements ProjectService {
     private final ProjectTypeCustomFormService projectTypeCustomFormService;
     private final ProjectAttachmentHandler projectAttachmentHandler;
     private final OrganizationMembershipService organizationMembershipService;
+    private final PlanningAccessPolicy planningAccessPolicy;
     private final ClaimedTaskLoadService claimedTaskLoadService;
     private final ProjectMemberSubmissionStats projectMemberSubmissionStats;
     private final Clock clock;
@@ -198,29 +201,23 @@ public class ProjectServiceImpl implements ProjectService {
         Page<Project> page = buildWindow(params);
         LambdaQueryWrapper<Project> queryWrapper = projectQueryBuilder.buildListQuery(params, typeId);
         Page<Project> projectPage = projectMapper.selectPage(page, queryWrapper);
-        List<Project> projects = projectPage.getRecords();
-        if (projects.isEmpty()) {
-            return new PageResultBO<>(Collections.emptyList(), projectPage.getTotal());
-        }
-        return new PageResultBO<>(projectAssembler.assembleList(projects, params.getOrgId()), projectPage.getTotal());
+        return PageResults.fromBatch(projectPage, projects -> projectAssembler.assembleList(projects, params.getOrgId()));
     }
 
     private PageResultBO<ProjectListResultBO> searchProjects(ProjectListParamsBO params, Long typeId) {
         Page<ProjectSearchResultBO> page = buildWindow(params);
         Page<ProjectSearchResultBO> searchPage = projectMapper.selectSearchPage(
                 page, ProjectSearchSupport.buildParams(params, typeId));
-        List<ProjectSearchResultBO> records = searchPage.getRecords();
-        if (records.isEmpty()) {
-            return new PageResultBO<>(Collections.emptyList(), searchPage.getTotal());
-        }
-        List<ProjectListResultBO> results = projectAssembler.assembleList(
-                records.stream().map(ProjectSearchResultBO::getProject).toList(), params.getOrgId());
-        for (int i = 0; i < results.size(); i++) {
-            ProjectListResultBO result = results.get(i);
-            result.setMetadata(ProjectSearchSupport.prioritizeMetadata(
-                    result.getMetadata(), records.get(i).getMatchedMetadataPaths()));
-        }
-        return new PageResultBO<>(results, searchPage.getTotal());
+        return PageResults.fromBatch(searchPage, records -> {
+            List<ProjectListResultBO> results = projectAssembler.assembleList(
+                    records.stream().map(ProjectSearchResultBO::getProject).toList(), params.getOrgId());
+            for (int i = 0; i < results.size(); i++) {
+                ProjectListResultBO result = results.get(i);
+                result.setMetadata(ProjectSearchSupport.prioritizeMetadata(
+                        result.getMetadata(), records.get(i).getMatchedMetadataPaths()));
+            }
+            return results;
+        });
     }
 
     /** 显式 offset 优先：传入 pageOffset 时以绝对偏移取窗，供各页条数不一致的分页使用 */
@@ -431,28 +428,17 @@ public class ProjectServiceImpl implements ProjectService {
 
     @Override
     public boolean isPlanningManager(Long creatorId, Long userId, Long orgId) {
-        if (creatorId != null && creatorId.equals(userId)) {
-            return true;
-        }
-        return organizationMembershipService.isEnabledAdministrator(userId, orgId);
+        return planningAccessPolicy.isManager(creatorId, userId, orgId);
     }
 
     private void requirePlanningManager(Long creatorId, Long userId, Long orgId, String deniedMessage) {
-        if (!isPlanningManager(creatorId, userId, orgId)) {
-            throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, deniedMessage);
-        }
+        planningAccessPolicy.requireManager(creatorId, userId, orgId, deniedMessage);
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public ProjectAccessResultBO lockEnabledProject(ProjectAccessParamsBO params) {
-        Project project = projectMapper.selectOne(new LambdaQueryWrapper<Project>()
-                .eq(Project::getId, params.getProjectId())
-                .last("FOR UPDATE"));
-        if (project == null || !project.getOrgId().equals(params.getOrgId())
-                || project.getResourceStatus() != Status.ENABLED) {
-            throw new AppException(ResultCode.DATA_NOT_EXIT, "企划不存在");
-        }
+        Project project = planningAccessPolicy.lockEnabledProject(params.getProjectId(), params.getOrgId());
         return new ProjectAccessResultBO(project.getCreatorId());
     }
 
@@ -470,12 +456,7 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     private Project getVisibleProject(Long projectId, Long orgId) {
-        Project project = projectMapper.selectById(projectId);
-        if (project == null || !project.getOrgId().equals(orgId)
-                || project.getResourceStatus() != Status.ENABLED) {
-            throw new AppException(ResultCode.DATA_NOT_EXIT, "企划不存在");
-        }
-        return project;
+        return planningAccessPolicy.requireVisibleProject(projectId, orgId);
     }
 
     private void requireCustomFields(Long orgId, Long typeId, String metadata) {

@@ -7,6 +7,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
+import online.longlian.app.common.util.PageResults;
 import online.longlian.app.mapper.ProjectMapper;
 import online.longlian.app.mapper.BaseTaskMapper;
 import online.longlian.app.mapper.ItemMapper;
@@ -101,13 +102,11 @@ public class ItemServiceImpl implements ItemService {
 
         Page<Item> page = new Page<>(params.getPage().getPageNum(), params.getPage().getPageSize());
         Page<Item> itemPage = itemMapper.selectPage(page, itemQueryBuilder.buildListQuery(params));
-        List<Item> items = itemPage.getRecords();
-        if (items.isEmpty()) {
-            return new PageResultBO<>(Collections.emptyList(), itemPage.getTotal());
-        }
-        List<ProjectItemListResultBO> list = itemAssembler.assembleList(items);
-        markSubmissionRecords(list);
-        return new PageResultBO<>(list, itemPage.getTotal());
+        return PageResults.fromBatch(itemPage, items -> {
+            List<ProjectItemListResultBO> list = itemAssembler.assembleList(items);
+            markSubmissionRecords(list);
+            return list;
+        });
     }
 
     @Override

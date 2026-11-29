@@ -30,6 +30,7 @@ import online.longlian.app.pojo.bo.app.projectworkshop.ProjectWorkshopRemovePara
 import online.longlian.app.pojo.entity.Item;
 import online.longlian.app.pojo.entity.Project;
 import online.longlian.app.pojo.entity.ProjectType;
+import online.longlian.app.service.app.project.PlanningAccessPolicy;
 import online.longlian.app.service.organization.OrganizationMembershipService;
 import online.longlian.app.service.orgadmin.projecttype.ProjectTypeCustomFormService;
 import online.longlian.app.service.app.taskinstance.impl.ProjectMemberSubmissionStats;
@@ -113,6 +114,7 @@ class ProjectServiceImplTest {
                 projectTypeCustomFormService,
                 projectAttachmentHandler,
                 organizationMembershipService,
+                new PlanningAccessPolicy(projectMapper, organizationMembershipService),
                 claimedTaskLoadService,
                 projectMemberSubmissionStats,
                 Clock.fixed(Instant.parse("2026-09-19T00:00:00Z"), ZoneOffset.UTC)
@@ -829,7 +831,7 @@ class ProjectServiceImplTest {
 
     @Test
     void lockEnabledProject_rejectsForeignOrganization() {
-        when(projectMapper.selectOne(any())).thenReturn(enabledProject(2L));
+        when(projectMapper.selectByIdForUpdate(100L)).thenReturn(enabledProject(2L));
         assertThatThrownBy(() -> service.lockEnabledProject(new ProjectAccessParamsBO(100L, 99L)))
                 .isInstanceOfSatisfying(AppException.class,
                         error -> assertThat(error.getCode()).isEqualTo(ResultCode.DATA_NOT_EXIT.getCode()));
@@ -837,7 +839,7 @@ class ProjectServiceImplTest {
 
     @Test
     void lockEnabledProject_rejectsDisabledProject() {
-        when(projectMapper.selectOne(any())).thenReturn(disabledProject());
+        when(projectMapper.selectByIdForUpdate(100L)).thenReturn(disabledProject());
         assertThatThrownBy(() -> service.lockEnabledProject(new ProjectAccessParamsBO(100L, 1L)))
                 .isInstanceOfSatisfying(AppException.class,
                         error -> assertThat(error.getCode()).isEqualTo(ResultCode.DATA_NOT_EXIT.getCode()));
