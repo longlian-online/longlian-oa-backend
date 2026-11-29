@@ -107,14 +107,21 @@ class TaskInstanceServiceImplTest {
         // reopenCompletedItem 在单元测试里使用 LambdaUpdateWrapper，
         // 需要先注册涉及实体的 lambda 缓存，否则按实体解析 lambda 时报错。
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), Item.class);
-        service = new TaskInstanceServiceImpl(taskInstanceMapper,
-                taskSubmissionMapper,
-                itemMapper, projectMapper, itemTaskNodeMapper,
-                taskInstanceAssembler, taskInstanceCommandHandler, operationLogService,
-                itemTaskFlowMapper, organizationMembershipService,
+        Clock fixedClock = Clock.fixed(Instant.parse("2026-10-26T01:00:00Z"), ZoneId.of("UTC"));
+        TaskInstanceQueryHandler queryHandler = new TaskInstanceQueryHandler(
+                taskInstanceMapper, taskSubmissionMapper, itemMapper, projectMapper,
+                itemTaskNodeMapper, taskInstanceAssembler);
+        TaskInstanceMutationSupport mutationSupport = new TaskInstanceMutationSupport(
+                taskInstanceMapper, itemMapper, projectMapper, itemTaskNodeMapper, itemTaskFlowMapper,
+                operationLogService, organizationMembershipService,
                 new PlanningAccessPolicy(projectMapper, organizationMembershipService),
-                transactionManager, projectService,
-                inboxNotificationService, Clock.fixed(Instant.parse("2026-10-26T01:00:00Z"), ZoneId.of("UTC")));
+                transactionManager, inboxNotificationService, fixedClock);
+        TaskInstanceDraftHandler draftHandler = new TaskInstanceDraftHandler(
+                queryHandler, mutationSupport, taskInstanceCommandHandler, operationLogService);
+        service = new TaskInstanceServiceImpl(
+                queryHandler, draftHandler, mutationSupport, taskInstanceCommandHandler,
+                operationLogService, organizationMembershipService, projectService,
+                inboxNotificationService, fixedClock);
         lenient().when(itemTaskFlowMapper.selectOne(any())).thenReturn(ItemTaskFlow.builder()
                 .id(6L).itemId(1L).projectId(2L).build());
         lenient().when(transactionManager.getTransaction(any()))
