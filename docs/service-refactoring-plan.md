@@ -114,7 +114,7 @@ flowchart TD
 
 ## 4. 阶段一：抽离高复用底座（低风险、立竿见影）
 
-> 本阶段不搬动现有目录，只新增共享支撑组件并替换散落的重复代码，每个子项均可单独提 PR。
+> 本阶段不搬动现有目录，只新增共享支撑组件并替换散落的重复代码，在本 PR 内按子项分步提交。
 
 ### 4.1 统一企划/项目/任务权限策略：`PlanningAccessPolicy`
 - **位置**：`service/project/PlanningAccessPolicy`（初期可先放共享包，阶段三归位）
@@ -204,7 +204,7 @@ flowchart TD
 
 ## 6. 阶段三：包结构重整与去空壳接口（结构彻底清爽）
 
-> 在阶段一、二完成后执行，按域逐个 PR 迁移，并同步更新 [`structure.md`](structure.md)。
+> 在阶段一、二完成后执行，在本 PR 内按域分步提交迁移，并同步更新 [`structure.md`](structure.md)。
 
 ### 6.1 目标目录结构（`usecase / service / infra`）
 
