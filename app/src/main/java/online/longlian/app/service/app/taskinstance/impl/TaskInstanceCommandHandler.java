@@ -50,12 +50,19 @@ public class TaskInstanceCommandHandler {
     private final ResourceService resourceService;
 
     /**
-     * 接取任务：PENDING -> CLAIMED，归属操作人。
+     * 校验任务当前是否处于可接取状态（只读前置校验，不加行锁）。
      */
-    public void claim(TaskInstance instance, Long userId) {
+    public void validateClaimable(TaskInstance instance) {
         if (instance.getStatus() != TaskInstanceStatus.PENDING) {
             throw new AppException(ResultCode.OPERATION_FAIL, "该任务不可接取");
         }
+    }
+
+    /**
+     * 接取任务：PENDING -> CLAIMED，归属操作人。
+     */
+    public void claim(TaskInstance instance, Long userId) {
+        validateClaimable(instance);
         LocalDateTime now = LocalDateTime.now(clock);
 
         int updated = taskInstanceMapper.update(null,
@@ -71,15 +78,21 @@ public class TaskInstanceCommandHandler {
         requireUpdated(updated);
     }
 
+    /**
+     * 校验任务当前是否处于可分配状态（只读前置校验，不加行锁）。
+     */
+    public void validateAssignable(TaskInstance instance, String expectedRevision) {
+        requireRevision(instance, expectedRevision);
+        if (instance.getStatus() != TaskInstanceStatus.PENDING || instance.getAssigneeId() != null) {
+            throw new AppException(ResultCode.OPERATION_FAIL, "该任务不可分配");
+        }
+    }
 
     /**
      * 负责人分配：PENDING -> CLAIMED，归属指定组员。组员不参与本次操作。
      */
     public void assign(TaskInstance instance, Long assigneeId, String expectedRevision) {
-        requireRevision(instance, expectedRevision);
-        if (instance.getStatus() != TaskInstanceStatus.PENDING || instance.getAssigneeId() != null) {
-            throw new AppException(ResultCode.OPERATION_FAIL, "该任务不可分配");
-        }
+        validateAssignable(instance, expectedRevision);
         LocalDateTime now = LocalDateTime.now(clock);
         int updated = taskInstanceMapper.update(null,
                 new LambdaUpdateWrapper<TaskInstance>()

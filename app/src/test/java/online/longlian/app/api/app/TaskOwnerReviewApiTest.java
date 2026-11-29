@@ -989,13 +989,13 @@ public class TaskOwnerReviewApiTest extends BaseApiTest {
     @Test
     void shouldKeepRejectedWorkWhenFormerMemberAbandonsAndAnotherMemberClaims() {
         Tokens tokens = createWorkflow();
-        String fields = "[{\"key\":\"result\",\"label\":\"成果\",\"type\":\"text\",\"required\":false},"
-                + "{\"key\":\"file\",\"label\":\"附件\",\"type\":\"file\",\"required\":false}]";
+        String fields = "[{\"key\":\"result\",\"label\":\"成果\",\"type\":\"text\",\"required\":false,\"options\":[]},"
+                + "{\"key\":\"file\",\"label\":\"附件\",\"type\":\"file\",\"required\":false,\"options\":[]}]";
         jdbcTemplate.update("UPDATE item_task_node SET meta_schema = ? WHERE id = 1", fields);
         jdbcTemplate.update("INSERT INTO resource "
                 + "(id, org_id, storage_type, storage_key, file_name, file_ext, file_size, file_mime, "
                 + "biz_type, biz_id, process_status, creator_id) "
-                + "VALUES (901, 1, 3, 'task_submit/901.txt', '成果.txt', 'txt', 10, 'text/plain', 'task_submit', 0, 3, 2)");
+                + "VALUES (901, 1, 1, 'task_submit/901.txt', '成果.txt', 'txt', 10, 'text/plain', 'task_submit', 0, 3, 2)");
         assertCode(authRequest(tokens.worker()).body(Map.of("values", Map.of(
                 "result", "原执行人的成果", "file", Map.of("fileId", "901")))).post(path("submit")), ResultCode.SUCCESS);
         assertCode(leave(tokens.worker()), ResultCode.SUCCESS);
