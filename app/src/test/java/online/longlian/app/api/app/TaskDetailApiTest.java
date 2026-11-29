@@ -3,10 +3,10 @@ package online.longlian.app.api.app;
 import com.alibaba.fastjson2.JSON;
 import io.restassured.response.Response;
 import online.longlian.app.api.BaseApiTest;
+import online.longlian.app.api.CosCdnApiTest;
 import online.longlian.app.common.result.ResultCode;
 import online.longlian.common.enumeration.FileProcessStatus;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.context.TestPropertySource;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -21,18 +21,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.*;
 
-@TestPropertySource(properties = {
-        "storage.type=COS",
-        "storage.cos.bucket=test-bucket",
-        "storage.cos.region=ap-guangzhou",
-        "storage.cos.secret-id=test-secret-id",
-        "storage.cos.secret-key=test-secret-key",
-        "storage.cdn.enabled=true",
-        "storage.cdn.url-prefix=https://static.example.com",
-        "storage.cdn.auth-key=test-cdn-key",
-        "storage.cdn.auth-ttl-seconds=300",
-        "storage.cdn.url-reuse-percent=80"
-})
+@CosCdnApiTest
 class TaskDetailApiTest extends BaseApiTest {
 
     @Test

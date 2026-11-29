@@ -7,7 +7,7 @@ import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.service.auth.TokenBlacklistService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.dao.DataAccessResourceFailureException;
 
 import java.nio.charset.StandardCharsets;
@@ -21,7 +21,7 @@ import static org.mockito.Mockito.doThrow;
 class AuthenticationFailureApiTest extends BaseApiTest {
     @Value("${jwt.secret}")
     private String secret;
-    @SpyBean
+    @MockitoSpyBean
     private TokenBlacklistService blacklist;
 
     /** 客户端可以区分过期、撤销和无效凭证，同时保持原有错误码不变。 */

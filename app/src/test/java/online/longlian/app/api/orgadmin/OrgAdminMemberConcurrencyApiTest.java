@@ -5,7 +5,7 @@ import online.longlian.app.api.BaseApiTest;
 import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.infra.lock.LockService;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -20,7 +20,7 @@ import static org.mockito.Mockito.doAnswer;
 
 public class OrgAdminMemberConcurrencyApiTest extends BaseApiTest {
 
-    @SpyBean
+    @MockitoSpyBean
     private LockService lockService;
 
     /**

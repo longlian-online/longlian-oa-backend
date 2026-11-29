@@ -14,7 +14,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -39,9 +39,9 @@ import static org.mockito.Mockito.doAnswer;
 
 class TaskClaimApiTest extends BaseApiTest {
 
-    @SpyBean
+    @MockitoSpyBean
     private ProjectWorkshopMapper workshops;
-    @SpyBean
+    @MockitoSpyBean
     private TaskInstanceMapper instances;
     @Autowired
     private SqlSessionTemplate sqlSession;

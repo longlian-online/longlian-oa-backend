@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.awaitility.Awaitility;
 
 import java.sql.Connection;
@@ -31,7 +31,7 @@ import static org.mockito.Mockito.verify;
 class NotificationApiTest extends BaseApiTest {
     @Autowired StorageProperties storageProperties;
     @Autowired OutboxDispatcher outboxDispatcher;
-    @MockBean MailUtil mailUtil;
+    @MockitoBean MailUtil mailUtil;
     String owner;
     String worker;
     String next;

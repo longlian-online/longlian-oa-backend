@@ -15,7 +15,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -45,13 +45,13 @@ public class TaskOwnerReviewApiTest extends BaseApiTest {
 
     private static final String REASON = "请修正成果后重新提交";
 
-    @SpyBean
+    @MockitoSpyBean
     private ItemTaskFlowMapper itemTaskFlowMapper;
 
     @Autowired
     private SqlSessionTemplate sqlSession;
 
-    @SpyBean
+    @MockitoSpyBean
     private UserOperationLogService operationLogService;
 
     @Test

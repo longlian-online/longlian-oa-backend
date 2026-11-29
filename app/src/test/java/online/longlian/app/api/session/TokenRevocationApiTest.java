@@ -11,7 +11,7 @@ import online.longlian.app.service.auth.TokenBlacklistService;
 import online.longlian.common.enumeration.TokenType;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -29,7 +29,7 @@ class TokenRevocationApiTest extends BaseApiTest {
     @Autowired private TokenBlacklistService blacklist;
     @Autowired private JwtUtil jwt;
     @Autowired private PlatformTransactionManager transactionManager;
-    @SpyBean private TokenBlacklistMapper mapper;
+    @MockitoSpyBean private TokenBlacklistMapper mapper;
 
     /** 退出登录会使已有缓存失效，并且只持久化 token 摘要。 */
     @Test

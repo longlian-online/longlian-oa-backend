@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -29,7 +29,7 @@ public class TaskAssignApiTest extends BaseApiTest {
 
     @Autowired
     private OutboxDispatcher outboxDispatcher;
-    @MockBean
+    @MockitoBean
     private MailUtil mailUtil;
 
     private String owner;
