@@ -1,0 +1,125 @@
+name: DB Migration Rehearsal
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [ main, release/v1.0.0 ]
+    paths:
+      - 'db/schema.sql'
+      - 'db/data-migrations/**'
+      - 'db/seed/**'
+      - 'db/migrate.sh'
+      - 'db/atlas.hcl'
+      - '.github/workflows/db-migration-rehearsal.yml'
+
+concurrency:
+  group: db-migration-rehearsal-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rehearsal:
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:10.11.19
+        env:
+          MARIADB_ROOT_PASSWORD: rehearsalpass
+          MARIADB_DATABASE: longlian_oa_rehearsal
+          TZ: Asia/Shanghai
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=3s
+          --health-timeout=5s
+          --health-retries=15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install mariadb client
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq mariadb-client
+
+      - name: Locate baseline release tag
+        id: base
+        run: |
+          BASE_TAG=$(git tag --list 'v*.*.*' --sort=-v:refname | head -n 1 || true)
+          if [ -z "$BASE_TAG" ]; then
+            echo "未找到 v*.*.* 发布标签，回退使用当前分支 db/schema.sql"
+            cp db/schema.sql /tmp/base_schema.sql
+            echo "tag=HEAD" >> "$GITHUB_OUTPUT"
+          else
+            echo "使用基线标签: $BASE_TAG"
+            git show "${BASE_TAG}:db/schema.sql" > /tmp/base_schema.sql
+            echo "tag=$BASE_TAG" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Initialize baseline schema and fixture data
+        env:
+          MYSQL_PWD: rehearsalpass
+        run: |
+          mariadb --protocol=TCP -h 127.0.0.1 -P 3306 -u root --default-character-set=utf8mb4 longlian_oa_rehearsal < /tmp/base_schema.sql
+          mariadb --protocol=TCP -h 127.0.0.1 -P 3306 -u root --default-character-set=utf8mb4 longlian_oa_rehearsal < db/seed/base_data.sql
+          mariadb --protocol=TCP -h 127.0.0.1 -P 3306 -u root --default-character-set=utf8mb4 longlian_oa_rehearsal < db/seed/migration_fixture.sql
+
+      - name: Plan migration (dry-run)
+        env:
+          DB_URL: maria://root:rehearsalpass@127.0.0.1:3306/longlian_oa_rehearsal
+        run: |
+          PLAN_OUT=$(./db/migrate.sh prod plan 2>&1)
+          printf '%s\n' "$PLAN_OUT"
+          {
+            echo "## Atlas 增量迁移预演"
+            echo ""
+            echo "- 基线版本：\`${{ steps.base.outputs.tag }}\`"
+            echo "- 目标分支：\`${{ github.head_ref || github.ref_name }}\`"
+            echo ""
+            echo "### 迁移计划 (dry-run)"
+            echo ""
+            echo '```sql'
+            printf '%s\n' "$PLAN_OUT"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Apply migration (first run)
+        env:
+          DB_URL: maria://root:rehearsalpass@127.0.0.1:3306/longlian_oa_rehearsal
+        run: ./db/migrate.sh prod apply
+
+      - name: Re-apply migration (idempotency check)
+        env:
+          DB_URL: maria://root:rehearsalpass@127.0.0.1:3306/longlian_oa_rehearsal
+        run: ./db/migrate.sh prod apply
+
+      - name: Verify fixture integrity after migration
+        env:
+          MYSQL_PWD: rehearsalpass
+        run: |
+          mariadb --protocol=TCP -h 127.0.0.1 -P 3306 -u root -N longlian_oa_rehearsal -e "
+            SELECT 'organization', COUNT(*) FROM organization WHERE id IN (900001, 900002)
+            UNION ALL SELECT 'user', COUNT(*) FROM user WHERE id IN (900001, 900002)
+            UNION ALL SELECT 'project', COUNT(*) FROM project WHERE id IN (900001, 900002)
+            UNION ALL SELECT 'task_instance', COUNT(*) FROM task_instance WHERE id IN (900001, 900002)
+            UNION ALL SELECT 'data_migration', COUNT(*) FROM data_migration;
+          " | tee /tmp/rehearsal_counts.txt
+
+          awk '
+            $1 == "organization" && $2 != 2 { exit 1 }
+            $1 == "user" && $2 != 2 { exit 1 }
+            $1 == "project" && $2 != 2 { exit 1 }
+            $1 == "task_instance" && $2 != 2 { exit 1 }
+          ' /tmp/rehearsal_counts.txt
+
+          {
+            echo ""
+            echo "### 迁移后存量夹具核验"
+            echo ""
+            echo '```text'
+            cat /tmp/rehearsal_counts.txt
+            echo '```'
+            echo ""
+            echo "- 首次 \`prod apply\` 与二次幂等 \`prod apply\` 均通过。"
+          } >> "$GITHUB_STEP_SUMMARY"
