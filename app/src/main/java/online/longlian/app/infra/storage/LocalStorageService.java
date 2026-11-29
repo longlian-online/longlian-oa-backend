@@ -142,10 +142,14 @@ public class LocalStorageService implements StorageService {
             if (!Files.isRegularFile(target)) {
                 return OptionalLong.empty();
             }
-            return OptionalLong.of(Files.size(target));
+            return OptionalLong.of(fileSize(target));
         } catch (IOException e) {
             throw new IllegalStateException("本地文件大小读取失败", e);
         }
+    }
+
+    long fileSize(Path target) throws IOException {
+        return Files.size(target);
     }
 
     public Resource getResource(String key) {

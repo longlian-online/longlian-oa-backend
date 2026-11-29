@@ -187,4 +187,25 @@ class StorageCoverageTest {
         cleanup.cleanup(now);
         verify(resourceMapper, org.mockito.Mockito.atLeast(4)).update(isNull(), any());
     }
+
+    @Test
+    void localStorageFindContentLengthWrapsIoException(@org.junit.jupiter.api.io.TempDir java.nio.file.Path tempDir) throws Exception {
+        java.nio.file.Path file = tempDir.resolve("a.txt");
+        java.nio.file.Files.writeString(file, "hi");
+
+        StorageProperties props = new StorageProperties();
+        StorageProperties.LocalConfig localCfg = new StorageProperties.LocalConfig();
+        localCfg.setDirectory(tempDir.toString());
+        props.setLocal(localCfg);
+
+        online.longlian.app.common.properties.LonglianProperties longlianProps =
+                new online.longlian.app.common.properties.LonglianProperties();
+        LocalStorageService spy = org.mockito.Mockito.spy(
+                new LocalStorageService(props, longlianProps, localFileUrlSigner));
+        org.mockito.Mockito.doThrow(new java.io.IOException("disk error")).when(spy).fileSize(any());
+
+        assertThatThrownBy(() -> spy.findContentLength("a.txt"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("本地文件大小读取失败");
+    }
 }

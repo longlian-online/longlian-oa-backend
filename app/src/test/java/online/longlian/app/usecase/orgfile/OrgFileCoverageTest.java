@@ -352,7 +352,7 @@ class OrgFileCoverageTest {
         when(itemMapper.selectByProjectType(eq(1L), eq(2L), eq(0L), anyInt()))
                 .thenReturn(fullBatch);
         when(itemMapper.selectByProjectType(eq(1L), eq(2L), eq(100L), anyInt()))
-                .thenReturn(List.of());
+                .thenReturn(List.of(new OrgFileTypeItemBO(100L, "I", 10L, "P")));
         OrgFileExpansionResultBO typeRes = downloadHandler.expand(OrgFileExpansionParamsBO.builder()
                 .orgId(1L).targets(List.of(OrgFileBatchTargetParamsBO.builder()
                         .kind(OrgFileBatchTargetKind.TYPE).typeId(2L).build())).build());
