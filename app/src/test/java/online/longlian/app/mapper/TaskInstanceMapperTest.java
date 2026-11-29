@@ -1,6 +1,8 @@
 package online.longlian.app.mapper;
 
 import online.longlian.app.api.BaseApiTest;
+import online.longlian.app.common.enumeration.PlazaSortBy;
+import online.longlian.app.common.enumeration.PlazaStageScope;
 import online.longlian.app.pojo.bo.workflow.mytask.ClaimedTaskLoadRowBO;
 import online.longlian.app.pojo.bo.workflow.mytask.MyTaskRowBO;
 import online.longlian.app.pojo.bo.workflow.plaza.PlazaProjectSummaryBO;
@@ -32,7 +34,7 @@ class TaskInstanceMapperTest extends BaseApiTest {
 
         projectFixture().createProjectType(1L, 1L, "漫画", 1L);
         projectFixture().createProject(10L, 1L, 1L, "启用企划A", 1L);
-        projectFixture().createProjectWithStatus(11L, 1L, 1L, "停用企划B", 1L, 0);
+        projectFixture().createDisabledProject(11L, 1L, 1L, "停用企划B", 1L);
         projectFixture().createProjectType(2L, 2L, "他组类型", 1L);
         projectFixture().createProject(20L, 2L, 2L, "他组企划", 1L);
 
@@ -84,16 +86,25 @@ class TaskInstanceMapperTest extends BaseApiTest {
 
     @Test
     void shouldSelectPlazaProjectSummariesCountAndKeyset() {
-        TaskPlazaSearchParamsBO params = TaskPlazaSearchParamsBO.builder().orgId(1L).build();
+        TaskPlazaSearchParamsBO currentParams = TaskPlazaSearchParamsBO.builder()
+                .orgId(1L)
+                .stageScope(PlazaStageScope.CURRENT)
+                .sortBy(PlazaSortBy.LATEST)
+                .build();
+        assertThat(taskInstanceMapper.selectPlazaProjectCount(currentParams)).isZero();
 
-        long count = taskInstanceMapper.selectPlazaProjectCount(params);
-        assertThat(count).isEqualTo(1L);
+        TaskPlazaSearchParamsBO allParams = TaskPlazaSearchParamsBO.builder()
+                .orgId(1L)
+                .stageScope(PlazaStageScope.ALL)
+                .sortBy(PlazaSortBy.LATEST)
+                .build();
+        assertThat(taskInstanceMapper.selectPlazaProjectCount(allParams)).isEqualTo(1L);
 
-        List<PlazaProjectSummaryBO> summaries = taskInstanceMapper.selectPlazaProjectSummaries(params, 0, 10);
+        List<PlazaProjectSummaryBO> summaries = taskInstanceMapper.selectPlazaProjectSummaries(allParams, 0, 10);
         assertThat(summaries).hasSize(1);
         assertThat(summaries.get(0).getProjectId()).isEqualTo(10L);
 
-        List<PlazaProjectSummaryBO> keysetPage = taskInstanceMapper.selectPlazaProjectSummariesKeyset(params, null, null, 10);
+        List<PlazaProjectSummaryBO> keysetPage = taskInstanceMapper.selectPlazaProjectSummariesKeyset(allParams, null, null, 10);
         assertThat(keysetPage).hasSize(1);
         assertThat(keysetPage.get(0).getProjectId()).isEqualTo(10L);
     }

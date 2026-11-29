@@ -3,7 +3,7 @@
 > **适用范围**：`app/src/test/`（单元测试与 API 集成测试）、`docs/unit_test.md`、`docs/api_test_standard.md` 与测试运行环境配置（`devops/docker-compose.test.yml`）  
 > **前置基线**：基于 `main`（已合并 #347 完成 `usecase / service / infra` 三层重构后的代码结构）  
 > **核心前提**：**零业务行为回归、零覆盖率下降**（JaCoCo / DeepSource 覆盖率不低于基线），按阶段小步提交、每步绿测可回滚  
-> **当前状态**：决策已确认，在当前 PR（#346）内按 Step-1 至 Step-10 分步推进（已完成规范文档落盘）
+> **当前状态**：核心整理与优化已在当前 PR（#346）落地并验证通过（全量单测 + ArchUnit + 1,120 个 API/Mapper 用例全绿）；巨型测试文件拆分与存量裸 SQL 迁移按需渐进推进。
 
 ---
 

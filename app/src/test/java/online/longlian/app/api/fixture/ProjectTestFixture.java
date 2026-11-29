@@ -27,10 +27,10 @@ public class ProjectTestFixture {
         );
     }
 
-    public void createProjectWithStatus(long id, long orgId, long typeId, String title, long creatorId, int status) {
+    public void createDisabledProject(long id, long orgId, long typeId, String title, long creatorId) {
         jdbcTemplate.update(
-                "INSERT INTO `project` (id, org_id, type_id, title, creator_id, status) VALUES (?, ?, ?, ?, ?, ?)",
-                id, orgId, typeId, title, creatorId, status
+                "INSERT INTO `project` (id, org_id, type_id, title, creator_id, resource_status) VALUES (?, ?, ?, ?, ?, 0)",
+                id, orgId, typeId, title, creatorId
         );
     }
 
