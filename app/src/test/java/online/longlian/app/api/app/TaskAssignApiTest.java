@@ -5,7 +5,7 @@ import io.restassured.response.Response;
 import online.longlian.app.api.BaseApiTest;
 import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.common.util.MailUtil;
-import online.longlian.app.service.outbox.OutboxDispatcher;
+import online.longlian.app.infra.outbox.OutboxDispatcher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

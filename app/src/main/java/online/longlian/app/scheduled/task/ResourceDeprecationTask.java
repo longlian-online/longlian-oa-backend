@@ -3,7 +3,7 @@ package online.longlian.app.scheduled.task;
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.pojo.bo.common.ScheduledTaskDefinitionBO;
 import online.longlian.app.scheduled.ScheduledTask;
-import online.longlian.app.service.resource.ResourceDeprecationService;
+import online.longlian.app.infra.storage.ResourceDeprecationService;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;

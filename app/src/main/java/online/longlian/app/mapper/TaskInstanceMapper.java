@@ -1,12 +1,12 @@
 package online.longlian.app.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import online.longlian.app.pojo.bo.app.mytask.ClaimedTaskLoadRowBO;
-import online.longlian.app.pojo.bo.app.taskinstance.ItemStageNodeStatusBO;
-import online.longlian.app.pojo.bo.app.mytask.MyTaskRowBO;
-import online.longlian.app.pojo.bo.app.taskplaza.PlazaProjectSummaryBO;
-import online.longlian.app.pojo.bo.app.taskplaza.PlazaTaskRowBO;
-import online.longlian.app.pojo.bo.app.taskplaza.TaskPlazaSearchParamsBO;
+import online.longlian.app.pojo.bo.workflow.mytask.ClaimedTaskLoadRowBO;
+import online.longlian.app.pojo.bo.workflow.task.ItemStageNodeStatusBO;
+import online.longlian.app.pojo.bo.workflow.mytask.MyTaskRowBO;
+import online.longlian.app.pojo.bo.workflow.plaza.PlazaProjectSummaryBO;
+import online.longlian.app.pojo.bo.workflow.plaza.PlazaTaskRowBO;
+import online.longlian.app.pojo.bo.workflow.plaza.TaskPlazaSearchParamsBO;
 import online.longlian.app.pojo.entity.TaskInstance;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;

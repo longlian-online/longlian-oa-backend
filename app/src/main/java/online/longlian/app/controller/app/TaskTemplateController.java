@@ -8,12 +8,12 @@ import online.longlian.app.common.annotation.ResponseMessage;
 import online.longlian.app.common.annotation.UserSession;
 import online.longlian.app.common.enumeration.OrganizationDeclaration;
 import online.longlian.app.common.resolver.SessionContext;
-import online.longlian.app.pojo.bo.app.tasktemplate.TaskTemplateOptionNodeResultBO;
-import online.longlian.app.pojo.bo.app.tasktemplate.TaskTemplateOptionResultBO;
-import online.longlian.app.pojo.bo.app.tasktemplate.TaskTemplateOptionsParamsBO;
+import online.longlian.app.pojo.bo.workflow.template.option.TaskTemplateOptionNodeResultBO;
+import online.longlian.app.pojo.bo.workflow.template.option.TaskTemplateOptionResultBO;
+import online.longlian.app.pojo.bo.workflow.template.option.TaskTemplateOptionsParamsBO;
 import online.longlian.app.pojo.vo.app.TaskTemplateOptionNodeVO;
 import online.longlian.app.pojo.vo.app.TaskTemplateOptionVO;
-import online.longlian.app.service.app.tasktemplate.TaskTemplateService;
+import online.longlian.app.service.workflow.template.option.TaskTemplateOptionService;
 import org.springframework.beans.BeanUtils;
 import org.springframework.web.bind.annotation.*;
 
@@ -26,7 +26,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class TaskTemplateController {
 
-    private final TaskTemplateService taskTemplateService;
+    private final TaskTemplateOptionService taskTemplateService;
 
     @Operation(
             summary = "获取用户可选流程模板",

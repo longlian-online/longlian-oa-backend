@@ -1,6 +1,6 @@
 package online.longlian.app;
 
-import online.longlian.app.service.notify.NotificationManager;
+import online.longlian.app.infra.mail.NotificationManager;
 
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;

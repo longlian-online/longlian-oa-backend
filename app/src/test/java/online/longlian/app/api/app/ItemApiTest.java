@@ -516,7 +516,7 @@ public class ItemApiTest extends BaseApiTest {
         authRequest(token).post("/app/projects/1/items/1/complete").then()
                 .statusCode(200)
                 .body("code", equalTo(ResultCode.OPERATION_FAIL.getCode()))
-                .body("msg", equalTo("操作失败,项目中所有任务完成后才能标记完成"));
+                .body("msg", equalTo("操作失败，项目中所有任务完成后才能标记完成"));
         assertThat(jdbcTemplate.queryForObject("SELECT status FROM item WHERE id = 1", Integer.class)).isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject("SELECT completed_at FROM item WHERE id = 1", String.class)).isNull();
 

@@ -14,7 +14,7 @@
 #   DEPLOY_SCRIPT_PATH、DEPLOY_SSH_HOST、DEPLOY_SSH_PORT、DEPLOY_SSH_USER、DEPLOY_SSH_KEY
 # 测试服脚本应拉取 :sit 与 :sit-migration。这些 Secret 不要只放在仓库级，否则 sit 作业会回落到生产配置。
 #
-# 依赖来自 main 上 All Tests 写入的 Actions cache（本工作流只 restore，写出去的下一发读不到）。
+# 依赖来自 main 上 maven-cache.yml（或 All Tests）写入的 Actions cache（本工作流只 restore，写出去的下一发读不到）。
 # 不再用 type=gha,mode=max：层缓存会被 pom 版本打穿，导出本身要数分钟，而且仓库 cache 配额只有 10GB。
 name: Publish and deploy Docker images
 

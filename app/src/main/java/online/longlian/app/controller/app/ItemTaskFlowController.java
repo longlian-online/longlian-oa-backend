@@ -11,13 +11,13 @@ import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.common.enumeration.OrganizationDeclaration;
 import online.longlian.app.common.resolver.SessionContext;
-import online.longlian.app.pojo.bo.app.itemtaskflow.ItemTaskFlowResultBO;
-import online.longlian.app.pojo.bo.app.itemtaskflow.ItemTaskFlowUpdateParamsBO;
+import online.longlian.app.pojo.bo.workflow.flow.ItemTaskFlowResultBO;
+import online.longlian.app.pojo.bo.workflow.flow.ItemTaskFlowUpdateParamsBO;
 import online.longlian.app.pojo.dto.app.ItemTaskFlowRemovedNodeDTO;
 import online.longlian.app.pojo.dto.app.ItemTaskFlowUpdateDTO;
 import online.longlian.app.pojo.vo.app.ItemTaskFlowVO;
 import online.longlian.app.pojo.vo.app.ItemTaskNodeVO;
-import online.longlian.app.service.app.itemtaskflow.ItemTaskFlowService;
+import online.longlian.app.service.workflow.flow.ItemTaskFlowService;
 import org.springframework.beans.BeanUtils;
 import org.springframework.web.bind.annotation.*;
 
