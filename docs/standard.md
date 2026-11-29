@@ -36,6 +36,12 @@
 9. Service 只直接使用本领域的 Mapper。边界按数据和业务规则的归属判断，不以 Mapper 的包路径为准。确需跨模块使用 Mapper 时说明原因，并评估封装、耦合和后续维护成本。
 10. 校验、状态流转和关联数据处理由所属模块负责。调用方不复制或重新组织对方已有规则；多处复用的能力由所属模块统一提供。
 11. 跨模块流程中，调用方负责编排、状态跟踪和结果处理，各模块负责自己的数据和规则。按实际需要处理事务边界、幂等、异常和失败补偿。不为消除 Mapper 依赖引入 Service 循环依赖。
+12. **接口最小化**：仅当组件存在真实多实现或策略扩展点时定义接口（如 `StorageService`、`OTPStrategyService`、`NotificationService`、`OutboxHandler`）；单一实现的业务 Service 直接定义为具体类放在业务域根目录，不新建 1:1 空壳接口与 `impl/` 子包。
+13. **按业务域组织，不按端别撕裂**：Controller 按端别（`app` / `orgadmin` / `admin` / `open`）隔离入口与鉴权；Service 与 BO 按业务域组织，不在不同端别包下维护同名 Service 或重复业务规则。域内专属的辅助类（Assembler、QueryBuilder、Planner、Support 等）使用包级可见（package-private）放在同包内，避免被跨域直接引用。
+14. **按内聚职责拆分，禁止机械拆文件**：单个 Service 超过约 300 行或承担多种正交生命周期时，按业务子职责或读写分离（如 Query / Draft / Command）拆分为独立服务；200 行以内的简单业务域直接单类完成，不为凑齐 `Assembler` / `QueryBuilder` / `Handler` 后缀而机械拆包。
+15. **横切能力统一复用**：企划/项目/任务权限与可见性判定、用户摘要与头像（`ImageResizePreset.AVATAR`）批量解析、分页结果映射等高频横切逻辑，统一收敛到共享支撑组件，禁止在各 Service 或 Assembler 中重复拼装。
+16. **协议适配层保持极薄**：`service/open/` 等协议适配层仅负责密钥/幂等/限流与响应字段裁剪，业务读写一律委托对应领域 Service，不得绕过 Service 直接注入多张业务表 Mapper。
+17. **存量渐进迁移**：新增 Service 与 BO 直接遵循第 12–16 条；存量按端别分包及 `impl/` 结构按 [`service-refactoring-plan.md`](service-refactoring-plan.md) 分阶段迁移，不在无关业务 PR 中顺手大范围搬移文件。
 
 ## Mapper
 1. 数据库操作通过 Mapper 方法执行，优先复用 MyBatis Plus 的 `BaseMapper` 能力。

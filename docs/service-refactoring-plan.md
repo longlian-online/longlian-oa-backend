@@ -1,7 +1,8 @@
 # 后端代码与 Service 层优化方案
 
-> **适用范围**：`app` 模块（重点为 `service/` 层，兼顾 `controller/` 与 `service/` 协作边界）  
-> **核心前提**：**零对外接口破坏**（所有 HTTP / OpenAPI 路径、入参 DTO、出参 VO、错误码、事务与并发语义保持 100% 兼容）
+> **适用范围**：`app` 模块（重点为 `service/` 层与 `pojo/bo/`，兼顾 `controller/` 与 `service/` 协作边界）  
+> **核心前提**：**零对外接口破坏**（所有 HTTP / OpenAPI 路径、入参 DTO、出参 VO、错误码、事务与并发语义保持 100% 兼容）  
+> **当前状态**：架构决策已确认，新规范已同步落入 [`standard.md`](standard.md) 与 [`AGENTS.md`](../AGENTS.md)；新代码直接按新规范编写，存量代码按本文路线图从阶段一（PR-1）起渐进迁移。
 
 ---
 
@@ -100,7 +101,7 @@ flowchart TD
     DomainServices --> SharedSupport
 ```
 
-### 3.2 四条明确的设计约定（落地后同步更新 `docs/standard.md`）
+### 3.2 四条明确的设计约定（已同步落入 [`standard.md`](standard.md)）
 
 1. **接口最小化原则**：仅对存在多实现/策略扩展的组件定义接口（`StorageService`、`OTPStrategyService`、`NotificationService`、`OutboxHandler`）；单一实现的业务 Service 直接作为具体类放在域根目录，不再创建 `XxxService` + `impl/XxxServiceImpl` 双份文件。
 2. **按职责内聚拆分，不按技术后缀机械拆分**：
@@ -259,15 +260,30 @@ service/
 - **其余 Service**：不再建 `XxxService` 接口 + `impl/XxxServiceImpl`，直接在业务域包下放具体类 `XxxService`；域内专属的辅助类（如 `ItemTaskFlowEditPlanner`、`OrgFileTreeSupport`）采用 **package-private（默认访问级别）** 放在同包内，用 Java 包可见性天然隔离内部实现，比 `impl/` 子包更简洁且真正能防外部误引用。
 - **预计瘦身效果**：`service/` 文件数从 **177 个降至 ~115–125 个**（减少约 30%），目录层级从 4–5 层压平到 2–3 层，且同类不再重名。
 
+### 6.3 `pojo/bo/` 随阶段三同步按业务域整理
+阶段一、二保持 `pojo/bo/` 目录不动，避免与业务重构交织；阶段三按域迁移 `service/` 时，同步把对应业务域的 BO 从 `bo/app/`、`bo/orgadmin/` 归位到统一的 `pojo/bo/<业务域>/`，与 `service/` 形成一一映射：
+
+| 目标 `pojo/bo/` 目录 | 归并来源 |
+|---|---|
+| `bo/project/` | `bo/app/project` + `bo/orgadmin/project` + `bo/app/projectworkshop` + `bo/orgadmin/projecttype` |
+| `bo/workflow/` | `bo/orgadmin/basetask` + `bo/app/tasktemplate` + `bo/orgadmin/tasktemplate` + `bo/app/item` + `bo/app/itemtaskflow` + `bo/app/taskinstance` + `bo/app/mytask` + `bo/app/taskplaza` |
+| `bo/organization/` | `bo/orgadmin/organization` + `bo/orgadmin/member` + `bo/orgadmin/presetfield` + `bo/orgadmin/presettag` + `bo/orgadmin/file` |
+| `bo/user/` | `bo/app/user` |
+| `bo/auth/` | `bo/app/session` |
+| `bo/notification/` | `bo/app/notification` |
+| `bo/admin/`、`bo/deletion/`、`bo/productrelease/`、`bo/common/` | 保持现状（仅清理重复类型） |
+
+> 注：DTO 与 VO 仍严格按端别保留在 `pojo/dto/<端别>/`、`pojo/vo/<端别>/`，确保接口契约与 OpenAPI 文档结构稳定。
+
 ---
 
-## 7. 分 PR 执行路线图（推荐顺序）
+## 7. 分 PR 执行路线图（已确定从 PR-1 起步）
 
 每个 PR 控制在单一主题，遵循「改完即跑全量单元 + API 测试 + DeepSource 检查」，随时可停可合：
 
 | 序号 | 阶段 | PR 主题 | 主要改动范围 | 风险 |
 |---:|---|---|---|---|
-| PR-1 | 阶段 1 | 抽离 `PlanningAccessPolicy` 与 `PageResults` | 新增 2 个支撑类，替换 `project` / `item` / `taskinstance` 重复权限与分页逻辑 | 低 |
+| PR-1 | 阶段 1（起步） | 抽离 `PlanningAccessPolicy` 与 `PageResults` | 新增 2 个支撑类，替换 `project` / `item` / `taskinstance` 重复权限与分页逻辑 | 低 |
 | PR-2 | 阶段 1 | 抽离 `UserSummaryResolver` | 新增用户摘要/头像批量解析器，替换 8 个 Assembler/Service 的重复拼装 | 低 |
 | PR-3 | 阶段 1 | 收口 `open/` 越界 Mapper 直调 | 清理 `OpenTaskQueryServiceImpl` / `OpenTaskCommandServiceImpl` 的 4–5 个直调 Mapper | 低 |
 | PR-4 | 阶段 2 | 拆分 `OrgFileServiceImpl`（950 行） | 拆为 Browse / Download / Discard + TreeSupport，原类退化为薄门面或直接替换 | 低 |
@@ -275,8 +291,10 @@ service/
 | PR-6 | 阶段 2 | 瘦身 `ItemServiceImpl`（629 行） | 剥离工作流初始化为 `ItemTaskFlowInitializer`，Mapper 依赖 9 → 3~4 | 中 |
 | PR-7 | 阶段 2 | 拆解 `TaskInstance`（1,037 行） | 拆为 `TaskQueryService` / `TaskDraftService` / `TaskCommandService` | 中 |
 | PR-8 | 阶段 2 | 瘦身 `ProjectServiceImpl`（493 行） | 移出工坊操作到 `ProjectWorkshopService`，清理冗余依赖 | 低 |
-| PR-9 | 阶段 3 | 消除同名冲突域（`project` + `tasktemplate`） | 合并 `app`/`orgadmin` 同名 Service 与模板服务 | 中 |
-| PR-10 | 阶段 3 | 按业务域重整包结构 & 去 1:1 空壳接口 | 分 2–3 个子 PR 按域迁移（`workflow/` → `organization/` → `user/auth/`），同步更新 [`structure.md`](structure.md) 和 [`standard.md`](standard.md) | 中 |
+| PR-9 | 阶段 3 | 消除同名冲突域（`project` + `tasktemplate`） | 合并 `app`/`orgadmin` 同名 Service、去空壳接口并归位 `bo/project/` | 中 |
+| PR-10a | 阶段 3 | 归位 `workflow/` 域（Service + BO） | 迁移工作流相关 Service 与 `bo/workflow/`，去掉 1:1 空壳接口与 `impl/` | 中 |
+| PR-10b | 阶段 3 | 归位 `organization/` 域（Service + BO） | 迁移组织域 Service 与 `bo/organization/`，去掉 1:1 空壳接口与 `impl/` | 中 |
+| PR-10c | 阶段 3 | 归位 `user/`、`auth/`、`notification/` 与 `open/` 清理 | 完成剩余域迁移与去接口化，同步更新 [`structure.md`](structure.md) | 中 |
 
 ### 每个 PR 的强制验收项
 1. 所有受影响模块的单元测试通过 + 补齐新拆分组件的单元测试（确保 DeepSource 覆盖率不降）。
@@ -285,14 +303,8 @@ service/
 
 ---
 
-## 8. 待确认的架构决策
+## 8. 已确认的架构决策
 
-在进入 PR-1 前，需要对齐以下三点：
-
-1. **是否认同「去掉 1:1 空壳接口 + 用 package-private 替代 `impl/` 子包」？**
-   - 如果更倾向保留传统 Interface/Impl 分离，也可只执行「按域合并 + 拆分巨类 + 抽底座」，保留接口形式。
-2. **`pojo/bo/` 是否随阶段三一起整理？**
-   - 建议阶段一、二不动 `pojo/bo/`，等阶段三 `service/` 包结构稳定后再决定是否同步按业务域归位。
-3. **首个 PR 切入点选择**：
-   - 先降全库重复度 → **PR-1（`PlanningAccessPolicy` + `PageResults`）** 或 **PR-2（`UserSummaryResolver`）**；
-   - 先拆最独立的大类 → **PR-4（拆分 950 行的 `OrgFileServiceImpl`）**。
+1. **去掉 1:1 空壳接口**：仅对 `StorageService`、`OTPStrategyService`、`NotificationService`、`OutboxHandler` 保留接口；其余单一实现 Service 改为域根具体类，域内辅助类使用 package-private 替代 `impl/` 子包。
+2. **`pojo/bo/` 随阶段三同步整理**：阶段一、二不动 `pojo/bo/`；阶段三按业务域与 `service/` 同步归位（见 6.3 节）。
+3. **优先快速消除重复代码**：按路线图从阶段一 **PR-1（`PlanningAccessPolicy` + `PageResults`）→ PR-2（`UserSummaryResolver`）→ PR-3（收口 `open/` 直调 Mapper）** 顺序起步。

@@ -17,19 +17,19 @@
 
 ## 包结构
 
-完整目录与各层职责见 [`docs/structure.md`](docs/structure.md)。Controller 按端别组织，Service 按端别与业务域组织，跨端业务位于 Service 顶层；Mapper、POJO 与公共基础设施按各自职责分层。
+完整目录与各层职责见 [`docs/structure.md`](docs/structure.md)。Controller、DTO、VO 按端别组织；新增 Service 与 BO 按业务域组织（存量分端结构按 [`docs/service-refactoring-plan.md`](docs/service-refactoring-plan.md) 渐进收口）；Mapper、Entity 与公共基础设施按各自职责分层。
 
 ## 分层架构约定
 
 ```
-Controller → Service(interface) → ServiceImpl → Mapper(interface)（优先 BaseMapper + LambdaQueryWrapper，必要时使用 SQL 注解/XML）
-     ↓            ↓
-   DTO/VO        BO
+Controller → Service → Mapper(interface)（优先 BaseMapper + LambdaQueryWrapper，必要时使用 SQL 注解/XML）
+     ↓          ↓
+   DTO/VO      BO
 ```
 
-- Controller 只做参数提取和调用 Service，不做业务逻辑
-- 有接口与实现分离的 Service，接口在业务域根目录、实现在 impl 子包；直接提供能力的具体类可以位于域根
-- Service 层使用 MyBatis Plus 的 `ServiceImpl<Mapper, Entity>` 基类。Service 只处理本领域，跨模块调用对应 Service，不直接使用其他领域的 Mapper。详细规则见 [`docs/standard.md`](docs/standard.md) 的「Service」章节。
+- Controller 只做参数提取、鉴权声明、DTO/BO/VO 转换和调用 Service，不做业务逻辑
+- **接口最小化**：仅多实现/策略扩展点（如 `StorageService`、`OTPStrategyService`、`NotificationService`、`OutboxHandler`）定义接口；单一实现的业务 Service 直接作为具体类位于业务域根目录，域内辅助类使用 package-private 放在同包内，不新建 1:1 空壳接口与 `impl/` 子包
+- Service 按业务域组织，只处理本领域，跨模块调用对应 Service，不直接使用其他领域的 Mapper。详细规则见 [`docs/standard.md`](docs/standard.md) 的「Service」章节。
 - Mapper 接口继承 MyBatis Plus 的 `BaseMapper<Entity>`；查询优先在 Java 中使用 `LambdaQueryWrapper`，常规查询不另写 SQL 注解或 XML。仅在 Wrapper 无法清晰表达所需 SQL 或有明确性能需求时使用注解/XML，并说明原因；XML 文件同名放在 `resources/mapper/` 下。详细规则见 [`docs/standard.md`](docs/standard.md) 的「Mapper」章节。
 
 ## 数据库变更规范
