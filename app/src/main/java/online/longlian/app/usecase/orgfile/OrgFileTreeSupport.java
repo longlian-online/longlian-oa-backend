@@ -250,7 +250,7 @@ class OrgFileTreeSupport {
             return List.of();
         }
         List<TaskFormFieldBO> fields = readFields(node.getMetaSchema());
-        if (fields == null) {
+        if (fields.isEmpty()) {
             return List.of();
         }
         List<Long> fileIds = new ArrayList<>();
@@ -275,7 +275,7 @@ class OrgFileTreeSupport {
             throw missing("附件不存在");
         }
         List<TaskFormFieldBO> fields = readFields(node.getMetaSchema());
-        if (fields == null) {
+        if (fields.isEmpty()) {
             throw missing("附件不存在");
         }
         for (TaskSubmission submission : submissionsOf(instance.getId())) {

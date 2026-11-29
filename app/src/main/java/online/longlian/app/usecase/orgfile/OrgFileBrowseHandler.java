@@ -102,9 +102,7 @@ class OrgFileBrowseHandler {
         for (Item item : items) {
             rows.add(new OrgFileTypeItemBO(item.getId(), item.getTitle(), project.getId(), project.getTitle()));
         }
-        List<OrgFileTreeSupport.PendingFile> pending = rows.isEmpty()
-                ? List.of()
-                : tree.pendingFiles(rows, params.getOrgId(), params.getTaskId());
+        List<OrgFileTreeSupport.PendingFile> pending = tree.pendingFiles(rows, params.getOrgId(), params.getTaskId());
         long pageStart = (long) (params.getPageNum() - 1) * params.getPageSize();
         long pageEnd = pageStart + params.getPageSize();
         List<OrgFileEntryResultBO> page = new ArrayList<>();
@@ -154,9 +152,6 @@ class OrgFileBrowseHandler {
 
     private OrgFileEntriesResultBO listItems(OrgFileListParamsBO params, ProjectType type) {
         Project project = tree.requireProject(params.getProjectId(), params.getOrgId());
-        if (type != null && !type.getId().equals(project.getTypeId())) {
-            throw tree.missing("企划不存在");
-        }
         Page<Item> page = itemMapper.selectPage(
                 new Page<>(params.getPageNum(), params.getPageSize()),
                 new LambdaQueryWrapper<Item>()
@@ -176,9 +171,6 @@ class OrgFileBrowseHandler {
     private OrgFileEntriesResultBO listFiles(OrgFileListParamsBO params, ProjectType type) {
         Item item = tree.requireItem(params.getItemId(), params.getProjectId(), params.getOrgId());
         Project project = tree.requireProject(item.getProjectId(), params.getOrgId());
-        if (type != null && !type.getId().equals(project.getTypeId())) {
-            throw tree.missing("企划不存在");
-        }
         List<OrgFileEntryResultBO> entries = fileEntries(item.getId(), params.getOrgId());
         return folder(type, project, item, entries.size(), entries);
     }

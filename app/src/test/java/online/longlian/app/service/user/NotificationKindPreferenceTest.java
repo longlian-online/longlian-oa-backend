@@ -10,6 +10,7 @@ class NotificationKindPreferenceTest {
     void shouldTreatOnlyExplicitFalseAsDisabled() {
         assertThat(NotificationKindPreference.disabled(null)).isEmpty();
         assertThat(NotificationKindPreference.disabled(" ")).isEmpty();
+        assertThat(NotificationKindPreference.disabled("null")).isEmpty();
         assertThat(NotificationKindPreference.disabled("{}")).isEmpty();
         assertThat(NotificationKindPreference.disabled("{\"notificationKinds\":[]}")).isEmpty();
         assertThat(NotificationKindPreference.disabled(
