@@ -1,6 +1,5 @@
 package online.longlian.app.service.app.user;
 
-import com.baomidou.mybatisplus.extension.service.IService;
 import online.longlian.app.pojo.bo.app.user.OrgSimpleInfoBO;
 import online.longlian.app.pojo.bo.app.user.UserGetJoinOrgInviteInfoParamsBO;
 import online.longlian.app.pojo.bo.app.user.UserGetJoinOrgInviteInfoResultBO;
@@ -39,7 +38,7 @@ import java.util.Map;
  * 用户注册和加入流程依赖 {@link online.longlian.app.service.otp.OTPServiceFactory OTP 策略工厂}
  * 完成验证码校验和消费。
  */
-public interface UserService extends IService<User> {
+public interface UserService {
 
     /**
      * 使用邮箱验证码重置密码。

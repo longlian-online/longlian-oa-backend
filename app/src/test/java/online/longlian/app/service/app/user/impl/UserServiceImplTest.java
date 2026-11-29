@@ -106,22 +106,14 @@ class UserServiceImplTest {
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), User.class);
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), GroupApplication.class);
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), Organization.class);
-        service = new UserServiceImpl(
-                passwordEncoder,
-                organizationMapper,
-                organizationMemberMapper,
-                organizationJoinOtpMapper,
-                groupApplicationMapper,
-                resourceService,
-                userMapper,
-                organizationMembershipService,
-                otpServiceFactory,
-                Clock.systemUTC(),
-                sessionService,
-                tokenBlacklistService,
-                adminReviewNotificationPublisher,
-                openApiKeyService
-        );
+        UserProfileHandler profileHandler = new UserProfileHandler(
+                organizationMapper, organizationMemberMapper, resourceService, userMapper, organizationMembershipService);
+        UserSecurityHandler securityHandler = new UserSecurityHandler(
+                passwordEncoder, userMapper, otpServiceFactory, sessionService, tokenBlacklistService, openApiKeyService);
+        UserOnboardingHandler onboardingHandler = new UserOnboardingHandler(
+                passwordEncoder, organizationMapper, organizationMemberMapper, organizationJoinOtpMapper,
+                groupApplicationMapper, userMapper, otpServiceFactory, Clock.systemUTC(), adminReviewNotificationPublisher);
+        service = new UserServiceImpl(profileHandler, securityHandler, onboardingHandler);
     }
 
     @ParameterizedTest

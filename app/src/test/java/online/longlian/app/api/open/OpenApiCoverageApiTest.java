@@ -476,11 +476,15 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
         var tokenBlacklistService = mock(online.longlian.app.service.auth.TokenBlacklistService.class);
         var adminReviewNotificationPublisher = mock(online.longlian.app.service.app.notification.AdminReviewNotificationPublisher.class);
         var openApiKeyService = mock(online.longlian.app.service.open.OpenApiKeyService.class);
-        var service = new online.longlian.app.service.app.user.impl.UserServiceImpl(
+        var profileHandler = new online.longlian.app.service.app.user.impl.UserProfileHandler(
+                organizationMapper, organizationMemberMapper, resourceService, userMapper, organizationMembershipService);
+        var securityHandler = new online.longlian.app.service.app.user.impl.UserSecurityHandler(
+                passwordEncoder, userMapper, otpServiceFactory, sessionService, tokenBlacklistService, openApiKeyService);
+        var onboardingHandler = new online.longlian.app.service.app.user.impl.UserOnboardingHandler(
                 passwordEncoder, organizationMapper, organizationMemberMapper, organizationJoinOtpMapper,
-                groupApplicationMapper, resourceService, userMapper, organizationMembershipService,
-                otpServiceFactory, Clock.systemDefaultZone(), sessionService, tokenBlacklistService,
-                adminReviewNotificationPublisher, openApiKeyService);
+                groupApplicationMapper, userMapper, otpServiceFactory, Clock.systemDefaultZone(), adminReviewNotificationPublisher);
+        var service = new online.longlian.app.service.app.user.impl.UserServiceImpl(
+                profileHandler, securityHandler, onboardingHandler);
 
         // 改密时用户不存在
         when(userMapper.selectById(4242L)).thenReturn(null);
