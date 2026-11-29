@@ -26,7 +26,7 @@ import java.util.List;
 
 @Component
 @RequiredArgsConstructor
-public class WorkshopProjectHandler {
+class WorkshopProjectHandler {
 
     private final ProjectTypeMapper projectTypeMapper;
     private final TaskTemplateMapper taskTemplateMapper;

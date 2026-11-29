@@ -22,7 +22,7 @@ import java.util.stream.Collectors;
 
 @Component
 @RequiredArgsConstructor
-public class ProjectAssembler {
+class ProjectAssembler {
 
     private final ProjectTypeMapper projectTypeMapper;
     private final UserSummaryResolver userSummaryResolver;

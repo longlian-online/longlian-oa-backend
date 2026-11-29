@@ -3,7 +3,7 @@ package online.longlian.app.service.auth;
 import lombok.Data;
 
 @Data
-public class RefreshSessionRecord {
+class RefreshSessionRecord {
     private long userId;
     private long createdAt;
     private String currentHash;

@@ -18,7 +18,7 @@ import java.util.Objects;
  */
 @Component
 @RequiredArgsConstructor
-public class TaskInstanceDraftHandler {
+class TaskInstanceDraftHandler {
 
     private final TaskInstanceQueryHandler queryHandler;
     private final TaskInstanceMutationSupport mutationSupport;

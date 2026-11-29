@@ -10,7 +10,7 @@ import org.springframework.util.StringUtils;
 
 @Component
 @RequiredArgsConstructor
-public class ProjectTypeQueryBuilder {
+class ProjectTypeQueryBuilder {
 
     public LambdaQueryWrapper<ProjectType> buildListQuery(ProjectTypeListParamsBO params) {
         LambdaQueryWrapper<ProjectType> queryWrapper = new LambdaQueryWrapper<ProjectType>()

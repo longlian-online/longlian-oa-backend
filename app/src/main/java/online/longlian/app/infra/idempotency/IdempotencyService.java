@@ -27,7 +27,7 @@ import java.util.Objects;
  */
 @Service
 @RequiredArgsConstructor
-public class IdempotencyService {
+class IdempotencyService {
 
     /** 快照上限 64KB：超限不存正文，重复请求只返回命中标记，不回放原响应。 */
     private static final int SNAPSHOT_MAX_BYTES = 64 * 1024;

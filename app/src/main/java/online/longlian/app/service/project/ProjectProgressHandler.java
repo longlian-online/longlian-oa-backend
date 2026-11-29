@@ -23,7 +23,7 @@ import java.util.List;
 
 @Component
 @RequiredArgsConstructor
-public class ProjectProgressHandler {
+class ProjectProgressHandler {
 
     private final ItemMapper itemMapper;
     private final TaskInstanceMapper taskInstanceMapper;

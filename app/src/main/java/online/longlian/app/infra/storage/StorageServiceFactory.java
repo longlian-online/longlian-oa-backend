@@ -9,7 +9,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Component
-public class StorageServiceFactory {
+class StorageServiceFactory {
 
     // Spring 会自动把所有 StorageService 的实现类放入这个 Map
     private final Map<StorageType, StorageService> services;

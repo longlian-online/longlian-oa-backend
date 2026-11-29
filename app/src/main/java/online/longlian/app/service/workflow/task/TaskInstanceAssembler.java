@@ -33,7 +33,7 @@ import java.util.stream.Collectors;
 
 @Component
 @RequiredArgsConstructor
-public class TaskInstanceAssembler {
+class TaskInstanceAssembler {
 
     private final UserMapper userMapper;
     private final ResourceService resourceService;

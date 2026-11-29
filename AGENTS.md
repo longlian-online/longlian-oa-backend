@@ -17,7 +17,7 @@
 
 ## 包结构
 
-完整目录与各层职责见 [`docs/structure.md`](docs/structure.md)。Controller、DTO、VO 按端别组织；业务与技术能力按 **`usecase/`（跨模块编排与聚合视图）→ `service/`（单业务域核心）→ `infra/`（纯技术基础设施）** 单向分层组织（存量分端目录按 [`docs/service-refactoring-plan.md`](docs/service-refactoring-plan.md) 渐进收口）；Mapper、Entity 与公共基础设施按各自职责分层。
+完整目录与各层职责见 [`docs/structure.md`](docs/structure.md)。Controller、DTO、VO 按端别组织；业务与技术能力按 **`usecase/`（跨模块编排与聚合视图）→ `service/`（单业务域核心）→ `infra/`（纯技术基础设施）** 单向分层组织；`pojo/bo/` 按业务域组织；Mapper、Entity 与公共基础设施按各自职责分层。
 
 ## 分层架构约定
 
@@ -77,7 +77,12 @@ Result<T>  // code=0 成功, 非0 异常; msg 提示; data 业务数据
 | 通知 | `NotificationManager` + `EmailNotificationService`，异步发送邮件 |
 | 链路追踪 | `TraceIdFilter` 生成 TraceId，OpenTelemetry 自动埋点；API 结果计数是 `ApiResultMetrics`（`app.result`） |
 | 定时任务 | `ScheduledTask` 接口定义任务，`ScheduledTaskEngine` 调度引擎（Spring Cron），手动触发通过 `admin/ScheduledTaskController` |
-| 分布式锁 | `RedissonConfig` 提供 `RedissonClient`，`DistributedLockService` 和 `LockService` 封装业务锁 |
+| 分布式锁 | `RedissonConfig` 提供 `RedissonClient`，`DistributedLockService` 和 `infra/lock/LockService` 封装业务锁 |
+| 事务外异步投递 | `infra/outbox/OutboxService` + `OutboxHandler` 扩展点（如邮件通知投递） |
+| 幂等与限流 | `infra/idempotency/IdempotencyService` / `OpenWriteCommandService`、`infra/ratelimit/OpenApiRateLimitService` |
+| 企划权限与可见性 | `service/project/PlanningAccessPolicy` 统一判定企划可见性、管理者权限与打回权限 |
+| 用户摘要与头像 | `service/user/UserSummaryResolver` 批量查询用户并附带 `ImageResizePreset.AVATAR`（64×64）头像链接，返回 `UserSummaryBO` |
+| 分页结果转换 | `common/util/PageResults` 统一转换 MyBatis Plus `Page` 与 `PageResultBO` |
 
 ## 项目中不具备的基础设施（如需使用需从零搭建）
 

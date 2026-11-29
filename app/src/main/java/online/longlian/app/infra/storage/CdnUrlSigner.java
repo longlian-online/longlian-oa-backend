@@ -17,7 +17,7 @@ import java.util.HexFormat;
  * Produces private storage URLs using the configured CDN path-token protocol.
  */
 @Component
-public final class CdnUrlSigner {
+final class CdnUrlSigner {
 
     private final String urlPrefix;
     private final String authKey;

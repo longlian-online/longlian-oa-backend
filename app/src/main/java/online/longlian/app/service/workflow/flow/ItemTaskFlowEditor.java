@@ -42,7 +42,7 @@ import java.util.stream.Collectors;
  */
 @Component
 @RequiredArgsConstructor
-public class ItemTaskFlowEditor {
+class ItemTaskFlowEditor {
 
     private final ProjectService projectService;
     private final BaseTaskService baseTaskService;

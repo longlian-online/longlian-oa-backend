@@ -6,7 +6,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 @Service
-public class NullNotificationService implements NotificationService {
+class NullNotificationService implements NotificationService {
 
     private static final Logger log = LoggerFactory.getLogger(NullNotificationService.class);
 

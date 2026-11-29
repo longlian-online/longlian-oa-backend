@@ -20,7 +20,7 @@ import java.util.stream.Collectors;
 
 @Component
 @RequiredArgsConstructor
-public class ItemTaskFlowAssembler {
+class ItemTaskFlowAssembler {
 
     private final BaseTaskMapper baseTaskMapper;
     private final TaskFormService taskFormService;
