@@ -3,7 +3,7 @@
 > **适用范围**：`app/src/test/`（单元测试与 API 集成测试）、`docs/unit_test.md`、`docs/api_test_standard.md` 与测试运行环境配置（`devops/docker-compose.test.yml`）  
 > **前置基线**：基于 `main`（已合并 #347 完成 `usecase / service / infra` 三层重构后的代码结构）  
 > **核心前提**：**零业务行为回归、零覆盖率下降**（JaCoCo / DeepSource 覆盖率不低于基线），按阶段小步提交、每步绿测可回滚  
-> **当前状态**：方案评审中（Draft）
+> **当前状态**：决策已确认，在当前 PR（#346）内按 Step-1 至 Step-10 分步推进（已完成规范文档落盘）
 
 ---
 
@@ -222,20 +222,20 @@ flowchart TD
 
 ---
 
-## 5. 分步实施路线图
+## 5. 分步实施路线图（均在当前 PR #346 内按步提交）
 
 | 序号 | 阶段 | 主题 | 主要改动范围 | 风险 |
 |---:|---|---|---|---|
-| Step-1 | 阶段 1 | 测试底座提速与全状态隔离 | `BaseApiTest`、`DatabaseCleanupUtil`、移除 `TokenRevocationCacheTestListener`、`docker-compose.test.yml` | 低 |
-| Step-2 | 阶段 1 | 收敛 API 测试 Spring Context | 迁移 `@MockitoBean`/`@MockitoSpyBean`、消除 `${random.uuid}` 与冗余 `@MockBean`、合并 `@TestPropertySource` | 中 |
-| Step-3 | 阶段 1 | 重写与对齐测试规范文档 | `docs/unit_test.md`、`docs/api_test_standard.md` | 低 |
+| Step-1 | 阶段 1 | 重写与对齐测试规范文档（已完成） | `docs/unit_test.md`、`docs/api_test_standard.md`、`AGENTS.md` | 低 |
+| Step-2 | 阶段 1 | 测试底座提速与全状态隔离 | `BaseApiTest`、`DatabaseCleanupUtil`、移除 `TokenRevocationCacheTestListener`、`docker-compose.test.yml` | 低 |
+| Step-3 | 阶段 1 | 收敛 API 测试 Spring Context | 迁移 `@MockitoBean`/`@MockitoSpyBean`、消除 `${random.uuid}` 与冗余 `@MockBean`、合并 `@TestPropertySource` | 中 |
 | Step-4 | 阶段 2 | 清理 34 个 `*ImplTest` 命名与包错位 | 34 个单测重命名，不改测试逻辑 | 低 |
-| Step-5 | 阶段 2 | 拆解归并 7 个 `*CoverageTest` 与清理 `@Disabled` 脚本 | 删除 `AssignNotificationCoverageTest`、归并 6 个 `*CoverageTest`、清理 4 个手工脚本、整理 `api/session/` | 低 |
+| Step-5 | 阶段 2 | 拆解归并 7 个 `*CoverageTest` 与移除 `@Disabled` 手工脚本 | 删除 `AssignNotificationCoverageTest` 与 4 个 `@Disabled` 手工脚本、归并 6 个 `*CoverageTest`、整理 `api/session/` | 低 |
 | Step-6 | 阶段 3 | 抽离 `api/fixture/` 领域造数底座 | 新增 `Org/Project/WorkflowTestFixture`，分批替换 57 个 API 测试的裸 SQL | 中 |
 | Step-7 | 阶段 3 | 拆解 4 个巨型单测 | 拆分 `TaskInstance`、`User`、`OrgFile`、`Item` 单测并补齐新拆分组件单测 | 低 |
 | Step-8 | 阶段 3 | 拆解 4 个巨型 API 测试 + 统一断言与去 `Thread.sleep` | 拆分 `Project`/`TaskOwnerReview`/`Task`/`User` API 测试，清零 `equalTo(0)` 与 `msg` 硬编码 | 低 |
 | Step-9 | 阶段 4 | 引入 ArchUnit 架构守门测试 | 新增 `archunit-junit5` test 依赖与 `ArchitectureRulesTest` | 低 |
-| Step-10 | 阶段 4 | 补齐核心 Mapper 数据层测试 | 为复杂 Keyset/条件更新/XML SQL Mapper 补齐测试 | 低 |
+| Step-10 | 阶段 4 | 补齐核心 Mapper 数据层测试（归入 `-Papi-test`） | 在 `app/pom.xml` 中将 `**/mapper/**/*Test.java` 纳入 `-Papi-test`，为核心复杂 Mapper 补齐测试 | 低 |
 
 ### 每步提交的强制验收项
 1. `mvn -pl app test` 全部通过，单测耗时无明显恶化。
@@ -244,8 +244,8 @@ flowchart TD
 
 ---
 
-## 6. 待确认的决策项（Draft PR 评审重点）
+## 6. 已确认的决策
 
-1. **Mapper 测试运行归属**：Mapper 数据层测试依赖真实 MariaDB，建议归入 `-Papi-test`（或新增 `-Pintegration-test` 统一跑 Mapper + API），保持默认 `mvn test` 零外部依赖、纯内存毫秒级执行——是否认可？
-2. **4 个 `@Disabled` 手工脚本的去向**：`MailUtilTest`、`NotificationManagerTest`、`OssStorageServiceTest`、`AdminBootstrapTest` 是直接删除（管理员引导改由脚本/CLI 或文档说明），还是保留其中部分到独立目录？
-3. **推进方式**：是按阶段拆 2–3 个独立 PR 推进（例如 PR1：阶段一底座与规范；PR2：阶段二命名与结构对齐；PR3：阶段三与阶段四），还是在当前 PR 分支内分步提交？
+1. **Mapper 测试归入 `-Papi-test`**：依赖真实 MariaDB 的 Mapper 数据层测试归入 `-Papi-test` profile 执行，默认 `mvn test` 保持零外部依赖、纯内存毫秒级反馈。
+2. **直接移除 4 个 `@Disabled` 手工脚本**：`MailUtilTest`、`NotificationManagerTest`、`OssStorageServiceTest`、`AdminBootstrapTest` 直接从测试目录移除，不再保留在自动化测试源码树中。
+3. **在当前 PR（#346）内分步推进**：全部 Step-1 至 Step-10 在 `docs/test-refactoring-plan_2026-11-29` 分支内按步提交、逐步验收，不单独拆开多个 PR。
