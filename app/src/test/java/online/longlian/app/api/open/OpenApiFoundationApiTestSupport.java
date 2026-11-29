@@ -2,6 +2,7 @@ package online.longlian.app.api.open;
 
 import io.restassured.response.Response;
 import online.longlian.app.api.BaseApiTest;
+import online.longlian.app.common.result.ResultCode;
 
 import java.util.Map;
 
@@ -21,7 +22,7 @@ public abstract class OpenApiFoundationApiTestSupport extends BaseApiTest {
                 .post("/app/openapi-keys");
         response.then()
                 .statusCode(200)
-                .body("code", equalTo(0));
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
         return response.jsonPath().getString("data.key");
     }
 }

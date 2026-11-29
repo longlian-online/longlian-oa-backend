@@ -40,16 +40,13 @@ public class TaskAssignApiTest extends BaseApiTest {
         createUserWithOrganization(1L, "assignowner", "123456", "assignowner@example.com", 1L, 1L, "ORG_USER");
         createTestUser(2L, "assignmember", "123456", "assignmember@example.com");
         createOrganizationMember(2L, 1L, 2L, "ORG_USER");
-        jdbcTemplate.update("INSERT INTO project_type (id, org_id, name, status, creator_id) VALUES (1, 1, '类型', 1, 1)");
-        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, creator_id) VALUES (1, 1, 1, '分配企划', 1)");
-        jdbcTemplate.update("INSERT INTO item (id, project_id, title, task_template_id, creator_id) VALUES (1, 1, '分配项目', 0, 1)");
-        jdbcTemplate.update("INSERT INTO base_task (id, org_id, name, meta_schema, status, creator_id) VALUES (1, 1, '翻译', '[]', 1, 1)");
-        jdbcTemplate.update("INSERT INTO item_task_flow (id, item_id, project_id, task_template_id, name) VALUES (1, 1, 1, 0, '任务流')");
-        jdbcTemplate.update("INSERT INTO item_task_node "
-                + "(id, item_task_flow_id, item_id, project_id, base_task_id, name, meta_schema, sort, parallel_sort) "
-                + "VALUES (1, 1, 1, 1, 1, '翻译', '[]', 1, 1)");
-        jdbcTemplate.update("INSERT INTO task_instance "
-                + "(id, project_id, item_id, item_task_node_id, task_flow_id, status) VALUES (1, 1, 1, 1, 1, 1)");
+        projectFixture().createProjectType(1L, 1L, "类型", 1L);
+        projectFixture().createProject(1L, 1L, 1L, "分配企划", 1L);
+        workflowFixture().createItem(1L, 1L, "分配项目", 0L, 1L);
+        workflowFixture().createBaseTask(1L, 1L, "翻译", 1L);
+        workflowFixture().createItemTaskFlow(1L, 1L, 1L, 0L, "任务流");
+        workflowFixture().createItemTaskNode(1L, 1L, 1L, 1L, 1L, "翻译", 1, 1);
+        workflowFixture().createTaskInstance(1L, 1L, 1L, 1L, 1L, 1);
         owner = loginAs("assignowner", "123456");
         member = loginAs("assignmember", "123456");
     }

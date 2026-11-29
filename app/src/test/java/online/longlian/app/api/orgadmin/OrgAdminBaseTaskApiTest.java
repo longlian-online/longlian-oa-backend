@@ -21,10 +21,10 @@ public class OrgAdminBaseTaskApiTest extends BaseApiTest {
         String taskId = createAtomicTask(token, Map.of("name", "翻译", "description", "旧说明",
                 "icon", "Languages", "submitFields", List.of(field("content", "原文"))));
         authRequest(token).body(Map.of("status", "DISABLED"))
-                .patch("/orgadmin/task/base/" + taskId + "/status").then().body("code", equalTo(0));
+                .patch("/orgadmin/task/base/" + taskId + "/status").then().body("code", equalTo(ResultCode.SUCCESS.getCode()));
 
         authRequest(token).body(Map.of("name", "译制", "submitFields", List.of()))
-                .put("/orgadmin/task/base/" + taskId).then().statusCode(200).body("code", equalTo(0));
+                .put("/orgadmin/task/base/" + taskId).then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode()));
 
         authRequest(token).body(Map.of()).post("/orgadmin/task/base/list").then()
                 .body("data.list[0].id", equalTo(taskId))
@@ -42,7 +42,7 @@ public class OrgAdminBaseTaskApiTest extends BaseApiTest {
                 "submitFields", List.of(field("content", "原文"))));
         authRequest(token).body(Map.of("name", "翻译流程", "nodes", new Object[]{
                         Map.of("baseTaskId", taskId, "sort", 1, "parallelSort", 1)}))
-                .post("/orgadmin/task/template").then().body("code", equalTo(0));
+                .post("/orgadmin/task/template").then().body("code", equalTo(ResultCode.SUCCESS.getCode()));
         String templateId = authRequest(token).body(Map.of()).post("/orgadmin/task/template/list")
                 .jsonPath().getString("data.list[0].id");
         jdbcTemplate.update("INSERT INTO project_type (id, org_id, name, creator_id) VALUES (1, 1, '类型', 1)");
@@ -52,16 +52,16 @@ public class OrgAdminBaseTaskApiTest extends BaseApiTest {
                         "title", "旧项目",
                         "taskTemplateId", templateId,
                         "nodes", List.of(Map.of("baseTaskId", taskId, "sort", 1, "parallelSort", 1))))
-                .post("/app/projects/1/items").then().body("code", equalTo(0));
+                .post("/app/projects/1/items").then().body("code", equalTo(ResultCode.SUCCESS.getCode()));
         String oldItemId = authRequest(token).get("/app/projects/1/items").jsonPath().getString("data.list[0].id");
         Response oldFlow = authRequest(token).get("/app/item/" + oldItemId + "/flow");
-        oldFlow.then().body("code", equalTo(0)).body("data.nodes[0].baseTaskIcon", equalTo("Languages"));
+        oldFlow.then().body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.nodes[0].baseTaskIcon", equalTo("Languages"));
         String instanceId = oldFlow.jsonPath().getString("data.nodes[0].taskInstanceId");
         String nodeId = oldFlow.jsonPath().getString("data.nodes[0].id");
 
         authRequest(token).body(Map.of("name", "译制", "icon", "BookOpen",
                         "submitFields", List.of(field("link", "链接"))))
-                .put("/orgadmin/task/base/" + taskId).then().body("code", equalTo(0));
+                .put("/orgadmin/task/base/" + taskId).then().body("code", equalTo(ResultCode.SUCCESS.getCode()));
 
         authRequest(token).get("/orgadmin/task/template/" + templateId).then()
                 .body("data.nodes[0].baseTaskName", equalTo("译制"))
@@ -76,15 +76,15 @@ public class OrgAdminBaseTaskApiTest extends BaseApiTest {
                 .body("data.nodes[0].taskStatus", equalTo("PENDING"))
                 .body("data.nodes[0].sort", equalTo(1))
                 .body("data.nodes[0].parallelSort", equalTo(1));
-        authRequest(token).post("/app/task/instance/" + instanceId + "/claim").then().body("code", equalTo(0));
+        authRequest(token).post("/app/task/instance/" + instanceId + "/claim").then().body("code", equalTo(ResultCode.SUCCESS.getCode()));
         authRequest(token).body(Map.of("values", Map.of("content", "原文交付")))
-                .post("/app/task/instance/" + instanceId + "/submit").then().body("code", equalTo(0));
+                .post("/app/task/instance/" + instanceId + "/submit").then().body("code", equalTo(ResultCode.SUCCESS.getCode()));
 
         authRequest(token).body(Map.of(
                         "title", "新项目",
                         "taskTemplateId", templateId,
                         "nodes", List.of(Map.of("baseTaskId", taskId, "sort", 1, "parallelSort", 1))))
-                .post("/app/projects/1/items").then().body("code", equalTo(0));
+                .post("/app/projects/1/items").then().body("code", equalTo(ResultCode.SUCCESS.getCode()));
         String newItemId = authRequest(token).get("/app/projects/1/items").jsonPath()
                 .getString("data.list.find { it.title == '新项目' }.id");
         authRequest(token).get("/app/item/" + newItemId + "/flow").then()
@@ -167,7 +167,7 @@ public class OrgAdminBaseTaskApiTest extends BaseApiTest {
     }
 
     private String createAtomicTask(String token, Map<String, ?> body) {
-        authRequest(token).body(body).post("/orgadmin/task/base").then().body("code", equalTo(0));
+        authRequest(token).body(body).post("/orgadmin/task/base").then().body("code", equalTo(ResultCode.SUCCESS.getCode()));
         return authRequest(token).body(Map.of()).post("/orgadmin/task/base/list")
                 .jsonPath().getString("data.list[0].id");
     }

@@ -73,7 +73,7 @@ class TaskClaimApiTest extends BaseApiTest {
     @Test
     void shouldAutoJoinProjectWhenClaimingUnjoinedTask() {
         authRequest(token, 1L).body("{}").post("/app/workshop/list").then()
-                .statusCode(200).body("code", equalTo(0)).body("data.total", equalTo(0));
+                .statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.total", equalTo(0));
 
         assertClaimSuccess(claim(token, 1L), true);
 
@@ -82,11 +82,11 @@ class TaskClaimApiTest extends BaseApiTest {
         assertThat(membershipHistory(1L)).isEqualTo(1);
 
         authRequest(token, 1L).queryParam("bucket", "SUBMITTABLE").get("/app/task/instance/mine").then()
-                .statusCode(200).body("code", equalTo(0))
+                .statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.list.instanceId", equalTo(List.of("1")))
                 .body("data.list.projectId", equalTo(List.of("1")));
         authRequest(token, 1L).body("{}").post("/app/workshop/list").then()
-                .statusCode(200).body("code", equalTo(0))
+                .statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.list.id", equalTo(List.of("1")));
     }
 

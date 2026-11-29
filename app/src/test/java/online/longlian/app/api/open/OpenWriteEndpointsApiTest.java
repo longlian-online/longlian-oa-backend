@@ -4,6 +4,7 @@ import io.restassured.http.ContentType;
 import io.restassured.response.Response;
 import io.restassured.specification.RequestSpecification;
 import online.longlian.app.api.BaseApiTest;
+import online.longlian.app.common.result.ResultCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -62,7 +63,7 @@ public class OpenWriteEndpointsApiTest extends BaseApiTest {
                 .post("/app/openapi-keys");
         response.then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.key", notNullValue());
         return response.jsonPath().getString("data.key");
     }
@@ -118,7 +119,7 @@ public class OpenWriteEndpointsApiTest extends BaseApiTest {
         Response first = openPost(apiKey, idempotencyKey, "/open/v1/files", body);
         first.then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.fileId", notNullValue())
                 .body("data.uploadUrl", notNullValue())
                 .body("data.storageType", equalTo("LOCAL"))
@@ -129,7 +130,7 @@ public class OpenWriteEndpointsApiTest extends BaseApiTest {
 
         openPost(apiKey, idempotencyKey, "/open/v1/files", body).then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.fileId", equalTo(fileId));
 
         assertThat(jdbcTemplate.queryForObject(
@@ -156,12 +157,12 @@ public class OpenWriteEndpointsApiTest extends BaseApiTest {
 
         openPost(apiKey, idempotencyKey, "/open/v1/tasks/1/claim", null).then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.autoJoinedProject", equalTo(true));
 
         openPost(apiKey, idempotencyKey, "/open/v1/tasks/1/claim", null).then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.autoJoinedProject", equalTo(true));
 
         assertThat(instanceStatus(1L)).isEqualTo(2);
@@ -180,7 +181,7 @@ public class OpenWriteEndpointsApiTest extends BaseApiTest {
 
         openPost(apiKey, idempotencyKey, "/open/v1/files", uploadBody("a.docx")).then()
                 .statusCode(200)
-                .body("code", equalTo(0));
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
 
         openPost(apiKey, idempotencyKey, "/open/v1/files", uploadBody("b.docx")).then()
                 .statusCode(200)
@@ -197,7 +198,7 @@ public class OpenWriteEndpointsApiTest extends BaseApiTest {
 
         openPost(apiKey, idempotencyKey, "/open/v1/tasks/1/claim", null).then()
                 .statusCode(200)
-                .body("code", equalTo(0));
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
 
         openPost(apiKey, idempotencyKey, "/open/v1/tasks/1/submit", Map.of("values", Map.of())).then()
                 .statusCode(200)
@@ -232,7 +233,7 @@ public class OpenWriteEndpointsApiTest extends BaseApiTest {
     void shouldRejectClaimOnAlreadyClaimedTask() {
         openPost(apiKey, UUID.randomUUID().toString(), "/open/v1/tasks/1/claim", null).then()
                 .statusCode(200)
-                .body("code", equalTo(0));
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
 
         openPost(apiKey, UUID.randomUUID().toString(), "/open/v1/tasks/1/claim", null).then()
                 .statusCode(200)
@@ -250,17 +251,17 @@ public class OpenWriteEndpointsApiTest extends BaseApiTest {
     void shouldSubmitTaskAndReplayWithoutNewVersion() {
         openPost(apiKey, UUID.randomUUID().toString(), "/open/v1/tasks/1/claim", null).then()
                 .statusCode(200)
-                .body("code", equalTo(0));
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
         String idempotencyKey = UUID.randomUUID().toString();
 
         openPost(apiKey, idempotencyKey, "/open/v1/tasks/1/submit", Map.of("values", Map.of())).then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.versionNo", equalTo(1));
 
         openPost(apiKey, idempotencyKey, "/open/v1/tasks/1/submit", Map.of("values", Map.of())).then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.versionNo", equalTo(1));
 
         assertThat(instanceStatus(1L)).isEqualTo(3);
@@ -272,17 +273,17 @@ public class OpenWriteEndpointsApiTest extends BaseApiTest {
     void shouldAbandonTaskAndReplayWithoutReexecuting() {
         openPost(apiKey, UUID.randomUUID().toString(), "/open/v1/tasks/1/claim", null).then()
                 .statusCode(200)
-                .body("code", equalTo(0));
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
         String idempotencyKey = UUID.randomUUID().toString();
 
         openPost(apiKey, idempotencyKey, "/open/v1/tasks/1/abandon", Map.of("expectedRevision", 1)).then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data", nullValue());
 
         openPost(apiKey, idempotencyKey, "/open/v1/tasks/1/abandon", Map.of("expectedRevision", 1)).then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data", nullValue());
 
         assertThat(instanceStatus(1L)).isEqualTo(1);
@@ -296,7 +297,7 @@ public class OpenWriteEndpointsApiTest extends BaseApiTest {
     void shouldRejectAbandonWithStaleRevision() {
         openPost(apiKey, UUID.randomUUID().toString(), "/open/v1/tasks/1/claim", null).then()
                 .statusCode(200)
-                .body("code", equalTo(0));
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
 
         openPost(apiKey, UUID.randomUUID().toString(), "/open/v1/tasks/1/abandon", Map.of("expectedRevision", 0))
                 .then()

@@ -58,7 +58,7 @@ public class ItemOrderApiTest extends BaseApiTest {
     void shouldFilterTheGlobalOrderBeforePagination() {
         String token = seed();
         jdbcTemplate.update("UPDATE item SET status = 2 WHERE id = 3");
-        save(token, INITIAL, REORDERED).then().body("code", equalTo(0));
+        save(token, INITIAL, REORDERED).then().body("code", equalTo(ResultCode.SUCCESS.getCode()));
 
         authRequest(token).queryParam("status", "IN_PROGRESS").queryParam("pageSize", 4)
                 .get("/app/projects/1/items").then()
@@ -75,17 +75,17 @@ public class ItemOrderApiTest extends BaseApiTest {
     void shouldSearchTitlesBeforeManualOrderPagination() {
         String token = seed();
         jdbcTemplate.update("UPDATE item SET title=CONCAT('MATCH-',title) WHERE id IN (1,3,5)");
-        save(token, INITIAL, REORDERED).then().body("code", equalTo(0));
+        save(token, INITIAL, REORDERED).then().body("code", equalTo(ResultCode.SUCCESS.getCode()));
 
         authRequest(token).queryParam("keyword", " MATCH ").queryParam("status", "")
                 .queryParam("pageSize", 2).queryParam("pageNum", 1)
                 .get("/app/projects/1/items").then()
-                .body("code", equalTo(0)).body("data.total", equalTo(3))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.total", equalTo(3))
                 .body("data.list.id", equalTo(List.of("1", "5")));
         authRequest(token).queryParam("keyword", " MATCH ").queryParam("status", "")
                 .queryParam("pageSize", 2).queryParam("pageNum", 2)
                 .get("/app/projects/1/items").then()
-                .body("code", equalTo(0)).body("data.total", equalTo(3))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.total", equalTo(3))
                 .body("data.list.id", equalTo(List.of("3")));
     }
 
@@ -103,13 +103,13 @@ public class ItemOrderApiTest extends BaseApiTest {
                 """);
         authRequest(token).queryParam("status", "").queryParam("pageSize", 100)
                 .get("/app/projects/1/items").then()
-                .body("code", equalTo(0)).body("data.list.id", equalTo(INITIAL))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.list.id", equalTo(INITIAL))
                 .body("data.list.hasSubmissionRecord", equalTo(List.of(false, true, true, true, true, false)));
 
-        save(token, INITIAL, REORDERED).then().body("code", equalTo(0));
+        save(token, INITIAL, REORDERED).then().body("code", equalTo(ResultCode.SUCCESS.getCode()));
         authRequest(token).queryParam("status", "").queryParam("pageSize", 100)
                 .get("/app/projects/1/items").then()
-                .body("code", equalTo(0)).body("data.list.id", equalTo(REORDERED))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.list.id", equalTo(REORDERED))
                 .body("data.list.hasSubmissionRecord", equalTo(List.of(false, true, true, true, true, false)));
     }
 
@@ -129,7 +129,7 @@ public class ItemOrderApiTest extends BaseApiTest {
         }
         authRequest(token).body(Map.of("reason", "历史提交已作废"))
                 .post("/app/projects/1/items/2/deletion-requests").then()
-                .body("code", equalTo(0));
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM deletion_request WHERE target_type=2 AND target_id=2", Long.class)).isEqualTo(1L);
     }
@@ -156,7 +156,7 @@ public class ItemOrderApiTest extends BaseApiTest {
     void shouldKeepTimeSortsIndependentWithStableTimestampTies() {
         String token = seed();
         jdbcTemplate.update("UPDATE item SET created_at='2026-01-01', updated_at='2026-02-01' WHERE id=2");
-        save(token, INITIAL, REORDERED).then().body("code", equalTo(0));
+        save(token, INITIAL, REORDERED).then().body("code", equalTo(ResultCode.SUCCESS.getCode()));
         page(token, 1, "CREATED_ASC").then().body("data.list.id", equalTo(List.of("1", "2", "3", "4")));
         page(token, 1, "CREATED_DESC").then().body("data.list.id", equalTo(List.of("6", "5", "4", "3")));
         page(token, 1, "UPDATED_ASC").then().body("data.list.id", equalTo(List.of("1", "2", "3", "4")));
@@ -167,7 +167,7 @@ public class ItemOrderApiTest extends BaseApiTest {
     @Test
     void shouldRejectStaleOrderInsteadOfOverwritingAnotherEditor() {
         String token = seed();
-        save(token, INITIAL, REORDERED).then().body("code", equalTo(0));
+        save(token, INITIAL, REORDERED).then().body("code", equalTo(ResultCode.SUCCESS.getCode()));
         save(token, INITIAL, List.of("6", "5", "4", "3", "2", "1")).then()
                 .body("code", equalTo(ResultCode.OPERATION_FAIL.getCode()));
         assertThat(databaseOrder()).containsExactly(1L, 5L, 2L, 3L, 4L, 6L);
@@ -180,7 +180,7 @@ public class ItemOrderApiTest extends BaseApiTest {
                         "title", "G",
                         "taskTemplateId", "1",
                         "nodes", List.of(Map.of("baseTaskId", "1", "sort", 1, "parallelSort", 1))))
-                .post("/app/projects/1/items").then().body("code", equalTo(0));
+                .post("/app/projects/1/items").then().body("code", equalTo(ResultCode.SUCCESS.getCode()));
         assertThat(jdbcTemplate.queryForObject("SELECT sort FROM item WHERE title='G'", Long.class)).isEqualTo(7L);
         save(token, INITIAL, REORDERED).then().body("code", equalTo(ResultCode.OPERATION_FAIL.getCode()));
         assertThat(databaseOrder().subList(0, 6)).containsExactly(1L, 2L, 3L, 4L, 5L, 6L);
@@ -234,7 +234,7 @@ public class ItemOrderApiTest extends BaseApiTest {
                 .body("code", equalTo(ResultCode.PARAM_ERROR.getCode()));
         jdbcTemplate.update("UPDATE item SET deleted_at=NOW() WHERE project_id=1");
         authRequest(token).get("/app/projects/1/items/order").then().body("data", equalTo(List.of()));
-        save(token, List.of(), List.of()).then().body("code", equalTo(0));
+        save(token, List.of(), List.of()).then().body("code", equalTo(ResultCode.SUCCESS.getCode()));
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM item WHERE deleted_at IS NULL", Long.class)).isZero();
     }
 

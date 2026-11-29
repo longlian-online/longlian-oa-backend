@@ -1,5 +1,7 @@
 package online.longlian.app.api.open;
 
+import online.longlian.app.common.result.ResultCode;
+
 import io.restassured.response.Response;
 import org.junit.jupiter.api.Test;
 
@@ -76,7 +78,7 @@ public class OpenProjectReadApiTest extends OpenApiFoundationApiTestSupport {
 
         given().header("X-Api-Key", key).get("/open/v1/projects/41000").then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.id", equalTo(41000))
                 .body("data.title", equalTo("开放企划"))
                 .body("data.alias", equalTo("别名"))
@@ -151,7 +153,7 @@ public class OpenProjectReadApiTest extends OpenApiFoundationApiTestSupport {
 
         given().header("X-Api-Key", key).get("/open/v1/projects/types").then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data", hasSize(1))
                 .body("data[0].id", equalTo(40002))
                 .body("data[0].name", equalTo("小说"));
@@ -221,7 +223,7 @@ public class OpenProjectReadApiTest extends OpenApiFoundationApiTestSupport {
         Response list = given().header("X-Api-Key", key).get("/open/v1/projects/41005/attachments");
         list.then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data", hasSize(1))
                 .body("data[0].fileId", equalTo((int) fileId))
                 .body("data[0].name", equalTo("资料.zip"))
@@ -245,7 +247,7 @@ public class OpenProjectReadApiTest extends OpenApiFoundationApiTestSupport {
         given().header("X-Api-Key", key)
                 .get("/open/v1/projects/41006/attachments/" + fileId + "/read-url").then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.readUrl", notNullValue())
                 .body("data.expireAt", notNullValue());
 
