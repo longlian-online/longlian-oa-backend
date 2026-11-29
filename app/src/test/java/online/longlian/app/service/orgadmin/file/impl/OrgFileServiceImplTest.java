@@ -92,11 +92,21 @@ class OrgFileServiceImplTest {
     private Clock clock;
     @Spy
     private TaskFormService taskFormService = new TaskFormService();
-    @InjectMocks
     private OrgFileServiceImpl service;
 
     @BeforeEach
     void noDeprecatedFiles() {
+        OrgFileTreeSupport tree = new OrgFileTreeSupport(
+                projectMapper, projectTypeMapper, itemMapper, itemTaskNodeMapper,
+                taskInstanceMapper, taskSubmissionMapper, userMapper, taskFormService, resourceDeprecationService);
+        OrgFileBrowseHandler browseHandler = new OrgFileBrowseHandler(
+                tree, projectTypeMapper, projectMapper, itemMapper, itemTaskNodeMapper,
+                resourceService, resourceDeprecationService);
+        OrgFileDownloadHandler downloadHandler = new OrgFileDownloadHandler(
+                tree, taskInstanceMapper, itemMapper, resourceService, resourceDeprecationService);
+        OrgFileDiscardHandler discardHandler = new OrgFileDiscardHandler(
+                tree, taskInstanceMapper, resourceDeprecationService, clock);
+        service = new OrgFileServiceImpl(browseHandler, downloadHandler, discardHandler);
         lenient().when(resourceDeprecationService.deprecatedIds(any())).thenReturn(java.util.Set.of());
     }
 
