@@ -8,7 +8,7 @@ import online.longlian.app.pojo.bo.common.ResourceReadUrlGetResultBO;
 import online.longlian.app.pojo.entity.GroupApplication;
 import online.longlian.app.pojo.entity.OrganizationMember;
 import online.longlian.app.pojo.entity.User;
-import online.longlian.app.service.app.mytask.ClaimedTaskLoadService;
+import online.longlian.app.usecase.mytask.ClaimedTaskLoadService;
 import online.longlian.app.service.user.UserSummaryResolver;
 import online.longlian.app.infra.storage.ResourceService;
 import online.longlian.common.enumeration.ApplicationType;

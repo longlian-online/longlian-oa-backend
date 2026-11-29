@@ -13,7 +13,6 @@ import online.longlian.app.pojo.bo.open.OpenFileCreateParamsBO;
 import online.longlian.app.pojo.bo.open.OpenFileCreateResultBO;
 import online.longlian.app.pojo.dto.open.OpenFileCreateDTO;
 import online.longlian.app.pojo.vo.open.OpenFileCreateVO;
-import online.longlian.app.service.open.OpenFileService;
 import online.longlian.app.infra.idempotency.OpenWriteCommandService;
 import online.longlian.common.enumeration.IdempotencySource;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;

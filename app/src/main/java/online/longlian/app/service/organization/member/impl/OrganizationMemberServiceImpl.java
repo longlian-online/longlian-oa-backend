@@ -33,7 +33,7 @@ import online.longlian.app.pojo.bo.organization.member.OrgMemberChangeRoleParams
 import online.longlian.app.pojo.bo.organization.member.OrgAdminReviewApplicationParamsBO;
 import online.longlian.app.pojo.bo.common.PageResultBO;
 import online.longlian.app.pojo.entity.*;
-import online.longlian.app.service.app.mytask.ClaimedTaskLoadService;
+import online.longlian.app.usecase.mytask.ClaimedTaskLoadService;
 import online.longlian.app.infra.lock.LockService;
 import online.longlian.app.service.organization.member.OrganizationMemberService;
 import online.longlian.app.infra.otp.OneTimePasswordService;

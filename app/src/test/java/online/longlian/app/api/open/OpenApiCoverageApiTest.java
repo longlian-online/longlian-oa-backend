@@ -30,14 +30,14 @@ import online.longlian.app.mapper.ItemTaskNodeMapper;
 import online.longlian.app.mapper.ProjectMapper;
 import online.longlian.app.mapper.TaskInstanceMapper;
 import online.longlian.app.mapper.TaskSubmissionMapper;
-import online.longlian.app.service.app.mytask.impl.MyTaskServiceImpl;
+import online.longlian.app.usecase.mytask.impl.MyTaskServiceImpl;
 import online.longlian.app.service.workflow.task.TaskInstanceService;
 import online.longlian.app.service.auth.OpenApiKeyServiceImpl;
-import online.longlian.app.service.open.OpenProjectServiceImpl;
-import online.longlian.app.service.open.OpenTaskCommandServiceImpl;
-import online.longlian.app.service.open.OpenTaskQueryServiceImpl;
+import online.longlian.app.controller.open.OpenProjectService;
+import online.longlian.app.controller.open.OpenTaskCommandService;
+import online.longlian.app.controller.open.OpenTaskQueryService;
 import online.longlian.app.infra.ratelimit.OpenApiRateLimitService;
-import online.longlian.app.service.open.OpenTaskQueryService;
+import online.longlian.app.controller.open.OpenTaskQueryService;
 import online.longlian.common.enumeration.IdempotencySource;
 import org.junit.jupiter.api.Test;
 import org.redisson.api.RRateLimiter;
@@ -223,7 +223,7 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
         online.longlian.app.service.workflow.task.TaskInstanceReadSupport readSupport =
                 new online.longlian.app.service.workflow.task.TaskInstanceReadSupport(
                         taskInstanceMapper, taskSubmissionMapper, itemMapper, projectMapper);
-        OpenTaskQueryServiceImpl service = new OpenTaskQueryServiceImpl(taskInstanceService, readSupport);
+        OpenTaskQueryService service = new OpenTaskQueryService(taskInstanceService, readSupport);
 
         TaskInstance instance = TaskInstance.builder()
                 .id(1L).projectId(2L).itemId(3L).itemTaskNodeId(4L).revision(5L)
@@ -333,7 +333,7 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
     void shouldCoverNullResourceInProjectReadUrls() {
         var projectMapper = mock(ProjectMapper.class);
         var resourceService = mock(online.longlian.app.infra.storage.ResourceService.class);
-        OpenProjectServiceImpl service = new OpenProjectServiceImpl(projectMapper, resourceService);
+        OpenProjectService service = new OpenProjectService(projectMapper, resourceService);
 
         Project project = Project.builder().id(56002L).orgId(ORG_ID).title("空封面").creatorId(USER_ID)
                 .coverFileId(77L).build();
@@ -360,7 +360,7 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
         online.longlian.app.service.workflow.task.TaskInstanceReadSupport readSupport =
                 new online.longlian.app.service.workflow.task.TaskInstanceReadSupport(
                         taskInstanceMapper, taskSubmissionMapper, itemMapper, projectMapper);
-        OpenTaskCommandServiceImpl service = new OpenTaskCommandServiceImpl(taskInstanceService, readSupport);
+        OpenTaskCommandService service = new OpenTaskCommandService(taskInstanceService, readSupport);
 
         TaskInstance instance = TaskInstance.builder().id(1L).itemId(3L).projectId(2L).revision(5L).build();
         when(taskInstanceMapper.selectById(1L)).thenReturn(instance);
@@ -474,7 +474,7 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
         var otpServiceFactory = mock(online.longlian.app.infra.otp.OTPServiceFactory.class);
         var sessionService = mock(online.longlian.app.service.auth.session.SessionService.class);
         var tokenBlacklistService = mock(online.longlian.app.service.auth.TokenBlacklistService.class);
-        var adminReviewNotificationPublisher = mock(online.longlian.app.service.app.notification.AdminReviewNotificationPublisher.class);
+        var adminReviewNotificationPublisher = mock(online.longlian.app.usecase.notification.AdminReviewNotificationPublisher.class);
         var openApiKeyService = mock(online.longlian.app.service.auth.OpenApiKeyService.class);
         var profileHandler = new online.longlian.app.service.user.impl.UserProfileHandler(
                 organizationMapper, organizationMemberMapper, resourceService, userMapper, organizationMembershipService);
@@ -554,7 +554,7 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
         var itemAssembler = mock(online.longlian.app.service.workflow.item.impl.ItemAssembler.class);
         var projectService = mock(online.longlian.app.service.project.ProjectService.class);
         var organizationMembershipService = mock(online.longlian.app.service.organization.OrganizationMembershipService.class);
-        var inboxNotificationService = mock(online.longlian.app.service.app.notification.InboxNotificationService.class);
+        var inboxNotificationService = mock(online.longlian.app.usecase.notification.InboxNotificationService.class);
         var flowInitializer = new online.longlian.app.service.workflow.flow.ItemTaskFlowInitializer(
                 itemTaskFlowMapper, itemTaskNodeMapper, taskTemplateMapper, taskTemplateNodeMapper,
                 baseTaskMapper, taskInstanceMapper, Clock.systemDefaultZone(), projectService,

@@ -18,7 +18,6 @@ import online.longlian.app.pojo.vo.open.OpenReadUrlVO;
 import online.longlian.app.pojo.vo.open.OpenSubmissionVersionVO;
 import online.longlian.app.pojo.vo.open.OpenTaskDetailVO;
 import online.longlian.app.service.workflow.task.TaskInstanceService;
-import online.longlian.app.service.open.OpenTaskQueryService;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;

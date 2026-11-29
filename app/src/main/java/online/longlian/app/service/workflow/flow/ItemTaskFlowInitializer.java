@@ -24,7 +24,7 @@ import online.longlian.app.pojo.entity.ItemTaskNode;
 import online.longlian.app.pojo.entity.TaskInstance;
 import online.longlian.app.pojo.entity.TaskTemplate;
 import online.longlian.app.pojo.entity.TaskTemplateNode;
-import online.longlian.app.service.app.notification.InboxNotificationService;
+import online.longlian.app.usecase.notification.InboxNotificationService;
 import online.longlian.app.service.project.ProjectService;
 import online.longlian.app.service.organization.OrganizationMembershipService;
 import online.longlian.common.enumeration.InboxNotificationKind;

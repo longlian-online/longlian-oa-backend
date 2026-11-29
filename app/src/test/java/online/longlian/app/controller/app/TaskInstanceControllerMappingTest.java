@@ -10,9 +10,9 @@ import online.longlian.app.pojo.bo.workflow.task.TaskInstanceDetailResultBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskSubmissionVersionResultBO;
 import online.longlian.app.pojo.vo.app.TaskInstanceDetailVO;
 import online.longlian.app.pojo.vo.app.TaskSubmissionVersionVO;
-import online.longlian.app.service.app.mytask.MyTaskService;
+import online.longlian.app.usecase.mytask.MyTaskService;
 import online.longlian.app.service.workflow.task.TaskInstanceService;
-import online.longlian.app.service.app.taskplaza.TaskPlazaService;
+import online.longlian.app.usecase.taskplaza.TaskPlazaService;
 import online.longlian.app.service.workflow.basetask.BaseTaskService;
 import org.junit.jupiter.api.Test;
 

@@ -8,7 +8,7 @@ import online.longlian.app.pojo.bo.organization.member.OrgAdminApplicationInfoRe
 import online.longlian.app.pojo.bo.organization.member.OrgMemberInfoResultBO;
 import online.longlian.app.pojo.entity.GroupApplication;
 import online.longlian.app.pojo.entity.OrganizationMember;
-import online.longlian.app.service.app.mytask.ClaimedTaskLoadService;
+import online.longlian.app.usecase.mytask.ClaimedTaskLoadService;
 import online.longlian.app.service.user.UserSummaryResolver;
 import online.longlian.common.enumeration.ApplicationType;
 import org.springframework.stereotype.Component;

@@ -28,7 +28,7 @@ import online.longlian.app.pojo.bo.workflow.task.ItemStageNodeStatusBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskInstanceSubmitResultBO;
 import online.longlian.app.pojo.bo.notification.NotificationBatchCreateParamsBO;
 import online.longlian.app.pojo.bo.notification.NotificationCreateBO;
-import online.longlian.app.service.app.notification.InboxNotificationService;
+import online.longlian.app.usecase.notification.InboxNotificationService;
 import online.longlian.common.enumeration.InboxNotificationKind;
 import online.longlian.common.enumeration.TaskInstanceStatus;
 import online.longlian.app.pojo.entity.Item;

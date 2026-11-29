@@ -25,7 +25,7 @@ import online.longlian.app.pojo.bo.workflow.item.ItemReorderParamsBO;
 import online.longlian.app.pojo.bo.workflow.item.ItemSortUpdateBO;
 import online.longlian.app.pojo.bo.project.ProjectAccessResultBO;
 import online.longlian.app.service.workflow.flow.ItemTaskFlowInitializer;
-import online.longlian.app.service.app.notification.InboxNotificationService;
+import online.longlian.app.usecase.notification.InboxNotificationService;
 import online.longlian.app.service.project.ProjectService;
 import online.longlian.app.service.organization.OrganizationMembershipService;
 import online.longlian.app.pojo.bo.workflow.item.ItemCompleteParamsBO;

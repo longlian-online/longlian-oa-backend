@@ -19,7 +19,7 @@ import online.longlian.app.pojo.entity.ItemTaskFlow;
 import online.longlian.app.pojo.entity.ItemTaskNode;
 import online.longlian.app.pojo.entity.Project;
 import online.longlian.app.pojo.entity.TaskInstance;
-import online.longlian.app.service.app.notification.InboxNotificationService;
+import online.longlian.app.usecase.notification.InboxNotificationService;
 import online.longlian.app.service.project.PlanningAccessPolicy;
 import online.longlian.app.service.workflow.task.stage.StageUnlockPolicy;
 import online.longlian.app.infra.audit.UserOperationLogService;

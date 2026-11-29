@@ -15,7 +15,7 @@ import online.longlian.app.pojo.bo.notification.NotificationResultBO;
 import online.longlian.app.pojo.bo.notification.NotificationStatusParamsBO;
 import online.longlian.app.pojo.dto.app.NotificationListDTO;
 import online.longlian.app.pojo.vo.app.*;
-import online.longlian.app.service.app.notification.InboxNotificationService;
+import online.longlian.app.usecase.notification.InboxNotificationService;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 

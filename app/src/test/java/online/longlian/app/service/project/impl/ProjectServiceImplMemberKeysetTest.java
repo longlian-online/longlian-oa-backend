@@ -14,7 +14,7 @@ import online.longlian.app.pojo.bo.project.ProjectMemberSubmissionStatBO;
 import online.longlian.app.pojo.bo.common.OrganizationMemberDetailsResultBO;
 import online.longlian.app.pojo.entity.Project;
 import online.longlian.app.pojo.entity.ProjectWorkshop;
-import online.longlian.app.service.app.mytask.ClaimedTaskLoadService;
+import online.longlian.app.usecase.mytask.ClaimedTaskLoadService;
 import online.longlian.app.service.workflow.task.impl.ProjectMemberSubmissionStats;
 import online.longlian.app.service.project.PlanningAccessPolicy;
 import online.longlian.app.service.organization.OrganizationMembershipService;

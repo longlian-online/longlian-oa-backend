@@ -32,7 +32,7 @@ import online.longlian.app.pojo.bo.user.UserSwitchOrgParamsBO;
 import online.longlian.app.pojo.bo.user.UserSwitchOrgResultBO;
 import online.longlian.app.service.auth.TokenBlacklistService;
 import online.longlian.app.service.auth.session.SessionService;
-import online.longlian.app.service.app.notification.AdminReviewNotificationPublisher;
+import online.longlian.app.usecase.notification.AdminReviewNotificationPublisher;
 import online.longlian.app.service.organization.OrganizationMembershipService;
 import online.longlian.app.infra.otp.OTPServiceFactory;
 import online.longlian.app.infra.otp.OTPStrategyService;

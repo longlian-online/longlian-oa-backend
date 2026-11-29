@@ -25,7 +25,7 @@ import online.longlian.app.pojo.entity.GroupApplication;
 import online.longlian.app.pojo.entity.OneTimePassword;
 import online.longlian.app.pojo.entity.OrganizationJoinOtp;
 import online.longlian.app.pojo.entity.OrganizationMember;
-import online.longlian.app.service.app.mytask.ClaimedTaskLoadService;
+import online.longlian.app.usecase.mytask.ClaimedTaskLoadService;
 import online.longlian.app.infra.lock.LockService;
 import online.longlian.app.infra.otp.OneTimePasswordService;
 import online.longlian.app.infra.otp.OTPServiceFactory;

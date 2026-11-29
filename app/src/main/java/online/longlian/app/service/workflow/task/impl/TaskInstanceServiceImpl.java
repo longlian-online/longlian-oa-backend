@@ -24,7 +24,7 @@ import online.longlian.app.pojo.bo.workflow.task.TaskInstanceRejectResultBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskInstanceSubmitParamsBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskSubmissionVersionResultBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskSubmissionVersionsParamsBO;
-import online.longlian.app.service.app.notification.InboxNotificationService;
+import online.longlian.app.usecase.notification.InboxNotificationService;
 import online.longlian.app.service.project.ProjectService;
 import online.longlian.app.service.workflow.task.TaskInstanceService;
 import online.longlian.app.infra.audit.UserOperationLogService;

@@ -34,7 +34,7 @@ import online.longlian.app.service.project.PlanningAccessPolicy;
 import online.longlian.app.service.organization.OrganizationMembershipService;
 import online.longlian.app.service.project.type.ProjectTypeCustomFormService;
 import online.longlian.app.service.workflow.task.impl.ProjectMemberSubmissionStats;
-import online.longlian.app.service.app.mytask.ClaimedTaskLoadService;
+import online.longlian.app.usecase.mytask.ClaimedTaskLoadService;
 import online.longlian.app.pojo.entity.ProjectWorkshop;
 import online.longlian.app.infra.storage.ResourceService;
 import online.longlian.common.enumeration.Status;

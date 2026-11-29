@@ -31,8 +31,6 @@ import online.longlian.app.service.project.ProjectAttachmentService;
 import online.longlian.app.service.project.ProjectService;
 import online.longlian.app.pojo.bo.project.ProjectAttachmentDownloadParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectAttachmentListParamsBO;
-import online.longlian.app.service.open.OpenProjectItemService;
-import online.longlian.app.service.open.OpenProjectMemberService;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;

@@ -21,7 +21,7 @@ import online.longlian.app.pojo.entity.Organization;
 import online.longlian.app.pojo.entity.OrganizationJoinOtp;
 import online.longlian.app.pojo.entity.OrganizationMember;
 import online.longlian.app.pojo.entity.User;
-import online.longlian.app.service.app.notification.AdminReviewNotificationPublisher;
+import online.longlian.app.usecase.notification.AdminReviewNotificationPublisher;
 import online.longlian.app.infra.otp.OTPServiceFactory;
 import online.longlian.common.enumeration.ApplicationStatus;
 import online.longlian.common.enumeration.ApplicationType;

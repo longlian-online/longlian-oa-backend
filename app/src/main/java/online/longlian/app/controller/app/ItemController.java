@@ -25,7 +25,7 @@ import online.longlian.app.pojo.bo.workflow.item.ItemNodeCreateParamsBO;
 import online.longlian.app.pojo.dto.app.ProjectItemCreateDTO;
 import online.longlian.app.pojo.dto.app.ProjectItemListDTO;
 import online.longlian.app.pojo.dto.app.DeletionReasonDTO;
-import online.longlian.app.service.deletion.DeletionRequestService;
+import online.longlian.app.usecase.deletion.DeletionRequestService;
 import online.longlian.app.pojo.vo.app.ProjectItemListVO;
 import online.longlian.app.pojo.vo.app.ProjectItemNodeVO;
 import online.longlian.app.pojo.vo.common.PageResultVO;

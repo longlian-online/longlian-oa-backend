@@ -17,7 +17,6 @@ import online.longlian.app.pojo.dto.open.OpenTaskAbandonDTO;
 import online.longlian.app.pojo.dto.open.OpenTaskSubmitDTO;
 import online.longlian.app.pojo.vo.open.OpenTaskClaimVO;
 import online.longlian.app.pojo.vo.open.OpenTaskSubmitVO;
-import online.longlian.app.service.open.OpenTaskCommandService;
 import online.longlian.app.infra.idempotency.OpenWriteCommandService;
 import online.longlian.common.enumeration.IdempotencySource;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
