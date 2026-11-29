@@ -1,4 +1,4 @@
-package online.longlian.app.api.session;
+package online.longlian.app.api.app;
 
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
