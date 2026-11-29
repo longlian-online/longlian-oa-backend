@@ -5,11 +5,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /**
  * 企划域 API / 数据层测试造数夹具，统一封装高频基础表插入，减少测试类中的重复裸 SQL。
  */
-public class ProjectTestFixture {
+public class ProjectFixture {
 
     private final JdbcTemplate jdbcTemplate;
 
-    public ProjectTestFixture(JdbcTemplate jdbcTemplate) {
+    public ProjectFixture(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
     }
 

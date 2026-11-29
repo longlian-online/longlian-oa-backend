@@ -6,8 +6,8 @@ import io.restassured.response.Response;
 import io.restassured.response.ValidatableResponse;
 import io.restassured.specification.RequestSpecification;
 import lombok.extern.slf4j.Slf4j;
-import online.longlian.app.api.fixture.ProjectTestFixture;
-import online.longlian.app.api.fixture.WorkflowTestFixture;
+import online.longlian.app.api.fixture.ProjectFixture;
+import online.longlian.app.api.fixture.WorkflowFixture;
 import online.longlian.app.api.util.DatabaseCleanupUtil;
 import online.longlian.app.common.interceptor.OrganizationScopeInterceptor;
 import online.longlian.app.common.result.ResultCode;
@@ -326,12 +326,12 @@ public abstract class BaseApiTest {
         return Map.of("expiredAt", "2099-01-01 00:00:00");
     }
 
-    protected ProjectTestFixture projectFixture() {
-        return new ProjectTestFixture(jdbcTemplate);
+    protected ProjectFixture projectFixture() {
+        return new ProjectFixture(jdbcTemplate);
     }
 
-    protected WorkflowTestFixture workflowFixture() {
-        return new WorkflowTestFixture(jdbcTemplate);
+    protected WorkflowFixture workflowFixture() {
+        return new WorkflowFixture(jdbcTemplate);
     }
 
     protected ValidatableResponse assertSuccess(Response response) {

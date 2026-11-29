@@ -7,11 +7,11 @@ import java.time.LocalDateTime;
 /**
  * 工作流域 API / 数据层测试造数夹具，封装原子任务、项目、任务流、节点与任务实例的常用前置数据。
  */
-public class WorkflowTestFixture {
+public class WorkflowFixture {
 
     private final JdbcTemplate jdbcTemplate;
 
-    public WorkflowTestFixture(JdbcTemplate jdbcTemplate) {
+    public WorkflowFixture(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
     }
 

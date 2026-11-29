@@ -229,7 +229,7 @@ class UnboundResourceCleanupServiceTest {
         org.mockito.Mockito.when(localStorage.findContentLength("k3")).thenReturn(java.util.OptionalLong.empty());
         org.mockito.Mockito.when(localStorage.findContentLength("k4")).thenReturn(java.util.OptionalLong.of(20L));
         org.mockito.Mockito.when(localMapper.selectList(org.mockito.ArgumentMatchers.any()))
-                .thenReturn(java.util.List.of(), java.util.List.of(), java.util.List.of(fresh, failing, missingUnbound, recovered));
+                .thenReturn(List.of(), List.of(), List.of(fresh, failing, missingUnbound, recovered));
 
         localCleanup.cleanup(now);
         org.mockito.Mockito.verify(localMapper, org.mockito.Mockito.atLeast(4))
