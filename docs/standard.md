@@ -51,6 +51,10 @@
 16. **写边界严格，读聚合务实，端别裁剪留在 Controller**：写操作必须经由该表所属领域的 `service/` 完成；`controller/open/` 等入口层直接调用 `usecase/` 或 `service/` 并在同包内（必要时配合 package-private Assembler）完成响应字段裁剪，不在 `usecase/` 或 `service/` 中为端别新建透传服务。`usecase/` 下的复杂跨表只读聚合视图允许直接调用对应 Mapper 的语义化只读方法，不为避开 Mapper 在底层 `service/` 堆砌无业务含义的透传方法。
 17. **禁止继承 MyBatis Plus `ServiceImpl` / `IService`**：严禁使用 `com.baomidou.mybatisplus.extension.service.impl.ServiceImpl` 或 `IService`；业务层不得暴露底层通用 CRUD，也不得直接构造 `LambdaQueryWrapper` / `LambdaUpdateWrapper` 执行数据库操作。所有数据库读写均须封装在 Mapper 层，由业务层调用具有明确业务语义的 Mapper 方法（存量业务代码中少量残留的 `LambdaQueryWrapper` 在触及对应模块时顺手收敛至 Mapper 层，不在无关 PR 中大范围改动）。
 18. **`pojo/bo/` 按业务域组织与 XML 同步**：BO 随 `service/` / `usecase/` 按业务域分包存放，DTO 与 VO 仍按端别存放在 `pojo/dto/<端别>/`、`pojo/vo/<端别>/`；移动或重命名 BO 时须同步检查 `app/src/main/resources/mapper/*.xml` 中的 `resultType` 全限定名。
+19. **领域事件消费者的事务与外部 IO 边界**：
+    - `@EventListener` 默认在发布方**同线程、同事务**内同步执行；**严禁在同步 `@EventListener`（未标 `@Async`）中发起任何外部网络或远程 IO 调用**（如 HTTP 请求、Webhook 投递、发邮件、远程对象存储读写等），只允许做本地数据库写入，防止拖慢接口响应、拉长数据库事务或造成回滚不一致。
+    - 需要与业务强一致且触发外部动作时，在同步 `@EventListener` 中仅落库 `outbox_message`，由 `OutboxDispatcher` 在事务提交后异步投递。
+    - 仅需在事务提交后顺带触发外部动作、不要求 Outbox 级强一致时，使用 `@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)` 配合 `@Async` 执行。
 
 ## Mapper
 1. 所有数据库操作（查询、插入、更新、删除、计数、分页）必须在 Mapper 层实现，由 Service 层调用；Mapper 继承 MyBatis Plus 的 `BaseMapper<Entity>`，通过具有明确业务语义的方法对外提供数据访问能力。
