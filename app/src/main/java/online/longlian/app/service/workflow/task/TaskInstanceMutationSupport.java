@@ -69,8 +69,7 @@ class TaskInstanceMutationSupport {
     private final PlanningAccessPolicy planningAccessPolicy;
     private final PlatformTransactionManager transactionManager;
     private final InboxNotificationService inboxNotificationService;
-    private final DomainEventBus domainEventBus;
-    private final UserSummaryResolver userSummaryResolver;
+    private final TaskDomainEventPublisher taskDomainEventPublisher;
     private final Clock clock;
 
     boolean managesPlanning(Project project, Long userId) {
@@ -87,7 +86,7 @@ class TaskInstanceMutationSupport {
             TaskInstanceSubmitResultBO result = submit.apply(instance, project);
             Long actorId = validatedUserId != null ? validatedUserId : notifiedUserId;
             boolean isProxySubmit = validatedUserId != null;
-            publishTaskSubmitted(instance, project, result, actorId, isProxySubmit);
+            taskDomainEventPublisher.publishSubmitted(instance, project, result, actorId, isProxySubmit);
             recordProgressNotifications(instance, project, result, notifiedUserId);
             record.accept(instance, result);
             return null;
@@ -191,185 +190,32 @@ class TaskInstanceMutationSupport {
     }
 
     void publishTaskClaimed(TaskInstance instance, Project project, Long userId) {
-        Item item = itemMapper.selectById(instance.getItemId());
-        ItemTaskNode node = itemTaskNodeMapper.selectById(instance.getItemTaskNodeId());
-        String nickname = resolveNickname(userId);
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("project", DomainEventPayloads.projectRef(project.getId(), project.getTitle(), project.getCoverFileId()));
-        payload.put("item", DomainEventPayloads.itemRef(instance.getItemId(), item != null ? item.getTitle() : null));
-        payload.put("taskInstanceId", Long.toString(instance.getId()));
-        payload.put("nodeName", node != null ? node.getName() : null);
-        payload.put("assignee", DomainEventPayloads.userRef(userId, nickname));
-        payload.put("revision", nextRevision(instance));
-        domainEventBus.publish(DomainEvent.builder()
-                .orgId(project.getOrgId())
-                .eventType(WebhookEventCatalog.TASK_CLAIMED)
-                .actorId(userId)
-                .actorNickname(nickname)
-                .resourceType("task_instance")
-                .resourceId(instance.getId())
-                .payload(payload)
-                .occurredAt(LocalDateTime.now(clock))
-                .build());
+        taskDomainEventPublisher.publishClaimed(instance, project, userId);
     }
 
     void publishTaskAbandoned(TaskInstance instance, Project project, Long actorUserId, Long previousAssigneeId) {
-        Item item = itemMapper.selectById(instance.getItemId());
-        ItemTaskNode node = itemTaskNodeMapper.selectById(instance.getItemTaskNodeId());
-        Map<Long, UserSummaryBO> users = userSummaryResolver.resolveByIds(
-                previousAssigneeId != null ? List.of(actorUserId, previousAssigneeId) : List.of(actorUserId));
-        String actorNickname = nicknameFrom(users, actorUserId);
-        String prevNickname = nicknameFrom(users, previousAssigneeId);
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("project", DomainEventPayloads.projectRef(project.getId(), project.getTitle(), project.getCoverFileId()));
-        payload.put("item", DomainEventPayloads.itemRef(instance.getItemId(), item != null ? item.getTitle() : null));
-        payload.put("taskInstanceId", Long.toString(instance.getId()));
-        payload.put("nodeName", node != null ? node.getName() : null);
-        payload.put("previousAssignee", DomainEventPayloads.userRef(previousAssigneeId, prevNickname));
-        payload.put("revision", nextRevision(instance));
-        domainEventBus.publish(DomainEvent.builder()
-                .orgId(project.getOrgId())
-                .eventType(WebhookEventCatalog.TASK_ABANDONED)
-                .actorId(actorUserId)
-                .actorNickname(actorNickname)
-                .resourceType("task_instance")
-                .resourceId(instance.getId())
-                .payload(payload)
-                .occurredAt(LocalDateTime.now(clock))
-                .build());
+        taskDomainEventPublisher.publishAbandoned(instance, project, actorUserId, previousAssigneeId);
     }
 
     void publishTaskRejected(TaskInstance instance, Project project, Long actorUserId,
                              Long previousAssigneeId, TaskInstanceRejectResultBO result, String reviewComment) {
-        Item item = itemMapper.selectById(instance.getItemId());
-        ItemTaskNode node = itemTaskNodeMapper.selectById(instance.getItemTaskNodeId());
-        Map<Long, UserSummaryBO> users = userSummaryResolver.resolveByIds(
-                previousAssigneeId != null ? List.of(actorUserId, previousAssigneeId) : List.of(actorUserId));
-        String actorNickname = nicknameFrom(users, actorUserId);
-        String assigneeNickname = nicknameFrom(users, previousAssigneeId);
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("project", DomainEventPayloads.projectRef(project.getId(), project.getTitle(), project.getCoverFileId()));
-        payload.put("item", DomainEventPayloads.itemRef(instance.getItemId(), item != null ? item.getTitle() : null));
-        payload.put("taskInstanceId", Long.toString(instance.getId()));
-        payload.put("nodeName", node != null ? node.getName() : null);
-        payload.put("assignee", DomainEventPayloads.userRef(previousAssigneeId, assigneeNickname));
-        payload.put("submissionId", result.getSubmissionId() != null ? Long.toString(result.getSubmissionId()) : null);
-        payload.put("reviewComment", reviewComment);
-        payload.put("revision", nextRevision(instance));
-        domainEventBus.publish(DomainEvent.builder()
-                .orgId(project.getOrgId())
-                .eventType(WebhookEventCatalog.TASK_REJECTED)
-                .actorId(actorUserId)
-                .actorNickname(actorNickname)
-                .resourceType("task_instance")
-                .resourceId(instance.getId())
-                .payload(payload)
-                .occurredAt(result.getTriggeredAt())
-                .build());
-    }
-
-    private void publishTaskSubmitted(TaskInstance instance, Project project,
-                                      TaskInstanceSubmitResultBO result, Long actorUserId, boolean isProxySubmit) {
-        Item item = itemMapper.selectById(instance.getItemId());
-        ItemTaskNode node = itemTaskNodeMapper.selectById(instance.getItemTaskNodeId());
-        String actorNickname = resolveNickname(actorUserId);
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("project", DomainEventPayloads.projectRef(project.getId(), project.getTitle(), project.getCoverFileId()));
-        payload.put("item", DomainEventPayloads.itemRef(instance.getItemId(), item != null ? item.getTitle() : null));
-        payload.put("taskInstanceId", Long.toString(instance.getId()));
-        payload.put("nodeName", node != null ? node.getName() : null);
-        payload.put("submissionId", result.getSubmissionId() != null ? Long.toString(result.getSubmissionId()) : null);
-        payload.put("revision", nextRevision(instance));
-        payload.put("isProxySubmit", isProxySubmit);
-        domainEventBus.publish(DomainEvent.builder()
-                .orgId(project.getOrgId())
-                .eventType(WebhookEventCatalog.TASK_SUBMITTED)
-                .actorId(actorUserId)
-                .actorNickname(actorNickname)
-                .resourceType("task_instance")
-                .resourceId(instance.getId())
-                .payload(payload)
-                .occurredAt(result.getTriggeredAt())
-                .build());
+        taskDomainEventPublisher.publishRejected(instance, project, actorUserId, previousAssigneeId, result, reviewComment);
     }
 
     private void publishProgressEvents(TaskInstance instance, Project project, TaskInstanceSubmitResultBO result,
                                        Long actorUserId, List<ItemStageNodeStatusBO> beforeNodes,
                                        List<ItemStageNodeStatusBO> afterNodes, List<Long> unlockedNodeIds) {
-        Item item = itemMapper.selectById(instance.getItemId());
-        String actorNickname = resolveNickname(actorUserId);
         if (!unlockedNodeIds.isEmpty()) {
             List<TaskInstance> unlockedTasks = taskInstanceMapper.selectList(new LambdaQueryWrapper<TaskInstance>()
                     .eq(TaskInstance::getItemId, instance.getItemId())
                     .in(TaskInstance::getItemTaskNodeId, unlockedNodeIds));
-            Map<Long, ItemTaskNode> nodeMap = itemTaskNodeMapper.selectBatchIds(unlockedNodeIds).stream()
-                    .collect(java.util.stream.Collectors.toMap(ItemTaskNode::getId, n -> n));
-            List<Long> assigneeIds = unlockedTasks.stream()
-                    .map(TaskInstance::getAssigneeId)
-                    .filter(Objects::nonNull)
-                    .distinct()
-                    .toList();
-            Map<Long, UserSummaryBO> assignees = userSummaryResolver.resolveByIds(assigneeIds);
-            List<Map<String, Object>> taskRefs = unlockedTasks.stream().map(t -> {
-                Map<String, Object> ref = new LinkedHashMap<>();
-                ItemTaskNode n = nodeMap.get(t.getItemTaskNodeId());
-                ref.put("taskInstanceId", Long.toString(t.getId()));
-                ref.put("nodeName", n != null ? n.getName() : null);
-                ref.put("assignee", DomainEventPayloads.userRef(t.getAssigneeId(), nicknameFrom(assignees, t.getAssigneeId())));
-                return ref;
-            }).toList();
-            Map<String, Object> payload = new LinkedHashMap<>();
-            payload.put("project", DomainEventPayloads.projectRef(project.getId(), project.getTitle(), project.getCoverFileId()));
-            payload.put("item", DomainEventPayloads.itemRef(instance.getItemId(), item != null ? item.getTitle() : null));
-            payload.put("tasks", taskRefs);
-            payload.put("unlockedAt", result.getTriggeredAt().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
-            domainEventBus.publish(DomainEvent.builder()
-                    .orgId(project.getOrgId())
-                    .eventType(WebhookEventCatalog.TASK_UNLOCKED)
-                    .actorId(actorUserId)
-                    .actorNickname(actorNickname)
-                    .resourceType("item")
-                    .resourceId(instance.getItemId())
-                    .payload(payload)
-                    .occurredAt(result.getTriggeredAt())
-                    .build());
+            taskDomainEventPublisher.publishUnlocked(
+                    instance, project, unlockedTasks, unlockedNodeIds, actorUserId, result.getTriggeredAt());
         }
         if (!afterNodes.isEmpty() && afterNodes.stream().allMatch(node -> Boolean.TRUE.equals(node.getCompleted()))
                 && !beforeNodes.stream().allMatch(node -> Boolean.TRUE.equals(node.getCompleted()))) {
-            Map<String, Object> payload = new LinkedHashMap<>();
-            payload.put("project", DomainEventPayloads.projectRef(project.getId(), project.getTitle(), project.getCoverFileId()));
-            payload.put("item", DomainEventPayloads.itemRef(instance.getItemId(), item != null ? item.getTitle() : null));
-            payload.put("completedAt", result.getTriggeredAt().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
-            domainEventBus.publish(DomainEvent.builder()
-                    .orgId(project.getOrgId())
-                    .eventType(WebhookEventCatalog.ITEM_COMPLETED)
-                    .actorId(actorUserId)
-                    .actorNickname(actorNickname)
-                    .resourceType("item")
-                    .resourceId(instance.getItemId())
-                    .payload(payload)
-                    .occurredAt(result.getTriggeredAt())
-                    .build());
+            taskDomainEventPublisher.publishItemCompleted(instance, project, actorUserId, result.getTriggeredAt());
         }
-    }
-
-    private static long nextRevision(TaskInstance instance) {
-        return (instance.getRevision() != null ? instance.getRevision() : 0L) + 1L;
-    }
-
-    private String resolveNickname(Long userId) {
-        if (userId == null) {
-            return null;
-        }
-        return nicknameFrom(userSummaryResolver.resolveByIds(List.of(userId)), userId);
-    }
-
-    private static String nicknameFrom(Map<Long, UserSummaryBO> map, Long userId) {
-        if (userId == null || map == null) {
-            return null;
-        }
-        UserSummaryBO user = map.get(userId);
-        return user != null ? DomainEventPayloads.normalizeNickname(user.nickname()) : null;
     }
 
     private Project getAndValidateProject(TaskInstance instance, ItemTaskFlow flow, Long orgId, Long validatedUserId) {

@@ -327,8 +327,11 @@ public class ProjectService {
                 .userId(params.getCreatorId())
                 .orgId(params.getOrgId())
                 .build());
+        publishProjectCreatedEvent(project, projectType, params.getCreatorId(), now);
+    }
 
-        UserSummaryBO creator = userSummaryResolver.resolveByIds(List.of(params.getCreatorId())).get(params.getCreatorId());
+    private void publishProjectCreatedEvent(Project project, ProjectType projectType, Long creatorId, LocalDateTime occurredAt) {
+        UserSummaryBO creator = userSummaryResolver.resolveByIds(List.of(creatorId)).get(creatorId);
         String creatorNickname = creator != null ? DomainEventPayloads.normalizeNickname(creator.nickname()) : null;
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("projectId", Long.toString(project.getId()));
@@ -337,16 +340,16 @@ public class ProjectService {
             payload.put("coverFileId", Long.toString(project.getCoverFileId()));
         }
         payload.put("projectType", DomainEventPayloads.idNameRef(projectType.getId(), projectType.getName()));
-        payload.put("creator", DomainEventPayloads.userRef(params.getCreatorId(), creatorNickname));
+        payload.put("creator", DomainEventPayloads.userRef(creatorId, creatorNickname));
         domainEventBus.publish(DomainEvent.builder()
-                .orgId(params.getOrgId())
+                .orgId(project.getOrgId())
                 .eventType(WebhookEventCatalog.PROJECT_CREATED)
-                .actorId(params.getCreatorId())
+                .actorId(creatorId)
                 .actorNickname(creatorNickname)
                 .resourceType("project")
                 .resourceId(project.getId())
                 .payload(payload)
-                .occurredAt(now)
+                .occurredAt(occurredAt)
                 .build());
     }
 

@@ -258,25 +258,30 @@ public class ItemService {
             }
             return;
         }
+        publishItemCompletedEvent(item, params.getUserId(), now);
+    }
+
+    private void publishItemCompletedEvent(Item item, Long actorUserId, LocalDateTime occurredAt) {
         Project project = projectMapper.selectById(item.getProjectId());
-        if (project != null) {
-            UserSummaryBO actor = userSummaryResolver.resolveByIds(List.of(params.getUserId())).get(params.getUserId());
-            String actorNickname = actor != null ? DomainEventPayloads.normalizeNickname(actor.nickname()) : null;
-            Map<String, Object> payload = new java.util.LinkedHashMap<>();
-            payload.put("project", DomainEventPayloads.projectRef(project.getId(), project.getTitle(), project.getCoverFileId()));
-            payload.put("item", DomainEventPayloads.itemRef(item.getId(), item.getTitle()));
-            payload.put("completedAt", now.format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
-            domainEventBus.publish(DomainEvent.builder()
-                    .orgId(project.getOrgId())
-                    .eventType(WebhookEventCatalog.ITEM_COMPLETED)
-                    .actorId(params.getUserId())
-                    .actorNickname(actorNickname)
-                    .resourceType("item")
-                    .resourceId(item.getId())
-                    .payload(payload)
-                    .occurredAt(now)
-                    .build());
+        if (project == null) {
+            return;
         }
+        UserSummaryBO actor = userSummaryResolver.resolveByIds(List.of(actorUserId)).get(actorUserId);
+        String actorNickname = actor != null ? DomainEventPayloads.normalizeNickname(actor.nickname()) : null;
+        Map<String, Object> payload = new java.util.LinkedHashMap<>();
+        payload.put("project", DomainEventPayloads.projectRef(project.getId(), project.getTitle(), project.getCoverFileId()));
+        payload.put("item", DomainEventPayloads.itemRef(item.getId(), item.getTitle()));
+        payload.put("completedAt", occurredAt.format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
+        domainEventBus.publish(DomainEvent.builder()
+                .orgId(project.getOrgId())
+                .eventType(WebhookEventCatalog.ITEM_COMPLETED)
+                .actorId(actorUserId)
+                .actorNickname(actorNickname)
+                .resourceType("item")
+                .resourceId(item.getId())
+                .payload(payload)
+                .occurredAt(occurredAt)
+                .build());
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -382,30 +387,35 @@ public class ItemService {
                 .updatedAt(now)
                 .build();
         itemMapper.insert(item);
-        Project project = projectMapper.selectById(params.getProjectId());
-        if (project != null) {
-            TaskTemplate template = taskTemplateMapper.selectById(params.getTaskTemplateId());
-            UserSummaryBO creator = userSummaryResolver.resolveByIds(List.of(params.getCreatorId())).get(params.getCreatorId());
-            String creatorNickname = creator != null ? DomainEventPayloads.normalizeNickname(creator.nickname()) : null;
-            Map<String, Object> payload = new java.util.LinkedHashMap<>();
-            payload.put("project", DomainEventPayloads.projectRef(project.getId(), project.getTitle(), project.getCoverFileId()));
-            payload.put("itemId", Long.toString(item.getId()));
-            payload.put("title", item.getTitle());
-            payload.put("taskTemplate", DomainEventPayloads.idNameRef(
-                    params.getTaskTemplateId(), template != null ? template.getName() : null));
-            payload.put("creator", DomainEventPayloads.userRef(params.getCreatorId(), creatorNickname));
-            domainEventBus.publish(DomainEvent.builder()
-                    .orgId(project.getOrgId())
-                    .eventType(WebhookEventCatalog.ITEM_CREATED)
-                    .actorId(params.getCreatorId())
-                    .actorNickname(creatorNickname)
-                    .resourceType("item")
-                    .resourceId(item.getId())
-                    .payload(payload)
-                    .occurredAt(now)
-                    .build());
-        }
+        publishItemCreatedEvent(item, now);
         return item;
+    }
+
+    private void publishItemCreatedEvent(Item item, LocalDateTime occurredAt) {
+        Project project = projectMapper.selectById(item.getProjectId());
+        if (project == null) {
+            return;
+        }
+        TaskTemplate template = taskTemplateMapper.selectById(item.getTaskTemplateId());
+        UserSummaryBO creator = userSummaryResolver.resolveByIds(List.of(item.getCreatorId())).get(item.getCreatorId());
+        String creatorNickname = creator != null ? DomainEventPayloads.normalizeNickname(creator.nickname()) : null;
+        Map<String, Object> payload = new java.util.LinkedHashMap<>();
+        payload.put("project", DomainEventPayloads.projectRef(project.getId(), project.getTitle(), project.getCoverFileId()));
+        payload.put("itemId", Long.toString(item.getId()));
+        payload.put("title", item.getTitle());
+        payload.put("taskTemplate", DomainEventPayloads.idNameRef(
+                item.getTaskTemplateId(), template != null ? template.getName() : null));
+        payload.put("creator", DomainEventPayloads.userRef(item.getCreatorId(), creatorNickname));
+        domainEventBus.publish(DomainEvent.builder()
+                .orgId(project.getOrgId())
+                .eventType(WebhookEventCatalog.ITEM_CREATED)
+                .actorId(item.getCreatorId())
+                .actorNickname(creatorNickname)
+                .resourceType("item")
+                .resourceId(item.getId())
+                .payload(payload)
+                .occurredAt(occurredAt)
+                .build());
     }
 
     private void lockProjectCreator(Long projectId, Long userId, Long orgId) {

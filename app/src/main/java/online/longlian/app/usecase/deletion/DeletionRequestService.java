@@ -155,29 +155,32 @@ public class DeletionRequestService {
         }
         adminReviewNotificationPublisher.publish(orgId, InboxNotificationKind.DELETION_REQUEST,
                 request.getId(), request.getCreatedAt());
+        publishDeletionRequestedEvent(request, title);
+    }
 
-        Project project = projectMapper.selectById(projectId);
-        UserSummaryBO requester = userSummaryResolver.resolveByIds(List.of(userId)).get(userId);
+    private void publishDeletionRequestedEvent(DeletionRequest request, String fallbackProjectTitle) {
+        Project project = projectMapper.selectById(request.getProjectId());
+        UserSummaryBO requester = userSummaryResolver.resolveByIds(List.of(request.getRequesterId())).get(request.getRequesterId());
         String requesterNickname = requester != null ? DomainEventPayloads.normalizeNickname(requester.nickname()) : null;
         Map<String, Object> payload = new java.util.LinkedHashMap<>();
         payload.put("requestId", Long.toString(request.getId()));
-        payload.put("targetType", targetType == DeletionTargetType.PROJECT ? "project" : "item");
-        payload.put("targetId", Long.toString(targetId));
+        payload.put("targetType", request.getTargetType() == DeletionTargetType.PROJECT ? "project" : "item");
+        payload.put("targetId", Long.toString(request.getTargetId()));
         payload.put("project", project != null
                 ? DomainEventPayloads.projectRef(project.getId(), project.getTitle(), project.getCoverFileId())
-                : DomainEventPayloads.projectRef(projectId, title, null));
+                : DomainEventPayloads.projectRef(request.getProjectId(), fallbackProjectTitle, null));
         payload.put("targetTitle", request.getTargetTitle());
         payload.put("reason", request.getReason());
-        payload.put("requester", DomainEventPayloads.userRef(userId, requesterNickname));
+        payload.put("requester", DomainEventPayloads.userRef(request.getRequesterId(), requesterNickname));
         domainEventBus.publish(DomainEvent.builder()
-                .orgId(orgId)
+                .orgId(request.getOrgId())
                 .eventType(WebhookEventCatalog.DELETION_REQUESTED)
-                .actorId(userId)
+                .actorId(request.getRequesterId())
                 .actorNickname(requesterNickname)
                 .resourceType("deletion_request")
                 .resourceId(request.getId())
                 .payload(payload)
-                .occurredAt(now)
+                .occurredAt(request.getCreatedAt())
                 .build());
     }
 }

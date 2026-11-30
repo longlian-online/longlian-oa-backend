@@ -221,7 +221,10 @@ public class UserOnboardingHandler {
         }
         adminReviewNotificationPublisher.publish(application.getOrgId(), InboxNotificationKind.JOIN_APPLICATION,
                 application.getId(), application.getCreatedAt());
+        publishJoinAppliedEvent(application);
+    }
 
+    private void publishJoinAppliedEvent(GroupApplication application) {
         java.util.Map<String, Object> payload = new java.util.LinkedHashMap<>();
         payload.put("applicationId", Long.toString(application.getId()));
         payload.put("applicationType", application.getApplicationType() == ApplicationType.REGISTER ? "register" : "join");
