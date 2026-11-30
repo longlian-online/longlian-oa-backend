@@ -64,7 +64,12 @@ DomainEventBus (同事务内同步路由)
     "nickname": "小王"
   },
   "data": {
-    "project": { "id": "30001", "title": "某漫画汉化" },
+    "project": {
+      "id": "30001",
+      "title": "某漫画汉化",
+      "coverUrl": "https://cos.example.com/...?sign=...",
+      "coverUrlExpireAt": "2026-12-07 20:15:00"
+    },
     "item": { "id": "40002", "title": "第 12 话" },
     "taskInstanceId": "50008",
     "nodeName": "翻译",
@@ -77,7 +82,8 @@ DomainEventBus (同事务内同步路由)
 ```
 
 - **标识字段字符串化**：`eventId`、`orgId` 及所有资源 ID 统一序列化为字符串，避免外部 JS/TS 消费方解析 64 位整数时出现精度丢失。
-- **关联实体自描述（ID + 名称/昵称摘要）**：对于 `projectType`、`project`、`item`、`taskTemplate`、人员（`creator` / `assignee` / `previousAssignee` / `requester`）及枚举型字段（`applicationType` / `targetType`），统一携带 `{ "id": "...", "name": "..." }`（或 `{ "userId": "...", "nickname": "..." }`）及可读枚举名，**不暴露裸 `typeId` / `creatorId` 等孤立数字 ID**。消费方（如 QQ/Discord 播报机器人）无需额外回查 `/open/v1` 即可直接渲染消息；仅大字段（提交表单详情、附件读取链接等）按需回查 `/open/v1`。
+- **关联实体自描述（ID + 名称/昵称/封面摘要）**：对于 `projectType`、`project`、`item`、`taskTemplate`、人员（`creator` / `assignee` / `previousAssignee` / `requester`）及枚举型字段（`applicationType` / `targetType`），统一携带 `{ "id": "...", "name": "..." }`（或 `{ "userId": "...", "nickname": "..." }`）及可读枚举名，**不暴露裸 `typeId` / `creatorId` 等孤立数字 ID**。消费方（如 QQ/Discord 播报机器人）无需额外回查 `/open/v1` 即可直接渲染消息；仅大字段（提交表单详情、附件读取链接等）按需回查 `/open/v1`。
+- **企划封面 7 天预签名链接**：`project` 对象固定携带 `coverUrl` 与 `coverUrlExpireAt`（无封面时均为 `null`）。`domain_event` 中保存企划 `coverFileId` 引用，由 `OrgWebhookOutboxHandler` 在**实际投递（及重试/重放）时**调用 `ResourceService` 签发有效期 **7 天**的读取链接（使用原图封面而非缩略图，便于群机器人卡片展示），确保即使在重试期第 6 天投递成功，消费方拿到的仍是完整 7 天有效期的封面链接。
 - **时间格式**：沿用全站约定 `yyyy-MM-dd HH:mm:ss`（或按需统一 ISO-8601，需在开放文档中明确）。
 - **`actor` 口径**：系统自动触发（如前置阶段完成后自动解锁 `task.unlocked`）时 `actor` 可为 `null` 或标明触发动作人；用户无昵称时 `nickname` 显式为 `null`。
 
@@ -87,16 +93,16 @@ DomainEventBus (同事务内同步路由)
 
 | 事件类型 | 语义 | 触发锚点（现有 Service） | `data` 核心字段 |
 | --- | --- | --- | --- |
-| `task.claimed` | 任务被接取 | `TaskInstanceServiceImpl` / `TaskInstanceCommandHandler` | `project{id, title}`, `item{id, title}`, `taskInstanceId`, `nodeName`, `assignee{userId, nickname}`, `revision` |
-| `task.unlocked` | 前置并行组完成，后续节点解锁 | `TaskInstanceServiceImpl`（与 `TASK_READY` 通知同源） | `project{id, title}`, `item{id, title}`, `tasks[{taskInstanceId, nodeName, assignee}]`, `unlockedAt` |
-| `task.submitted` | 产生有效提交（含普通提交与代提交） | `TaskInstanceServiceImpl` | `project{id, title}`, `item{id, title}`, `taskInstanceId`, `nodeName`, `submissionId`, `versionNo`, `revision`, `isProxySubmit` |
-| `task.rejected` | 任务被打回 | `TaskInstanceServiceImpl`（与 `TASK_REJECTED` 通知同源） | `project{id, title}`, `item{id, title}`, `taskInstanceId`, `nodeName`, `assignee{userId, nickname}`, `submissionId`, `reviewComment`, `revision` |
-| `task.abandoned` | 接取人放弃任务 | `TaskInstanceServiceImpl` | `project{id, title}`, `item{id, title}`, `taskInstanceId`, `nodeName`, `previousAssignee{userId, nickname}`, `revision` |
-| `project.created` | 新建企划 | `ProjectServiceImpl` | `projectId`, `title`, `projectType{id, name}`, `creator{userId, nickname}` |
-| `item.created` | 新建项目 | `ItemServiceImpl` | `project{id, title}`, `itemId`, `title`, `taskTemplate{id, name}`, `creator{userId, nickname}` |
-| `item.completed` | 项目全部完成/标记完成 | `TaskInstanceServiceImpl` / `ItemServiceImpl`（与 `ITEM_COMPLETED` 同源） | `project{id, title}`, `item{id, title}`, `completedAt` |
+| `task.claimed` | 任务被接取 | `TaskInstanceServiceImpl` / `TaskInstanceCommandHandler` | `project{id, title, coverUrl, coverUrlExpireAt}`, `item{id, title}`, `taskInstanceId`, `nodeName`, `assignee{userId, nickname}`, `revision` |
+| `task.unlocked` | 前置并行组完成，后续节点解锁 | `TaskInstanceServiceImpl`（与 `TASK_READY` 通知同源） | `project{id, title, coverUrl, coverUrlExpireAt}`, `item{id, title}`, `tasks[{taskInstanceId, nodeName, assignee}]`, `unlockedAt` |
+| `task.submitted` | 产生有效提交（含普通提交与代提交） | `TaskInstanceServiceImpl` | `project{id, title, coverUrl, coverUrlExpireAt}`, `item{id, title}`, `taskInstanceId`, `nodeName`, `submissionId`, `versionNo`, `revision`, `isProxySubmit` |
+| `task.rejected` | 任务被打回 | `TaskInstanceServiceImpl`（与 `TASK_REJECTED` 通知同源） | `project{id, title, coverUrl, coverUrlExpireAt}`, `item{id, title}`, `taskInstanceId`, `nodeName`, `assignee{userId, nickname}`, `submissionId`, `reviewComment`, `revision` |
+| `task.abandoned` | 接取人放弃任务 | `TaskInstanceServiceImpl` | `project{id, title, coverUrl, coverUrlExpireAt}`, `item{id, title}`, `taskInstanceId`, `nodeName`, `previousAssignee{userId, nickname}`, `revision` |
+| `project.created` | 新建企划 | `ProjectServiceImpl` | `projectId`, `title`, `coverUrl`, `coverUrlExpireAt`, `projectType{id, name}`, `creator{userId, nickname}` |
+| `item.created` | 新建项目 | `ItemServiceImpl` | `project{id, title, coverUrl, coverUrlExpireAt}`, `itemId`, `title`, `taskTemplate{id, name}`, `creator{userId, nickname}` |
+| `item.completed` | 项目全部完成/标记完成 | `TaskInstanceServiceImpl` / `ItemServiceImpl`（与 `ITEM_COMPLETED` 同源） | `project{id, title, coverUrl, coverUrlExpireAt}`, `item{id, title}`, `completedAt` |
 | `member.join_applied` | 提交入组申请 | `UserServiceImpl`（与 `JOIN_APPLICATION` 同源） | `applicationId`, `applicationType`（如 `register` / `join`）, `username`, `nickname` |
-| `deletion.requested` | 提交企划/项目删除申请 | `DeletionRequestServiceImpl`（与 `DELETION_REQUEST` 同源） | `requestId`, `targetType`（`project` / `item`）, `targetId`, `project{id, title}`, `targetTitle`, `reason`, `requester{userId, nickname}` |
+| `deletion.requested` | 提交企划/项目删除申请 | `DeletionRequestServiceImpl`（与 `DELETION_REQUEST` 同源） | `requestId`, `targetType`（`project` / `item`）, `targetId`, `project{id, title, coverUrl, coverUrlExpireAt}`, `targetTitle`, `reason`, `requester{userId, nickname}` |
 
 ### 3. Java 抽象接口
 
@@ -144,7 +150,8 @@ CREATE TABLE `webhook_endpoint` (
   `url` varchar(500) NOT NULL COMMENT "投递地址（仅公网 HTTPS 443）",
   `secret_encrypted` varchar(255) NOT NULL COMMENT "HMAC-SHA256 签名密钥（AES-GCM 加密存储）",
   `status` tinyint NOT NULL DEFAULT 1 COMMENT "状态 1-启用 0-停用 2-连续失败熔断",
-  `consecutive_failures` int NOT NULL DEFAULT 0 COMMENT "连续终态失败次数",
+  `consecutive_failures` int NOT NULL DEFAULT 0 COMMENT "连续失败次数",
+  `first_failure_at` datetime NULL COMMENT "本轮连续失败首次发生时间，任一投递成功时清零",
   `last_delivered_at` datetime NULL COMMENT "最近一次投递时间",
   `last_status_code` int NULL COMMENT "最近一次 HTTP 状态码",
   `creator_id` bigint NOT NULL COMMENT "创建人ID",
@@ -206,10 +213,11 @@ CREATE TABLE `webhook_delivery` (
   - `domain_event` 保存不可变事件快照；`outbox_message` 负责通用异步调度、租约抢占与退避重试；`webhook_delivery` 负责面向组织管理员的**投递状态、耗时/状态码追踪与手动重放**。
   - 新增 `WebhookDeliveryCleanupTask`（走 `ScheduledTaskEngine`），按保留期（如 30 天）定期物理清理历史 `webhook_delivery` 与 `domain_event` 记录。
 
-### 5. `OutboxMessageType` 扩展
+### 5. `OutboxMessageType` 与重试策略扩展
 
 - 在 `OutboxMessageType` 枚举新增 `ORG_WEBHOOK(2, "组织 Webhook")`。
 - 新增 `OrgWebhookOutboxHandler implements OutboxHandler` 处理该类型消息。
+- **按类型区分 Outbox 重试策略**：在 `OutboxHandler` 上引入 `OutboxRetryPolicy`（默认保留 `INBOX_EMAIL` 原有的最多 5 次、`1m → 5m → 15m → 60m` 策略不变）；`ORG_WEBHOOK` 采用「**最长 7 天窗口 + 封顶 6 小时**」策略。
 
 ---
 
@@ -238,11 +246,13 @@ CREATE TABLE `webhook_delivery` (
 
 ### 3. 重试、跳过与自动熔断
 
-- **成功**：HTTP `200..299` → 更新 `webhook_delivery` 为 `SENT`，清零端点 `consecutive_failures`。
-- **可重试失败**：连接/读取超时、网络异常、HTTP `408` / `429` / `5xx` → 抛出普通 `RuntimeException`，由 `OutboxDispatcher` 按 `1m → 5m → 15m → 60m` 退避重试（最多 5 次）；耗尽后更新为 `FAILED`。
+- **成功**：HTTP `200..299` → 更新 `webhook_delivery` 为 `SENT`，清零端点 `consecutive_failures` 与 `first_failure_at`。
+- **可重试失败（最长 7 天，封顶每 6 小时）**：连接/读取超时、网络异常、HTTP `408` / `429` / `5xx` → 抛出普通 `RuntimeException`，由 `OutboxDispatcher` 按 `ORG_WEBHOOK` 专属退避序列调度：
+  - **退避间隔**：`1m → 5m → 15m → 60m → 3h → 6h → 6h ...`（第 6 次起封顶 **每 6 小时触发一次**）；
+  - **最长持续时间**：以 `outbox_message.created_at + 7 天` 为截止窗口；若下一次重试时间 `nextRetryAt` 超过 `created_at + 7 天`，则停止重试并将该条 `outbox_message` 与 `webhook_delivery` 标记为 `FAILED`。
 - **永久失败**：HTTP `4xx`（除 `408`/`429` 外）或 SSRF 校验拦截 → 抛出 `OutboxPermanentException`，立即停止重试并更新为 `FAILED`。
 - **跳过**：投递时发现端点已停用或已软删除 → 抛出 `OutboxSkipException`，更新为 `SKIPPED`。
-- **自动熔断**：某端点连续终态失败达到阈值（如 `consecutive_failures >= 20`）时，自动将端点状态置为 `2（连续失败熔断）` 并清除订阅缓存，暂停后续新事件入队，同时向组织管理员/所有者发送站内通知。管理员排查修复后可手动重新启用端点，并对失败记录执行重放。
+- **超过 7 天自动熔断**：每次失败记录 `first_failure_at`（若为空则写入当前时间）。当某端点**持续失败超过 7 天**（`now > first_failure_at + 7 天` 且期间无任何 `2xx` 成功）或单条消息因超过 7 天窗口终态失败时，自动将 `webhook_endpoint.status` 置为 `2（连续失败熔断）` 并清除订阅缓存，暂停后续新事件入队，同时向组织管理员/所有者发送站内通知。管理员排查修复后可手动重新启用端点，并对失败记录执行重放。
 
 ### 4. 调度延迟优化
 
