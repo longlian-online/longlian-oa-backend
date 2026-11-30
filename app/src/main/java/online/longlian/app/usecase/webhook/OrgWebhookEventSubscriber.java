@@ -5,8 +5,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.infra.event.DomainEvent;
-import online.longlian.app.infra.event.DomainEventSubscriber;
 import online.longlian.app.infra.outbox.OutboxService;
+import org.springframework.context.event.EventListener;
 import online.longlian.app.mapper.WebhookDeliveryMapper;
 import online.longlian.app.pojo.entity.OutboxMessage;
 import online.longlian.app.pojo.entity.WebhookDelivery;
@@ -26,7 +26,7 @@ import java.util.List;
  */
 @Component
 @RequiredArgsConstructor
-public class OrgWebhookEventSubscriber implements DomainEventSubscriber {
+public class OrgWebhookEventSubscriber {
 
     private final WebhookEndpointCache endpointCache;
     private final WebhookDeliveryMapper deliveryMapper;
@@ -34,7 +34,7 @@ public class OrgWebhookEventSubscriber implements DomainEventSubscriber {
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
-    @Override
+    @EventListener
     public void onEvent(DomainEvent event) {
         if (event.getOrgId() == null) {
             return;

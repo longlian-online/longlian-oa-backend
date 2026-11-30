@@ -8,18 +8,18 @@ import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
-class DomainEventBusImplTest {
+class DomainEventBusTest {
 
     @BeforeAll
     static void initTable() {
@@ -28,11 +28,11 @@ class DomainEventBusImplTest {
     }
 
     @Test
-    void shouldPersistDomainEventAndNotifySubscribers() {
+    void shouldPersistDomainEventAndPublishToSpringEventPublisher() {
         DomainEventMapper mapper = mock(DomainEventMapper.class);
-        DomainEventSubscriber subscriber = mock(DomainEventSubscriber.class);
+        ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
         Clock fixed = Clock.fixed(Instant.parse("2026-11-30T12:00:00Z"), ZoneOffset.UTC);
-        DomainEventBusImpl bus = new DomainEventBusImpl(mapper, List.of(subscriber), new ObjectMapper(), fixed);
+        DomainEventBus bus = new DomainEventBus(mapper, publisher, new ObjectMapper(), fixed);
 
         bus.publish(DomainEvent.builder()
                 .orgId(10L)
@@ -52,7 +52,7 @@ class DomainEventBusImplTest {
         assertThat(entityCaptor.getValue().getPayload()).contains("新企划");
 
         ArgumentCaptor<DomainEvent> eventCaptor = ArgumentCaptor.forClass(DomainEvent.class);
-        verify(subscriber).onEvent(eventCaptor.capture());
+        verify(publisher).publishEvent(eventCaptor.capture());
         assertThat(eventCaptor.getValue().getId()).isEqualTo(entityCaptor.getValue().getId());
     }
 }
