@@ -112,6 +112,110 @@ DomainEventBus (同事务内同步路由)
   1. 通过 `webhook_endpoint_event` 与 `webhook_endpoint` 读取当前 `orgId` 下订阅了 `event.getEventType()`（或通配符 `"*"`）且 `status = 1` 的端点（优先读 Redis 缓存，未命中查库回填，端点或订阅变更时主动失效缓存；Redis 故障时降级直查数据库）。
   2. 批量生成 `WebhookDelivery`（`PENDING`，关联 `domainEventId`）和 `OutboxMessage`（`type = ORG_WEBHOOK`，`dedupeKey = deliveryId`，`payload = {"deliveryId": ..., "orgId": ...}`）并写入。
 
+### 4. 核心类图
+
+```mermaid
+classDiagram
+    class DomainEvent {
+        +Long id
+        +Long orgId
+        +String eventType
+        +Long actorId
+        +String actorNickname
+        +String resourceType
+        +Long resourceId
+        +Map~String, Object~ payload
+        +LocalDateTime occurredAt
+    }
+
+    class DomainEventBus {
+        <<interface>>
+        +publish(DomainEvent event) void
+    }
+
+    class DomainEventBusImpl {
+        -DomainEventMapper domainEventMapper
+        -List~DomainEventSubscriber~ subscribers
+        +publish(DomainEvent event) void
+    }
+
+    class DomainEventSubscriber {
+        <<interface>>
+        +onEvent(DomainEvent event) void
+    }
+
+    class OrgWebhookEventSubscriber {
+        -WebhookEndpointService endpointService
+        -WebhookDeliveryService deliveryService
+        -OutboxService outboxService
+        +onEvent(DomainEvent event) void
+    }
+
+    class OutboxService {
+        <<interface>>
+        +enqueueAll(List~OutboxMessage~ messages) void
+    }
+
+    class OutboxDispatcher {
+        -Map~OutboxMessageType, OutboxHandler~ handlers
+        -OutboxMessageMapper mapper
+        -ExecutorService virtualThreadExecutor
+        +dispatch(LocalDateTime executeTime) void
+    }
+
+    class OutboxHandler {
+        <<interface>>
+        +type() OutboxMessageType
+        +retryPolicy() OutboxRetryPolicy
+        +deliver(OutboxMessage message, LocalDateTime executeTime) void
+    }
+
+    class OutboxRetryPolicy {
+        <<interface>>
+        +nextRetryAt(OutboxMessage message, LocalDateTime executeTime) Optional~LocalDateTime~
+    }
+
+    class OrgWebhookOutboxHandler {
+        -WebhookDeliveryService deliveryService
+        -WebhookEndpointService endpointService
+        -DomainEventMapper domainEventMapper
+        -ResourceService resourceService
+        -WebhookDeliveryClient deliveryClient
+        +type() OutboxMessageType
+        +retryPolicy() OutboxRetryPolicy
+        +deliver(OutboxMessage message, LocalDateTime executeTime) void
+    }
+
+    class WebhookDeliveryClient {
+        -WebhookSecretEncryptor secretEncryptor
+        +send(String url, String secretCiphertext, String eventType, String deliveryId, String body) WebhookHttpResult
+    }
+
+    class OrgWebhookController {
+        -WebhookEndpointService endpointService
+        -WebhookDeliveryService deliveryService
+        +list()
+        +create()
+        +update()
+        +rotateSecret()
+        +delete()
+        +testPing()
+        +listDeliveries()
+        +replayDelivery()
+    }
+
+    DomainEventBus <|.. DomainEventBusImpl
+    DomainEventBusImpl --> DomainEvent : persists
+    DomainEventBusImpl o-- DomainEventSubscriber : notifies
+    DomainEventSubscriber <|.. OrgWebhookEventSubscriber
+    OrgWebhookEventSubscriber --> OutboxService : enqueues
+    OutboxDispatcher o-- OutboxHandler : dispatches
+    OutboxHandler --> OutboxRetryPolicy : provides
+    OutboxHandler <|.. OrgWebhookOutboxHandler
+    OrgWebhookOutboxHandler --> WebhookDeliveryClient : sends via
+    OrgWebhookController --> OutboxService : replay enqueues
+```
+
 ---
 
 ## 四、数据模型设计（`db/schema.sql`）
