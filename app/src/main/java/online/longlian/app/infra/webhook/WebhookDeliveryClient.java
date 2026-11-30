@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import javax.net.SocketFactory;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SNIHostName;
 import javax.net.ssl.SSLParameters;
@@ -49,13 +50,18 @@ public class WebhookDeliveryClient {
         String host = uri.getHost();
         List<InetAddress> addresses = WebhookUrlValidator.resolveAndValidatePublicAddresses(host);
         InetAddress pinnedAddress = addresses.get(0);
+        HttpsURLConnection connection = (HttpsURLConnection) uri.toURL().openConnection();
+        return sendToConnection(connection, pinnedAddress, host, secretEncrypted, eventType, deliveryId, jsonBody);
+    }
 
+    WebhookHttpResult sendToConnection(HttpsURLConnection connection, InetAddress pinnedAddress, String host,
+                                       String secretEncrypted, String eventType, String deliveryId,
+                                       String jsonBody) throws IOException {
         String secret = secretEncryptor.decrypt(secretEncrypted);
         long timestamp = clock.instant().getEpochSecond();
         String signature = sign(secret, timestamp, jsonBody);
 
         long startNanos = System.nanoTime();
-        HttpsURLConnection connection = (HttpsURLConnection) uri.toURL().openConnection();
         connection.setInstanceFollowRedirects(false);
         connection.setRequestMethod("POST");
         connection.setDoOutput(true);
@@ -108,14 +114,14 @@ public class WebhookDeliveryClient {
         }
     }
 
-    private static final class PinnedAddressSslSocketFactory extends SSLSocketFactory {
+    static final class PinnedAddressSslSocketFactory extends SSLSocketFactory {
         private final SSLSocketFactory delegate;
         private final InetAddress pinnedAddress;
         private final String sniHost;
         private final int connectTimeoutMs;
 
-        private PinnedAddressSslSocketFactory(SSLSocketFactory delegate, InetAddress pinnedAddress,
-                                              String sniHost, int connectTimeoutMs) {
+        PinnedAddressSslSocketFactory(SSLSocketFactory delegate, InetAddress pinnedAddress,
+                                      String sniHost, int connectTimeoutMs) {
             this.delegate = delegate;
             this.pinnedAddress = pinnedAddress;
             this.sniHost = sniHost;
@@ -149,7 +155,7 @@ public class WebhookDeliveryClient {
 
         @Override
         public Socket createSocket(String host, int port, InetAddress localHost, int localPort) throws IOException {
-            Socket raw = new Socket();
+            Socket raw = SocketFactory.getDefault().createSocket();
             raw.bind(new InetSocketAddress(localHost, localPort));
             raw.connect(new InetSocketAddress(pinnedAddress, port), connectTimeoutMs);
             return configureSni((SSLSocket) delegate.createSocket(raw, sniHost, port, true));
@@ -166,7 +172,7 @@ public class WebhookDeliveryClient {
         }
 
         private Socket connectPinned(int port) throws IOException {
-            Socket raw = new Socket();
+            Socket raw = SocketFactory.getDefault().createSocket();
             raw.connect(new InetSocketAddress(pinnedAddress, port), connectTimeoutMs);
             return configureSni((SSLSocket) delegate.createSocket(raw, sniHost, port, true));
         }
