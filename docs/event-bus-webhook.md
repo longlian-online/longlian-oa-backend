@@ -39,6 +39,74 @@ DomainEventBus (同事务内同步路由)
                        └─ 回写 webhook_delivery 状态 / 退避重试 / 自动熔断
 ```
 
+### 整体交互时序图
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Admin as 组织管理员
+    actor Member as 组织成员
+    participant App as 业务 Service / OrgWebhookController
+    participant Bus as DomainEventBus & Subscriber
+    participant DB as MariaDB (业务表 / 事件 / Outbox)
+    participant Dispatch as OutboxDispatcher & Handler
+    participant Client as WebhookDeliveryClient
+    participant Receiver as 外部接收端 (Bot / 服务)
+    participant OpenAPI as /open/v1 开放接口
+
+    rect rgb(245, 247, 250)
+        Note over Admin,DB: 1. 端点配置阶段
+        Admin->>App: POST /orgadmin/webhooks (URL + 订阅事件)
+        App->>App: 校验 HTTPS 443 与非内网规则，生成 whsec_ 密钥
+        App->>DB: 写入 webhook_endpoint (AES-GCM 密文) + webhook_endpoint_event
+        App-->>Admin: 一次性返回明文密钥
+    end
+
+    rect rgb(240, 249, 255)
+        Note over Member,DB: 2. 业务触发与同事务落库
+        Member->>App: 执行业务操作 (如提交任务)
+        App->>DB: 更新业务表 (同一 @Transactional)
+        App->>Bus: publish(DomainEvent)
+        Bus->>DB: 写入 domain_event (不可变事件快照)
+        Bus->>DB: 匹配启用中订阅端点 (Redis 缓存 / 降级查库)
+        Bus->>DB: 写入 webhook_delivery (PENDING) + outbox_message (ORG_WEBHOOK)
+        App-->>Member: 立即返回业务成功 (不等待外部投递)
+    end
+
+    rect rgb(254, 249, 239)
+        Note over DB,OpenAPI: 3. 异步调度、安全投递与按需回查
+        Dispatch->>DB: OutboxDispatchTask 抢占到期租约 (PROCESSING)
+        Dispatch->>DB: 读取 webhook_delivery + domain_event + webhook_endpoint
+        Dispatch->>Dispatch: 调用 ResourceService 为企划封面签发 7 天 coverUrl
+        Dispatch->>Client: 发起投递 (虚拟线程并发)
+        Client->>Client: DNS 解析校验防 SSRF + IP 直连 + 禁用重定向
+        Client->>Receiver: POST 事件信封 (含 X-Longlian-Signature)
+        alt 响应 2xx
+            Receiver-->>Client: 200 OK
+            Client-->>Dispatch: 投递成功
+            Dispatch->>DB: 更新 delivery=SENT，清零连续失败与 first_failure_at
+            opt 需要完整提交详情或附件链接
+                Receiver->>OpenAPI: 带 X-Api-Key 回查 /open/v1/**
+                OpenAPI-->>Receiver: 返回详情 / 短期预签名文件链接
+            end
+        else 408 / 429 / 5xx / 网络超时
+            Receiver-->>Client: 超时或可重试错误
+            Dispatch->>DB: 记录 first_failure_at，退避重试 (1m→5m→15m→60m→3h→6h，最长 7 天)
+            opt 连续失败超过 7 天
+                Dispatch->>DB: 置 webhook_endpoint 为熔断状态并通知管理员
+            end
+        else 4xx (非 408/429) 或 SSRF 拦截
+            Dispatch->>DB: 标记 delivery=FAILED，停止重试
+        end
+    end
+
+    rect rgb(245, 245, 245)
+        Note over Admin,DB: 4. 排障与手动重放
+        Admin->>App: 查看投递日志 / 点击重放 failed 记录
+        App->>DB: 基于 domain_event 重新入队 outbox_message
+    end
+```
+
 ### 核心设计原则
 
 1. **同事务强一致（Zero Event Loss）**：事件路由与落库在业务 `@Transactional` 提交前完成（`OutboxService.enqueueAll` 使用 `Propagation.MANDATORY`）；业务异常回滚时事件同步回滚，不依赖纯内存 `@TransactionalEventListener(AFTER_COMMIT)` 后再写库。
