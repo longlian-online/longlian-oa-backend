@@ -1,4 +1,4 @@
-package online.longlian.app.usecase.webhook;
+package online.longlian.app.service.webhook;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.core.JsonProcessingException;

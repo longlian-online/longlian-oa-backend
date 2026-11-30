@@ -1,4 +1,4 @@
-package online.longlian.app.usecase.webhook;
+package online.longlian.app.service.webhook;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
@@ -11,7 +11,6 @@ import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.properties.WebhookProperties;
 import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.infra.lock.LockService;
-import online.longlian.common.service.DistributedLockService;
 import online.longlian.app.infra.outbox.OutboxService;
 import online.longlian.app.infra.webhook.WebhookDeliveryClient;
 import online.longlian.app.infra.webhook.WebhookEventCatalog;
@@ -23,21 +22,24 @@ import online.longlian.app.mapper.OutboxMessageMapper;
 import online.longlian.app.mapper.WebhookDeliveryMapper;
 import online.longlian.app.mapper.WebhookEndpointEventMapper;
 import online.longlian.app.mapper.WebhookEndpointMapper;
-import online.longlian.app.pojo.bo.common.PageParamsBO;
 import online.longlian.app.pojo.bo.common.PageResultBO;
+import online.longlian.app.pojo.bo.webhook.WebhookCreateParamsBO;
+import online.longlian.app.pojo.bo.webhook.WebhookDeliveryListParamsBO;
+import online.longlian.app.pojo.bo.webhook.WebhookDeliveryResultBO;
+import online.longlian.app.pojo.bo.webhook.WebhookEndpointResultBO;
+import online.longlian.app.pojo.bo.webhook.WebhookSecretResultBO;
+import online.longlian.app.pojo.bo.webhook.WebhookTestResultBO;
+import online.longlian.app.pojo.bo.webhook.WebhookUpdateParamsBO;
 import online.longlian.app.pojo.entity.DomainEvent;
 import online.longlian.app.pojo.entity.OutboxMessage;
 import online.longlian.app.pojo.entity.WebhookDelivery;
 import online.longlian.app.pojo.entity.WebhookEndpoint;
 import online.longlian.app.pojo.entity.WebhookEndpointEvent;
-import online.longlian.app.pojo.vo.orgadmin.OrgWebhookDeliveryVO;
-import online.longlian.app.pojo.vo.orgadmin.OrgWebhookEndpointVO;
-import online.longlian.app.pojo.vo.orgadmin.OrgWebhookSecretVO;
-import online.longlian.app.pojo.vo.orgadmin.OrgWebhookTestResultVO;
 import online.longlian.common.enumeration.OutboxMessageStatus;
 import online.longlian.common.enumeration.OutboxMessageType;
 import online.longlian.common.enumeration.WebhookDeliveryStatus;
 import online.longlian.common.enumeration.WebhookEndpointStatus;
+import online.longlian.common.service.DistributedLockService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -48,15 +50,18 @@ import java.io.IOException;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
+/**
+ * 组织级 Webhook 核心领域服务：端点配置维护、连通性测试、投递日志查询与手动重放。
+ */
 @Service
 @RequiredArgsConstructor
-public class OrgWebhookAdminService {
+public class OrgWebhookService {
 
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
@@ -69,13 +74,13 @@ public class OrgWebhookAdminService {
     private final WebhookEndpointCache endpointCache;
     private final WebhookSecretEncryptor secretEncryptor;
     private final WebhookDeliveryClient deliveryClient;
-    private final OrgWebhookOutboxHandler outboxHandler;
+    private final WebhookEnvelopeBuilder envelopeBuilder;
     private final LockService lockService;
     private final WebhookProperties properties;
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
-    public List<OrgWebhookEndpointVO> listEndpoints(Long orgId) {
+    public List<WebhookEndpointResultBO> listEndpoints(Long orgId) {
         List<WebhookEndpoint> endpoints = endpointMapper.selectList(
                 new LambdaQueryWrapper<WebhookEndpoint>()
                         .eq(WebhookEndpoint::getOrgId, orgId)
@@ -94,7 +99,7 @@ public class OrgWebhookAdminService {
                         WebhookEndpointEvent::getEndpointId,
                         Collectors.mapping(WebhookEndpointEvent::getEventType, Collectors.toList())));
 
-        return endpoints.stream().map(e -> OrgWebhookEndpointVO.builder()
+        return endpoints.stream().map(e -> WebhookEndpointResultBO.builder()
                 .id(e.getId())
                 .name(e.getName())
                 .url(e.getUrl())
@@ -110,9 +115,9 @@ public class OrgWebhookAdminService {
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public OrgWebhookSecretVO createEndpoint(Long orgId, Long creatorId, String name, String url, List<String> events) {
-        String normalizedUrl = validateUrl(url);
-        List<String> normalizedEvents = normalizeAndValidateEvents(events);
+    public WebhookSecretResultBO createEndpoint(WebhookCreateParamsBO params) {
+        String normalizedUrl = validateUrl(params.url());
+        List<String> normalizedEvents = normalizeAndValidateEvents(params.events());
 
         String secretPlaintext = secretEncryptor.generateSecret();
         String secretEncrypted = secretEncryptor.encrypt(secretPlaintext);
@@ -120,45 +125,44 @@ public class OrgWebhookAdminService {
         Long endpointId = IdWorker.getId();
 
         try (DistributedLockService.Lock ignored = lockService.tryAcquireOrThrow(
-                "webhook:create:" + orgId, 5, java.util.concurrent.TimeUnit.SECONDS)) {
+                "webhook:create:" + params.orgId(), 5, TimeUnit.SECONDS)) {
             long count = endpointMapper.selectCount(new LambdaQueryWrapper<WebhookEndpoint>()
-                    .eq(WebhookEndpoint::getOrgId, orgId));
+                    .eq(WebhookEndpoint::getOrgId, params.orgId()));
             if (count >= properties.getMaxEndpointsPerOrg()) {
                 throw new AppException(ResultCode.OPERATION_FAIL,
                         "每个组织最多配置 " + properties.getMaxEndpointsPerOrg() + " 个 Webhook 端点");
             }
             WebhookEndpoint endpoint = WebhookEndpoint.builder()
                     .id(endpointId)
-                    .orgId(orgId)
-                    .name(name.trim())
+                    .orgId(params.orgId())
+                    .name(params.name().trim())
                     .url(normalizedUrl)
                     .secretEncrypted(secretEncrypted)
                     .status(WebhookEndpointStatus.ENABLED)
                     .consecutiveFailures(0)
-                    .creatorId(creatorId)
+                    .creatorId(params.creatorId())
                     .createdAt(now)
                     .updatedAt(now)
                     .build();
             endpointMapper.insert(endpoint);
-            insertEndpointEvents(orgId, endpointId, normalizedEvents, now);
+            insertEndpointEvents(params.orgId(), endpointId, normalizedEvents, now);
         }
 
-        evictCacheAfterCommit(orgId);
-        return new OrgWebhookSecretVO(endpointId, secretPlaintext);
+        evictCacheAfterCommit(params.orgId());
+        return new WebhookSecretResultBO(endpointId, secretPlaintext);
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public void updateEndpoint(Long orgId, Long endpointId, String name, String url,
-                               List<String> events, Boolean enabled) {
-        WebhookEndpoint endpoint = requireOrgEndpoint(orgId, endpointId);
-        String normalizedUrl = validateUrl(url);
-        List<String> normalizedEvents = normalizeAndValidateEvents(events);
+    public void updateEndpoint(WebhookUpdateParamsBO params) {
+        WebhookEndpoint endpoint = requireOrgEndpoint(params.orgId(), params.endpointId());
+        String normalizedUrl = validateUrl(params.url());
+        List<String> normalizedEvents = normalizeAndValidateEvents(params.events());
         LocalDateTime now = LocalDateTime.now(clock);
 
         WebhookEndpointStatus nextStatus = endpoint.getStatus();
         boolean resetFailures = false;
-        if (enabled != null) {
-            if (enabled) {
+        if (params.enabled() != null) {
+            if (params.enabled()) {
                 nextStatus = WebhookEndpointStatus.ENABLED;
                 resetFailures = endpoint.getStatus() == WebhookEndpointStatus.CIRCUIT_OPEN;
             } else {
@@ -167,12 +171,12 @@ public class OrgWebhookAdminService {
         }
 
         LambdaUpdateWrapper<WebhookEndpoint> update = new LambdaUpdateWrapper<WebhookEndpoint>()
-                .set(WebhookEndpoint::getName, name.trim())
+                .set(WebhookEndpoint::getName, params.name().trim())
                 .set(WebhookEndpoint::getUrl, normalizedUrl)
                 .set(WebhookEndpoint::getStatus, nextStatus)
                 .set(WebhookEndpoint::getUpdatedAt, now)
-                .eq(WebhookEndpoint::getId, endpointId)
-                .eq(WebhookEndpoint::getOrgId, orgId);
+                .eq(WebhookEndpoint::getId, params.endpointId())
+                .eq(WebhookEndpoint::getOrgId, params.orgId());
         if (resetFailures) {
             update.set(WebhookEndpoint::getConsecutiveFailures, 0)
                     .set(WebhookEndpoint::getFirstFailureAt, null);
@@ -180,14 +184,14 @@ public class OrgWebhookAdminService {
         endpointMapper.update(null, update);
 
         endpointEventMapper.delete(new LambdaQueryWrapper<WebhookEndpointEvent>()
-                .eq(WebhookEndpointEvent::getOrgId, orgId)
-                .eq(WebhookEndpointEvent::getEndpointId, endpointId));
-        insertEndpointEvents(orgId, endpointId, normalizedEvents, now);
-        evictCacheAfterCommit(orgId);
+                .eq(WebhookEndpointEvent::getOrgId, params.orgId())
+                .eq(WebhookEndpointEvent::getEndpointId, params.endpointId()));
+        insertEndpointEvents(params.orgId(), params.endpointId(), normalizedEvents, now);
+        evictCacheAfterCommit(params.orgId());
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public OrgWebhookSecretVO rotateSecret(Long orgId, Long endpointId) {
+    public WebhookSecretResultBO rotateSecret(Long orgId, Long endpointId) {
         requireOrgEndpoint(orgId, endpointId);
         String secretPlaintext = secretEncryptor.generateSecret();
         String secretEncrypted = secretEncryptor.encrypt(secretPlaintext);
@@ -196,7 +200,7 @@ public class OrgWebhookAdminService {
                 .set(WebhookEndpoint::getUpdatedAt, LocalDateTime.now(clock))
                 .eq(WebhookEndpoint::getId, endpointId)
                 .eq(WebhookEndpoint::getOrgId, orgId));
-        return new OrgWebhookSecretVO(endpointId, secretPlaintext);
+        return new WebhookSecretResultBO(endpointId, secretPlaintext);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -209,7 +213,7 @@ public class OrgWebhookAdminService {
         evictCacheAfterCommit(orgId);
     }
 
-    public OrgWebhookTestResultVO testPing(Long orgId, Long endpointId, Long actorUserId) {
+    public WebhookTestResultBO testPing(Long orgId, Long endpointId, Long actorUserId) {
         WebhookEndpoint endpoint = requireOrgEndpoint(orgId, endpointId);
         LocalDateTime now = LocalDateTime.now(clock);
         Map<String, Object> envelope = new LinkedHashMap<>();
@@ -234,7 +238,7 @@ public class OrgWebhookAdminService {
                     WebhookEventCatalog.PING,
                     "ping_" + IdWorker.getId(),
                     body);
-            return OrgWebhookTestResultVO.builder()
+            return WebhookTestResultBO.builder()
                     .success(result.is2xx())
                     .httpStatus(result.statusCode())
                     .durationMs(result.durationMs())
@@ -242,22 +246,21 @@ public class OrgWebhookAdminService {
                     .errorMessage(result.is2xx() ? null : "HTTP " + result.statusCode())
                     .build();
         } catch (IllegalArgumentException | SecurityException | IOException exception) {
-            return OrgWebhookTestResultVO.builder()
+            return WebhookTestResultBO.builder()
                     .success(false)
                     .errorMessage(exception.getMessage())
                     .build();
         }
     }
 
-    public PageResultBO<OrgWebhookDeliveryVO> listDeliveries(
-            Long orgId, Long endpointId, WebhookDeliveryStatus status, String eventType, PageParamsBO pageParams) {
-        requireOrgEndpoint(orgId, endpointId);
-        Page<WebhookDelivery> page = new Page<>(pageParams.getPageNum(), pageParams.getPageSize());
+    public PageResultBO<WebhookDeliveryResultBO> listDeliveries(WebhookDeliveryListParamsBO params) {
+        requireOrgEndpoint(params.orgId(), params.endpointId());
+        Page<WebhookDelivery> page = new Page<>(params.page().getPageNum(), params.page().getPageSize());
         LambdaQueryWrapper<WebhookDelivery> query = new LambdaQueryWrapper<WebhookDelivery>()
-                .eq(WebhookDelivery::getOrgId, orgId)
-                .eq(WebhookDelivery::getEndpointId, endpointId)
-                .eq(status != null, WebhookDelivery::getStatus, status)
-                .eq(StringUtils.hasText(eventType), WebhookDelivery::getEventType, eventType)
+                .eq(WebhookDelivery::getOrgId, params.orgId())
+                .eq(WebhookDelivery::getEndpointId, params.endpointId())
+                .eq(params.status() != null, WebhookDelivery::getStatus, params.status())
+                .eq(StringUtils.hasText(params.eventType()), WebhookDelivery::getEventType, params.eventType())
                 .orderByDesc(WebhookDelivery::getId);
         Page<WebhookDelivery> result = deliveryMapper.selectPage(page, query);
         List<WebhookDelivery> records = result.getRecords();
@@ -268,10 +271,10 @@ public class OrgWebhookAdminService {
         Map<Long, DomainEvent> eventMap = domainEventMapper.selectBatchIds(eventIds).stream()
                 .collect(Collectors.toMap(DomainEvent::getId, e -> e));
 
-        List<OrgWebhookDeliveryVO> vos = records.stream().map(d -> {
+        List<WebhookDeliveryResultBO> list = records.stream().map(d -> {
             DomainEvent event = eventMap.get(d.getDomainEventId());
-            String envelopeJson = event != null ? outboxHandler.buildEnvelopeJson(event) : null;
-            return OrgWebhookDeliveryVO.builder()
+            String envelopeJson = event != null ? envelopeBuilder.buildEnvelopeJson(event) : null;
+            return WebhookDeliveryResultBO.builder()
                     .id(d.getId())
                     .endpointId(d.getEndpointId())
                     .eventId("evt_" + d.getDomainEventId())
@@ -288,7 +291,7 @@ public class OrgWebhookAdminService {
                     .payload(envelopeJson)
                     .build();
         }).toList();
-        return new PageResultBO<>(vos, result.getTotal());
+        return new PageResultBO<>(list, result.getTotal());
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -331,7 +334,7 @@ public class OrgWebhookAdminService {
         } else {
             String payloadJson;
             try {
-                payloadJson = objectMapper.writeValueAsString(new OrgWebhookOutboxPayload(deliveryId, orgId));
+                payloadJson = objectMapper.writeValueAsString(Map.of("deliveryId", deliveryId, "orgId", orgId));
             } catch (JsonProcessingException exception) {
                 throw new IllegalStateException("Webhook outbox payload 序列化失败", exception);
             }
@@ -382,17 +385,14 @@ public class OrgWebhookAdminService {
     }
 
     private void insertEndpointEvents(Long orgId, Long endpointId, List<String> events, LocalDateTime now) {
-        List<WebhookEndpointEvent> rows = new ArrayList<>(events.size());
         for (String eventType : events) {
-            WebhookEndpointEvent row = WebhookEndpointEvent.builder()
+            endpointEventMapper.insert(WebhookEndpointEvent.builder()
                     .id(IdWorker.getId())
                     .orgId(orgId)
                     .endpointId(endpointId)
                     .eventType(eventType)
                     .createdAt(now)
-                    .build();
-            endpointEventMapper.insert(row);
-            rows.add(row);
+                    .build());
         }
     }
 

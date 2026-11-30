@@ -10,6 +10,7 @@ import online.longlian.app.infra.outbox.OutboxService;
 import online.longlian.app.mapper.WebhookDeliveryMapper;
 import online.longlian.app.pojo.entity.OutboxMessage;
 import online.longlian.app.pojo.entity.WebhookDelivery;
+import online.longlian.app.service.webhook.WebhookEndpointCache;
 import online.longlian.common.enumeration.OutboxMessageStatus;
 import online.longlian.common.enumeration.OutboxMessageType;
 import online.longlian.common.enumeration.WebhookDeliveryStatus;

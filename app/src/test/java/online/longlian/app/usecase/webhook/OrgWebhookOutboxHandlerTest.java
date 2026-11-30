@@ -17,6 +17,8 @@ import online.longlian.app.pojo.entity.DomainEvent;
 import online.longlian.app.pojo.entity.OutboxMessage;
 import online.longlian.app.pojo.entity.WebhookDelivery;
 import online.longlian.app.pojo.entity.WebhookEndpoint;
+import online.longlian.app.service.webhook.WebhookEndpointCache;
+import online.longlian.app.service.webhook.WebhookEnvelopeBuilder;
 import online.longlian.common.enumeration.WebhookEndpointStatus;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
@@ -62,9 +64,11 @@ class OrgWebhookOutboxHandlerTest {
         endpointCache = mock(WebhookEndpointCache.class);
         resourceService = mock(ResourceService.class);
         deliveryClient = mock(WebhookDeliveryClient.class);
+        ObjectMapper mapper = new ObjectMapper();
         handler = new OrgWebhookOutboxHandler(
                 deliveryMapper, endpointMapper, domainEventMapper, endpointCache,
-                resourceService, deliveryClient, new WebhookProperties(), new ObjectMapper());
+                new WebhookEnvelopeBuilder(resourceService, mapper), deliveryClient,
+                new WebhookProperties(), mapper);
     }
 
     @Test
