@@ -64,19 +64,20 @@ DomainEventBus (同事务内同步路由)
     "nickname": "小王"
   },
   "data": {
-    "projectId": "30001",
-    "itemId": "40002",
+    "project": { "id": "30001", "title": "某漫画汉化" },
+    "item": { "id": "40002", "title": "第 12 话" },
     "taskInstanceId": "50008",
+    "nodeName": "翻译",
     "revision": 3,
     "submissionId": "60012",
     "versionNo": 2,
-    "nodeName": "翻译",
     "isProxySubmit": false
   }
 }
 ```
 
 - **标识字段字符串化**：`eventId`、`orgId` 及所有资源 ID 统一序列化为字符串，避免外部 JS/TS 消费方解析 64 位整数时出现精度丢失。
+- **关联实体自描述（ID + 名称/昵称摘要）**：对于 `projectType`、`project`、`item`、`taskTemplate`、人员（`creator` / `assignee` / `previousAssignee` / `requester`）及枚举型字段（`applicationType` / `targetType`），统一携带 `{ "id": "...", "name": "..." }`（或 `{ "userId": "...", "nickname": "..." }`）及可读枚举名，**不暴露裸 `typeId` / `creatorId` 等孤立数字 ID**。消费方（如 QQ/Discord 播报机器人）无需额外回查 `/open/v1` 即可直接渲染消息；仅大字段（提交表单详情、附件读取链接等）按需回查 `/open/v1`。
 - **时间格式**：沿用全站约定 `yyyy-MM-dd HH:mm:ss`（或按需统一 ISO-8601，需在开放文档中明确）。
 - **`actor` 口径**：系统自动触发（如前置阶段完成后自动解锁 `task.unlocked`）时 `actor` 可为 `null` 或标明触发动作人；用户无昵称时 `nickname` 显式为 `null`。
 
@@ -86,16 +87,16 @@ DomainEventBus (同事务内同步路由)
 
 | 事件类型 | 语义 | 触发锚点（现有 Service） | `data` 核心字段 |
 | --- | --- | --- | --- |
-| `task.claimed` | 任务被接取 | `TaskInstanceServiceImpl` / `TaskInstanceCommandHandler` | `projectId`, `itemId`, `taskInstanceId`, `assigneeId`, `revision` |
-| `task.unlocked` | 前置并行组完成，后续节点解锁 | `TaskInstanceServiceImpl`（与 `TASK_READY` 通知同源） | `projectId`, `itemId`, `taskInstanceIds[]`, `unlockedAt` |
-| `task.submitted` | 产生有效提交（含普通提交与代提交） | `TaskInstanceServiceImpl` | `projectId`, `itemId`, `taskInstanceId`, `submissionId`, `versionNo`, `revision`, `isProxySubmit` |
-| `task.rejected` | 任务被打回 | `TaskInstanceServiceImpl`（与 `TASK_REJECTED` 通知同源） | `projectId`, `itemId`, `taskInstanceId`, `submissionId`, `reviewComment`, `revision` |
-| `task.abandoned` | 接取人放弃任务 | `TaskInstanceServiceImpl` | `projectId`, `itemId`, `taskInstanceId`, `previousAssigneeId`, `revision` |
-| `project.created` | 新建企划 | `ProjectServiceImpl` | `projectId`, `typeId`, `title`, `creatorId` |
-| `item.created` | 新建项目 | `ItemServiceImpl` | `projectId`, `itemId`, `title`, `taskTemplateId` |
-| `item.completed` | 项目全部完成/标记完成 | `TaskInstanceServiceImpl` / `ItemServiceImpl`（与 `ITEM_COMPLETED` 同源） | `projectId`, `itemId`, `completedAt` |
-| `member.join_applied` | 提交入组申请 | `UserServiceImpl`（与 `JOIN_APPLICATION` 同源） | `applicationId`, `applicationType`, `username`, `nickname` |
-| `deletion.requested` | 提交企划/项目删除申请 | `DeletionRequestServiceImpl`（与 `DELETION_REQUEST` 同源） | `requestId`, `targetType`, `targetId`, `projectId`, `targetTitle`, `reason` |
+| `task.claimed` | 任务被接取 | `TaskInstanceServiceImpl` / `TaskInstanceCommandHandler` | `project{id, title}`, `item{id, title}`, `taskInstanceId`, `nodeName`, `assignee{userId, nickname}`, `revision` |
+| `task.unlocked` | 前置并行组完成，后续节点解锁 | `TaskInstanceServiceImpl`（与 `TASK_READY` 通知同源） | `project{id, title}`, `item{id, title}`, `tasks[{taskInstanceId, nodeName, assignee}]`, `unlockedAt` |
+| `task.submitted` | 产生有效提交（含普通提交与代提交） | `TaskInstanceServiceImpl` | `project{id, title}`, `item{id, title}`, `taskInstanceId`, `nodeName`, `submissionId`, `versionNo`, `revision`, `isProxySubmit` |
+| `task.rejected` | 任务被打回 | `TaskInstanceServiceImpl`（与 `TASK_REJECTED` 通知同源） | `project{id, title}`, `item{id, title}`, `taskInstanceId`, `nodeName`, `assignee{userId, nickname}`, `submissionId`, `reviewComment`, `revision` |
+| `task.abandoned` | 接取人放弃任务 | `TaskInstanceServiceImpl` | `project{id, title}`, `item{id, title}`, `taskInstanceId`, `nodeName`, `previousAssignee{userId, nickname}`, `revision` |
+| `project.created` | 新建企划 | `ProjectServiceImpl` | `projectId`, `title`, `projectType{id, name}`, `creator{userId, nickname}` |
+| `item.created` | 新建项目 | `ItemServiceImpl` | `project{id, title}`, `itemId`, `title`, `taskTemplate{id, name}`, `creator{userId, nickname}` |
+| `item.completed` | 项目全部完成/标记完成 | `TaskInstanceServiceImpl` / `ItemServiceImpl`（与 `ITEM_COMPLETED` 同源） | `project{id, title}`, `item{id, title}`, `completedAt` |
+| `member.join_applied` | 提交入组申请 | `UserServiceImpl`（与 `JOIN_APPLICATION` 同源） | `applicationId`, `applicationType`（如 `register` / `join`）, `username`, `nickname` |
+| `deletion.requested` | 提交企划/项目删除申请 | `DeletionRequestServiceImpl`（与 `DELETION_REQUEST` 同源） | `requestId`, `targetType`（`project` / `item`）, `targetId`, `project{id, title}`, `targetTitle`, `reason`, `requester{userId, nickname}` |
 
 ### 3. Java 抽象接口
 
