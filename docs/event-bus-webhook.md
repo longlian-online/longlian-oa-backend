@@ -23,8 +23,9 @@
    │ 1. 发布标准领域事件
    ▼
 DomainEventBus (同事务内同步路由)
-   ├─► 匹配本组织启用中的 webhook_endpoint (Redis 缓存，降级直查)
-   ├─► 写入 webhook_delivery (PENDING，保存完整 payload 快照)
+   ├─► 写入 domain_event (领域事件表，保存不可变事件快照)
+   ├─► 查 webhook_endpoint_event + webhook_endpoint 匹配订阅端点 (Redis 缓存，降级直查)
+   ├─► 写入 webhook_delivery (PENDING，关联 domain_event_id)
    └─► 写入 outbox_message (type = ORG_WEBHOOK, dedupeKey = deliveryId)
                                  │
                                  ▼ (事务提交后，OutboxDispatchTask 调度)
@@ -32,6 +33,7 @@ DomainEventBus (同事务内同步路由)
                                  │
                                  ▼
                      OrgWebhookOutboxHandler
+                       ├─ 读取 webhook_delivery + domain_event + webhook_endpoint
                        ├─ SSRF 校验 + DNS Pinning + 禁止重定向
                        ├─ HMAC-SHA256 签名 (X-Longlian-*)
                        └─ 回写 webhook_delivery 状态 / 退避重试 / 自动熔断
@@ -98,11 +100,10 @@ DomainEventBus (同事务内同步路由)
 ### 3. Java 抽象接口
 
 - `DomainEvent`：统一封装 `eventId`、`orgId`、`eventType`、`occurredAt`、`actor`、`data`。
-- `DomainEventBus`：`void publish(DomainEvent event)`，在当前事务内依次调用所有 `DomainEventSubscriber.onEvent(event)`。
+- `DomainEventBus`：`void publish(DomainEvent event)`，在当前事务内先将事件持久化到 `domain_event` 表，再依次调用所有 `DomainEventSubscriber.onEvent(event)`。
 - `OrgWebhookEventSubscriber`：
-  1. 读取当前 `orgId` 下启用中（`status = 1`）的 `webhook_endpoint` 列表（优先读 Redis 缓存，未命中查库回填，端点变更时主动失效缓存；Redis 故障时降级直查数据库）。
-  2. 过滤出 `events` 包含 `event.getEventType()` 或通配符 `"*"` 的端点。
-  3. 批量生成 `WebhookDelivery`（`PENDING`）和 `OutboxMessage`（`type = ORG_WEBHOOK`，`dedupeKey = deliveryId`，`payload = {"deliveryId": ..., "orgId": ...}`）并写入。
+  1. 通过 `webhook_endpoint_event` 与 `webhook_endpoint` 读取当前 `orgId` 下订阅了 `event.getEventType()`（或通配符 `"*"`）且 `status = 1` 的端点（优先读 Redis 缓存，未命中查库回填，端点或订阅变更时主动失效缓存；Redis 故障时降级直查数据库）。
+  2. 批量生成 `WebhookDelivery`（`PENDING`，关联 `domainEventId`）和 `OutboxMessage`（`type = ORG_WEBHOOK`，`dedupeKey = deliveryId`，`payload = {"deliveryId": ..., "orgId": ...}`）并写入。
 
 ---
 
@@ -110,7 +111,29 @@ DomainEventBus (同事务内同步路由)
 
 遵循 Atlas 声明式管理与无外键规范，落地时走 `db/schema.sql` → `./db/migrate.sh` → `generator` 流程。
 
-### 1. `webhook_endpoint` — 组织级 Webhook 订阅端点表
+### 1. `domain_event` — 领域事件表
+
+```sql
+CREATE TABLE `domain_event` (
+  `id` bigint NOT NULL COMMENT "事件ID（对外映射为 evt_<id>）",
+  `org_id` bigint NOT NULL COMMENT "所属组织ID",
+  `event_type` varchar(64) NOT NULL COMMENT "事件类型，如 task.submitted",
+  `actor_id` bigint NULL COMMENT "触发人ID（系统自动触发时为空）",
+  `actor_nickname` varchar(50) NULL COMMENT "触发人昵称快照",
+  `resource_type` varchar(32) NOT NULL COMMENT "主资源类型，如 task_instance / item / project",
+  `resource_id` bigint NOT NULL COMMENT "主资源ID",
+  `payload` json NOT NULL COMMENT "事件 data 快照（JSON对象）",
+  `occurred_at` datetime NOT NULL COMMENT "事件发生时间",
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  INDEX `idx_domain_event_org_created` (`org_id`, `created_at`, `id`),
+  INDEX `idx_domain_event_org_type` (`org_id`, `event_type`, `created_at`)
+) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "领域事件表（不可变事件流水）";
+```
+
+- **不可变事件流水**：事件一旦发生即落库保存不可变快照；同一事件命中多个 Webhook 端点时共享同一条 `domain_event`，不在每条投递记录中重复存储正文。同时为后续内部订阅者（审计、规则引擎等）提供统一事件源。
+
+### 2. `webhook_endpoint` — 组织级 Webhook 订阅端点表
 
 ```sql
 CREATE TABLE `webhook_endpoint` (
@@ -119,7 +142,6 @@ CREATE TABLE `webhook_endpoint` (
   `name` varchar(50) NOT NULL COMMENT "端点名称",
   `url` varchar(500) NOT NULL COMMENT "投递地址（仅公网 HTTPS 443）",
   `secret_encrypted` varchar(255) NOT NULL COMMENT "HMAC-SHA256 签名密钥（AES-GCM 加密存储）",
-  `events` json NOT NULL COMMENT "订阅事件列表，JSON 数组，如 [\"task.submitted\"]",
   `status` tinyint NOT NULL DEFAULT 1 COMMENT "状态 1-启用 0-停用 2-连续失败熔断",
   `consecutive_failures` int NOT NULL DEFAULT 0 COMMENT "连续终态失败次数",
   `last_delivered_at` datetime NULL COMMENT "最近一次投递时间",
@@ -136,16 +158,32 @@ CREATE TABLE `webhook_endpoint` (
 - **密钥保护**：因签名需使用密钥原文计算 HMAC，不能单向哈希，采用服务端配置主密钥做 AES-GCM 对称加密落库；管理接口永不回传密钥原文，仅在创建或轮换密钥时**一次性展示**（`whsec_` 前缀 + 32 字节随机串）。
 - **数量上限**：按组织限制启用/总端点数（配置项 `longlian.webhook.max-endpoints-per-org`，默认 10），防止单个组织配置过多端点放大投递负载。
 
-### 2. `webhook_delivery` — Webhook 投递记录与日志表
+### 3. `webhook_endpoint_event` — Webhook 端点订阅事件表
+
+```sql
+CREATE TABLE `webhook_endpoint_event` (
+  `id` bigint NOT NULL COMMENT "订阅关系ID",
+  `org_id` bigint NOT NULL COMMENT "所属组织ID",
+  `endpoint_id` bigint NOT NULL COMMENT "Webhook 端点ID",
+  `event_type` varchar(64) NOT NULL COMMENT "订阅的事件类型（如 task.submitted 或 *）",
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE INDEX `uk_webhook_endpoint_event` (`endpoint_id`, `event_type`),
+  INDEX `idx_webhook_endpoint_event_org_type` (`org_id`, `event_type`, `endpoint_id`)
+) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "Webhook 端点订阅事件表";
+```
+
+- **关系表替代 JSON**：订阅事件类型不以 JSON 数组存放在 `webhook_endpoint` 中，通过独立关系表与联合索引 `idx_webhook_endpoint_event_org_type` 直接检索订阅某事件的端点，编辑订阅时按端点全量 diff 或先删后插更新。
+
+### 4. `webhook_delivery` — Webhook 投递记录与日志表
 
 ```sql
 CREATE TABLE `webhook_delivery` (
   `id` bigint NOT NULL COMMENT "投递记录ID",
   `org_id` bigint NOT NULL COMMENT "所属组织ID",
   `endpoint_id` bigint NOT NULL COMMENT "目标端点ID",
-  `event_id` varchar(64) NOT NULL COMMENT "领域事件唯一ID",
-  `event_type` varchar(64) NOT NULL COMMENT "事件类型",
-  `payload` json NOT NULL COMMENT "完整事件信封快照，用于投递与手动重放",
+  `domain_event_id` bigint NOT NULL COMMENT "关联领域事件ID",
+  `event_type` varchar(64) NOT NULL COMMENT "冗余事件类型（便于投递日志按类型筛选）",
   `status` tinyint NOT NULL DEFAULT 1 COMMENT "1-PENDING 2-PROCESSING 3-SENT 4-FAILED 5-SKIPPED",
   `attempt_count` int NOT NULL DEFAULT 0 COMMENT "已尝试投递次数",
   `http_status` int NULL COMMENT "最近一次响应 HTTP 状态码",
@@ -157,17 +195,17 @@ CREATE TABLE `webhook_delivery` (
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
-  UNIQUE INDEX `uk_webhook_delivery_endpoint_event` (`endpoint_id`, `event_id`),
+  UNIQUE INDEX `uk_webhook_delivery_endpoint_event` (`endpoint_id`, `domain_event_id`),
   INDEX `idx_webhook_delivery_org_created` (`org_id`, `created_at`, `id`),
   INDEX `idx_webhook_delivery_endpoint_status` (`endpoint_id`, `status`, `created_at`)
 ) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "Webhook 投递记录表";
 ```
 
-- **双表协同原因**：
-  - `outbox_message` 负责通用异步调度、租约抢占与退避重试；`webhook_delivery` 负责面向组织管理员的**投递日志、耗时/状态码追踪、Payload 快照与手动重放**。
-  - 新增 `WebhookDeliveryCleanupTask`（走 `ScheduledTaskEngine`），按保留期（如 30 天）定期物理清理历史投递记录。
+- **三表协同原因**：
+  - `domain_event` 保存不可变事件快照；`outbox_message` 负责通用异步调度、租约抢占与退避重试；`webhook_delivery` 负责面向组织管理员的**投递状态、耗时/状态码追踪与手动重放**。
+  - 新增 `WebhookDeliveryCleanupTask`（走 `ScheduledTaskEngine`），按保留期（如 30 天）定期物理清理历史 `webhook_delivery` 与 `domain_event` 记录。
 
-### 3. `OutboxMessageType` 扩展
+### 5. `OutboxMessageType` 扩展
 
 - 在 `OutboxMessageType` 枚举新增 `ORG_WEBHOOK(2, "组织 Webhook")`。
 - 新增 `OrgWebhookOutboxHandler implements OutboxHandler` 处理该类型消息。
@@ -241,7 +279,7 @@ CREATE TABLE `webhook_delivery` (
 
 ## 七、分期实施建议
 
-1. **PR 1（基础设施与模型）**：`db/schema.sql` 新增 `webhook_endpoint`、`webhook_delivery` + Atlas 迁移 + `generator` 生成；`DomainEventBus` 抽象、`WebhookDeliveryClient`（含 SSRF/DNS Pinning/HMAC 签名单测）、`OutboxDispatcher` 虚拟线程并发优化与 `OrgWebhookOutboxHandler`。
+1. **PR 1（基础设施与模型）**：`db/schema.sql` 新增 `domain_event`、`webhook_endpoint`、`webhook_endpoint_event`、`webhook_delivery` + Atlas 迁移 + `generator` 生成；`DomainEventBus` 抽象、`WebhookDeliveryClient`（含 SSRF/DNS Pinning/HMAC 签名单测）、`OutboxDispatcher` 虚拟线程并发优化与 `OrgWebhookOutboxHandler`。
 2. **PR 2（业务事件埋点）**：在任务流转、企划/项目创建与完成、入组申请、删除申请等 Service 中接入 `domainEventBus.publish(...)`，补齐单元与 API 集成测试。
 3. **PR 3（管理端 API 与前端 UI）**：`OrgWebhookController`（CRUD、Ping、日志、重放）+ 前端组织管理「Webhook」页面。
 
