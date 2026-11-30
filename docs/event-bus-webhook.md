@@ -1,18 +1,15 @@
 # 事件总线与组织级 Webhook 技术设计
 
-本文件是实现设计，围绕 [issue #2](https://github.com/longlian-online/longlian-oa-dev/issues/2) 中「事件总线与组织级 Webhook」给出落地方案。若后续在 `docs/requirements.md` 固化需求基线，实现与基线冲突时以基线为准。
+本文件说明「事件总线与组织级 Webhook」的架构、数据模型、投递协议与安全边界。
 
 ---
 
 ## 一、背景与定位
 
-当前系统已具备 `/open/v1` 开放接口（`X-Api-Key` 认证、游标分页、`updatedSince` 增量拉取、写接口幂等保护）以及基于 `outbox_message` + `ScheduledTaskEngine`（`OutboxDispatchTask`）的异步投递底座，但尚无统一领域事件总线与组织级 Webhook 订阅能力：
-
-- **轮询痛点**：外部机器人（QQ / Discord）及自动化脚本只能定时轮询 `updatedSince`，存在延迟且易触发 1 分钟限流窗口。
+- **轮询痛点**：外部机器人（QQ / Discord）及自动化脚本定时轮询 `/open/v1` 接口存在延迟，且易触发限流窗口。
 - **能力边界**：
-  - 本方案聚焦**组织级事件订阅与异步投递**，推轻量事件载荷（`eventId` + 资源 ID + 核心摘要），消费方按需回查 `/open/v1/**` 获取完整详情与短期预签名文件链接。
-  - 替代 `docs/requirements.md` 中未落地的「任务节点 Webhook」，统一收口为「组织级 Webhook + 事件订阅」，并沿用既定的 `X-Longlian-*` 签名协议与 SSRF 防护口径。
-  - 不引入独立消息队列（RabbitMQ / Kafka），复用既有 MariaDB Outbox 与 Java 21 虚拟线程基础设施。
+  - 本方案提供**领域事件总线**与**组织级 Webhook 事件订阅/异步投递**，推送轻量事件载荷（`eventId` + 资源 ID + 核心摘要），消费方按需回查 `/open/v1/**` 获取完整详情与短期预签名文件链接。
+  - 复用既有 MariaDB Outbox（`outbox_message` + `ScheduledTaskEngine`）与 Java 21 虚拟线程基础设施，不引入独立消息队列（RabbitMQ / Kafka）。
 
 ---
 
@@ -109,9 +106,9 @@ sequenceDiagram
 
 ### 核心设计原则
 
-1. **同事务强一致（Zero Event Loss）**：事件路由与落库在业务 `@Transactional` 提交前完成（`OutboxService.enqueueAll` 使用 `Propagation.MANDATORY`）；业务异常回滚时事件同步回滚，不依赖纯内存 `@TransactionalEventListener(AFTER_COMMIT)` 后再写库。
-2. **订阅解耦**：业务 Service 只面向 `DomainEventBus.publish(event)`，不感知具体有哪些组织端点或内部消费者；后续新增审计、自动化规则引擎或外部插件时，只需新增 `DomainEventSubscriber` 实现。
-3. **异步隔离与队头防阻塞**：投递走 `OutboxDispatcher`，不阻塞主业务请求；`OutboxDispatcher` 同一批次内的多条消息投递使用虚拟线程并发执行，避免单个慢 Webhook 端点拖慢同批次 `INBOX_EMAIL` 投递。
+1. **同事务强一致（Zero Event Loss）**：事件路由与落库在业务 `@Transactional` 提交前完成（`DomainEventBus.publish` 与 `OutboxService.enqueueAll` 均使用 `Propagation.MANDATORY`）；业务异常回滚时事件同步回滚，不依赖纯内存 `@TransactionalEventListener(AFTER_COMMIT)` 后再写库。
+2. **订阅解耦与外部 IO 隔离**：业务层只调用 `DomainEventBus.publish(event)`，内部通过 Spring `ApplicationEventPublisher` 同步广播 `DomainEvent`；消费者使用 `@EventListener` 在同事务内仅做本地 DB 写入（如落 `outbox_message`），严禁在同步监听器中直接发起外部网络或远程 IO。
+3. **异步隔离与队头防阻塞**：投递走 `OutboxDispatcher`，不阻塞主业务请求；`OutboxDispatcher` 同一批次内的多条消息投递使用虚拟线程并发执行，避免单个慢 Webhook 端点拖慢同批次其他 Outbox 任务。
 
 ---
 
@@ -159,25 +156,25 @@ sequenceDiagram
 
 > **术语说明**：系统内「企划」对应 `project` 表，「项目」对应 `item` 表。事件命名按实体精确区分 `project.*` 与 `item.*`，与 `/open/v1/projects/{id}/items` 保持一致。
 
-| 事件类型 | 语义 | 触发锚点（现有 Service） | `data` 核心字段 |
+| 事件类型 | 语义 | 触发锚点 | `data` 核心字段 |
 | --- | --- | --- | --- |
-| `task.claimed` | 任务被接取 | `TaskInstanceServiceImpl` / `TaskInstanceCommandHandler` | `project{id, title, coverUrl, coverUrlExpireAt}`, `item{id, title}`, `taskInstanceId`, `nodeName`, `assignee{userId, nickname}`, `revision` |
-| `task.unlocked` | 前置并行组完成，后续节点解锁 | `TaskInstanceServiceImpl`（与 `TASK_READY` 通知同源） | `project{id, title, coverUrl, coverUrlExpireAt}`, `item{id, title}`, `tasks[{taskInstanceId, nodeName, assignee}]`, `unlockedAt` |
-| `task.submitted` | 产生有效提交（含普通提交与代提交） | `TaskInstanceServiceImpl` | `project{id, title, coverUrl, coverUrlExpireAt}`, `item{id, title}`, `taskInstanceId`, `nodeName`, `submissionId`, `versionNo`, `revision`, `isProxySubmit` |
-| `task.rejected` | 任务被打回 | `TaskInstanceServiceImpl`（与 `TASK_REJECTED` 通知同源） | `project{id, title, coverUrl, coverUrlExpireAt}`, `item{id, title}`, `taskInstanceId`, `nodeName`, `assignee{userId, nickname}`, `submissionId`, `reviewComment`, `revision` |
-| `task.abandoned` | 接取人放弃任务 | `TaskInstanceServiceImpl` | `project{id, title, coverUrl, coverUrlExpireAt}`, `item{id, title}`, `taskInstanceId`, `nodeName`, `previousAssignee{userId, nickname}`, `revision` |
-| `project.created` | 新建企划 | `ProjectServiceImpl` | `projectId`, `title`, `coverUrl`, `coverUrlExpireAt`, `projectType{id, name}`, `creator{userId, nickname}` |
-| `item.created` | 新建项目 | `ItemServiceImpl` | `project{id, title, coverUrl, coverUrlExpireAt}`, `itemId`, `title`, `taskTemplate{id, name}`, `creator{userId, nickname}` |
-| `item.completed` | 项目全部完成/标记完成 | `TaskInstanceServiceImpl` / `ItemServiceImpl`（与 `ITEM_COMPLETED` 同源） | `project{id, title, coverUrl, coverUrlExpireAt}`, `item{id, title}`, `completedAt` |
-| `member.join_applied` | 提交入组申请 | `UserServiceImpl`（与 `JOIN_APPLICATION` 同源） | `applicationId`, `applicationType`（如 `register` / `join`）, `username`, `nickname` |
-| `deletion.requested` | 提交企划/项目删除申请 | `DeletionRequestServiceImpl`（与 `DELETION_REQUEST` 同源） | `requestId`, `targetType`（`project` / `item`）, `targetId`, `project{id, title, coverUrl, coverUrlExpireAt}`, `targetTitle`, `reason`, `requester{userId, nickname}` |
+| `task.claimed` | 任务被接取 | `TaskDomainEventPublisher`（由 `TaskInstanceMutationSupport` 调用） | `project{id, title, coverUrl, coverUrlExpireAt}`, `item{id, title}`, `taskInstanceId`, `nodeName`, `assignee{userId, nickname}`, `revision` |
+| `task.unlocked` | 前置并行组完成，后续节点解锁 | `TaskDomainEventPublisher` | `project{id, title, coverUrl, coverUrlExpireAt}`, `item{id, title}`, `tasks[{taskInstanceId, nodeName, assignee}]`, `unlockedAt` |
+| `task.submitted` | 产生有效提交（含普通提交与代提交） | `TaskDomainEventPublisher` | `project{id, title, coverUrl, coverUrlExpireAt}`, `item{id, title}`, `taskInstanceId`, `nodeName`, `submissionId`, `versionNo`, `revision`, `isProxySubmit` |
+| `task.rejected` | 任务被打回 | `TaskDomainEventPublisher` | `project{id, title, coverUrl, coverUrlExpireAt}`, `item{id, title}`, `taskInstanceId`, `nodeName`, `assignee{userId, nickname}`, `submissionId`, `reviewComment`, `revision` |
+| `task.abandoned` | 接取人放弃任务 | `TaskDomainEventPublisher` | `project{id, title, coverUrl, coverUrlExpireAt}`, `item{id, title}`, `taskInstanceId`, `nodeName`, `previousAssignee{userId, nickname}`, `revision` |
+| `project.created` | 新建企划 | `ProjectService` | `projectId`, `title`, `coverUrl`, `coverUrlExpireAt`, `projectType{id, name}`, `creator{userId, nickname}` |
+| `item.created` | 新建项目 | `ItemService` | `project{id, title, coverUrl, coverUrlExpireAt}`, `itemId`, `title`, `taskTemplate{id, name}`, `creator{userId, nickname}` |
+| `item.completed` | 项目全部完成/标记完成 | `TaskDomainEventPublisher` / `ItemService` | `project{id, title, coverUrl, coverUrlExpireAt}`, `item{id, title}`, `completedAt` |
+| `member.join_applied` | 提交入组申请 | `UserOnboardingHandler` | `applicationId`, `applicationType`（如 `register` / `join`）, `username`, `nickname` |
+| `deletion.requested` | 提交企划/项目删除申请 | `DeletionRequestService` | `requestId`, `targetType`（`project` / `item`）, `targetId`, `project{id, title, coverUrl, coverUrlExpireAt}`, `targetTitle`, `reason`, `requester{userId, nickname}` |
 
-### 3. Java 抽象接口
+### 3. Java 核心组件
 
-- `DomainEvent`：统一封装 `eventId`、`orgId`、`eventType`、`occurredAt`、`actor`、`data`。
-- `DomainEventBus`：`void publish(DomainEvent event)`，在当前事务内先将事件持久化到 `domain_event` 表，再依次调用所有 `DomainEventSubscriber.onEvent(event)`。
-- `OrgWebhookEventSubscriber`：
-  1. 通过 `webhook_endpoint_event` 与 `webhook_endpoint` 读取当前 `orgId` 下订阅了 `event.getEventType()`（或通配符 `"*"`）且 `status = 1` 的端点（优先读 Redis 缓存，未命中查库回填，端点或订阅变更时主动失效缓存；Redis 故障时降级直查数据库）。
+- `DomainEvent`：统一封装 `id`、`orgId`、`eventType`、`actorId`、`actorNickname`、`resourceType`、`resourceId`、`payload`、`occurredAt`。
+- `DomainEventBus`：`infra/event` 具体类；`publish(DomainEvent event)` 在当前事务内先将事件持久化到 `domain_event` 表，再通过 Spring `ApplicationEventPublisher.publishEvent(persisted)` 同步通知订阅者。
+- `OrgWebhookEventSubscriber`（`usecase/webhook`）：通过 `@EventListener` 监听 `DomainEvent`：
+  1. 借助 `WebhookEndpointCache` 读取当前 `orgId` 下订阅了 `event.getEventType()`（或通配符 `"*"`）且 `status = ENABLED` 的端点（优先读 Redis 缓存，未命中查库回填，端点或订阅变更时主动失效缓存；Redis 故障时降级直查数据库）。
   2. 批量生成 `WebhookDelivery`（`PENDING`，关联 `domainEventId`）和 `OutboxMessage`（`type = ORG_WEBHOOK`，`dedupeKey = deliveryId`，`payload = {"deliveryId": ..., "orgId": ...}`）并写入。
 
 ### 4. 核心类图
@@ -197,30 +194,19 @@ classDiagram
     }
 
     class DomainEventBus {
-        <<interface>>
-        +publish(DomainEvent event) void
-    }
-
-    class DomainEventBusImpl {
         -DomainEventMapper domainEventMapper
-        -List~DomainEventSubscriber~ subscribers
+        -ApplicationEventPublisher eventPublisher
         +publish(DomainEvent event) void
-    }
-
-    class DomainEventSubscriber {
-        <<interface>>
-        +onEvent(DomainEvent event) void
     }
 
     class OrgWebhookEventSubscriber {
-        -WebhookEndpointService endpointService
-        -WebhookDeliveryService deliveryService
+        -WebhookEndpointCache endpointCache
+        -WebhookDeliveryMapper deliveryMapper
         -OutboxService outboxService
         +onEvent(DomainEvent event) void
     }
 
     class OutboxService {
-        <<interface>>
         +enqueueAll(List~OutboxMessage~ messages) void
     }
 
@@ -244,10 +230,10 @@ classDiagram
     }
 
     class OrgWebhookOutboxHandler {
-        -WebhookDeliveryService deliveryService
-        -WebhookEndpointService endpointService
+        -WebhookDeliveryMapper deliveryMapper
+        -WebhookEndpointMapper endpointMapper
         -DomainEventMapper domainEventMapper
-        -ResourceService resourceService
+        -WebhookEnvelopeBuilder envelopeBuilder
         -WebhookDeliveryClient deliveryClient
         +type() OutboxMessageType
         +retryPolicy() OutboxRetryPolicy
@@ -259,29 +245,38 @@ classDiagram
         +send(String url, String secretCiphertext, String eventType, String deliveryId, String body) WebhookHttpResult
     }
 
+    class OrgWebhookService {
+        +listEndpoints(Long orgId)
+        +createEndpoint(...)
+        +updateEndpoint(...)
+        +rotateSecret(...)
+        +deleteEndpoint(...)
+        +testEndpoint(...)
+        +listDeliveries(...)
+        +replayDelivery(...)
+    }
+
     class OrgWebhookController {
-        -WebhookEndpointService endpointService
-        -WebhookDeliveryService deliveryService
+        -OrgWebhookService orgWebhookService
         +list()
         +create()
         +update()
         +rotateSecret()
         +delete()
-        +testPing()
+        +test()
         +listDeliveries()
         +replayDelivery()
     }
 
-    DomainEventBus <|.. DomainEventBusImpl
-    DomainEventBusImpl --> DomainEvent : persists
-    DomainEventBusImpl o-- DomainEventSubscriber : notifies
-    DomainEventSubscriber <|.. OrgWebhookEventSubscriber
+    DomainEventBus --> DomainEvent : persists & publishes
+    DomainEventBus ..> OrgWebhookEventSubscriber : "@EventListener"
     OrgWebhookEventSubscriber --> OutboxService : enqueues
     OutboxDispatcher o-- OutboxHandler : dispatches
     OutboxHandler --> OutboxRetryPolicy : provides
     OutboxHandler <|.. OrgWebhookOutboxHandler
     OrgWebhookOutboxHandler --> WebhookDeliveryClient : sends via
-    OrgWebhookController --> OutboxService : replay enqueues
+    OrgWebhookController --> OrgWebhookService : delegates
+    OrgWebhookService --> OutboxService : replay enqueues
 ```
 
 ---
@@ -383,7 +378,7 @@ CREATE TABLE `webhook_delivery` (
 
 - **三表协同原因**：
   - `domain_event` 保存不可变事件快照；`outbox_message` 负责通用异步调度、租约抢占与退避重试；`webhook_delivery` 负责面向组织管理员的**投递状态、耗时/状态码追踪与手动重放**。
-  - 新增 `WebhookDeliveryCleanupTask`（走 `ScheduledTaskEngine`），按保留期（如 30 天）定期物理清理历史 `webhook_delivery` 与 `domain_event` 记录。
+  - 新增 `WebhookCleanupTask`（走 `ScheduledTaskEngine`），按保留期（如 30 天）定期物理清理历史 `webhook_delivery` 与 `domain_event` 记录。
 
 ### 5. `OutboxMessageType` 与重试策略扩展
 
@@ -426,17 +421,15 @@ CREATE TABLE `webhook_delivery` (
 - **跳过**：投递时发现端点已停用或已软删除 → 抛出 `OutboxSkipException`，更新为 `SKIPPED`。
 - **超过 7 天自动熔断**：每次失败记录 `first_failure_at`（若为空则写入当前时间）。当某端点**持续失败超过 7 天**（`now > first_failure_at + 7 天` 且期间无任何 `2xx` 成功）或单条消息因超过 7 天窗口终态失败时，自动将 `webhook_endpoint.status` 置为 `2（连续失败熔断）` 并清除订阅缓存，暂停后续新事件入队，同时向组织管理员/所有者发送站内通知。管理员排查修复后可手动重新启用端点，并对失败记录执行重放。
 
-### 4. 调度延迟优化
+### 4. 调度与并发执行
 
-- 当前 `OutboxDispatchTask` 每 15 秒执行一次且单线程串行 `deliver()`。建议：
-  - `OutboxDispatcher` 同一批次内的多条消息先分别完成数据库租约抢占，再通过虚拟线程并发执行 `handler.deliver(...)`，最后各自回写结果；
-  - 可将 `OutboxDispatchTask` 调度间隔调整为 5 秒（配合分布式锁防止多节点重复拉取），满足群机器人准实时播报体验。
+- `OutboxDispatcher` 对同一批次内抢占成功的待投递消息使用 Java 21 虚拟线程并发执行 `handler.deliver(...)`，并在各自独立事务中完成租约抢占（`claim`）与终态回写（`finish`），避免长耗时 HTTP 请求占用数据库连接或阻塞同批次其他消息。
 
 ---
 
-## 六、管理端接口与前端设计
+## 六、管理端接口
 
-### 1. 后端接口（`controller/orgadmin/OrgWebhookController`）
+### 后端接口（`controller/orgadmin/OrgWebhookController`）
 
 沿用 `orgadmin` 规范（`X-Org-Id` + `@PreAuthorize` 校验 `OWNER` / `ADMIN`），所有操作严格校验 `endpoint.orgId == currentOrgId`：
 
@@ -451,26 +444,10 @@ CREATE TABLE `webhook_delivery` (
 | `GET /orgadmin/webhooks/{id}/deliveries` | 分页查看投递日志（支持按 `status`、`eventType` 筛选） |
 | `POST /orgadmin/webhooks/deliveries/{deliveryId}/replay` | 手动重放单条 `FAILED` / `SKIPPED` 投递记录（重新入队 `outbox_message`） |
 
-### 2. 前端界面（`longlian-oa-frontend/src/pages/dashboard/org-admin/`）
-
-在组织管理侧边栏新增「Webhook」管理页面：
-- **端点列表**：展示名称、URL、订阅事件标签、状态（启用 / 停用 / 熔断告警）、最近投递状态码与时间；提供「测试连通性」「编辑」「投递日志」「轮换密钥」「启用/停用」「删除」操作。
-- **创建/编辑弹窗**：事件类型分组多选（任务流转 / 企划与项目 / 组织治理）；创建或轮换密钥后弹出一次性复制弹窗（复用 `OpenAPI 密钥` 的一次性展示交互）。
-- **投递日志抽屉**：展示时间、事件类型、`eventId`、状态徽章、HTTP 状态码、耗时；支持展开查看 Payload 快照与响应摘要，失败/跳过记录支持一键「重放」。
-
 ---
 
-## 七、分期实施建议
-
-1. **PR 1（基础设施与模型）**：`db/schema.sql` 新增 `domain_event`、`webhook_endpoint`、`webhook_endpoint_event`、`webhook_delivery` + Atlas 迁移 + `generator` 生成；`DomainEventBus` 抽象、`WebhookDeliveryClient`（含 SSRF/DNS Pinning/HMAC 签名单测）、`OutboxDispatcher` 虚拟线程并发优化与 `OrgWebhookOutboxHandler`。
-2. **PR 2（业务事件埋点）**：在任务流转、企划/项目创建与完成、入组申请、删除申请等 Service 中接入 `domainEventBus.publish(...)`，补齐单元与 API 集成测试。
-3. **PR 3（管理端 API 与前端 UI）**：`OrgWebhookController`（CRUD、Ping、日志、重放）+ 前端组织管理「Webhook」页面。
-
----
-
-## 八、已确认决策
+## 七、已确认决策
 
 1. **事件命名对齐**：严格按照系统实体拆分，区分 `project.*`（企划）与 `item.*`（项目）。
 2. **密钥生成方式**：由服务端随机生成 `whsec_` 前缀密钥，创建与轮换时一次性返回明文，服务端 AES-GCM 加密存储。
-3. **与任务节点 Webhook 的关系**：由「组织级 Webhook + 事件订阅」统一替代 `docs/requirements.md` 中未落地的原子任务节点 Webhook，不再在原子任务/工作流节点上单独配置 Webhook；后续落地需求基线时同步清理 `docs/requirements.md` 中节点级 Webhook 描述。
-4. **群机器人 `@人` 扩展**：本期暂不做成员外部账号标识（QQ / Discord ID）映射，事件仅透出 `userId` 与 `nickname`。
+3. **群机器人 `@人` 扩展**：本期暂不做成员外部账号标识（QQ / Discord ID）映射，事件仅透出 `userId` 与 `nickname`。
