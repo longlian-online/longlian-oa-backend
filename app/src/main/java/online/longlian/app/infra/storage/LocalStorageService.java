@@ -78,6 +78,13 @@ public class LocalStorageService implements StorageService {
         return buildLocalResourceUrl(key) + "&expires=" + signed.expires() + "&signature=" + signed.signature();
     }
 
+    @Override
+    public String getResourceReadUrl(String key, long ttlSeconds) {
+        long expires = Math.addExact(java.time.Instant.now().getEpochSecond(), ttlSeconds);
+        LocalFileReadParamsBO signed = signer.sign(key, expires);
+        return buildLocalResourceUrl(key) + "&expires=" + signed.expires() + "&signature=" + signed.signature();
+    }
+
     /** 本地存储地址为签名 key，不携带文件名；任务附件原文件名还原由对象存储链路承接。 */
     @Override
     public String getResourceReadUrl(String key, String fileName) {

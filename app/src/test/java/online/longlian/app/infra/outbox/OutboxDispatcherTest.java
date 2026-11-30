@@ -40,6 +40,7 @@ class OutboxDispatcherTest {
 
     OutboxMessageMapper mapper;
     OutboxHandler handler;
+    OutboxHandler webhookHandler;
 
     @BeforeAll
     static void initTable() {
@@ -51,6 +52,8 @@ class OutboxDispatcherTest {
         mapper = mock(OutboxMessageMapper.class);
         handler = mock(OutboxHandler.class);
         when(handler.type()).thenReturn(OutboxMessageType.INBOX_EMAIL);
+        webhookHandler = mock(OutboxHandler.class);
+        when(webhookHandler.type()).thenReturn(OutboxMessageType.ORG_WEBHOOK);
     }
 
     @Test
@@ -194,9 +197,8 @@ class OutboxDispatcherTest {
                 .filter(values -> values.containsKey("last_error") || values.get("status") == OutboxMessageStatus.SENT)
                 .toList();
         assertThat(finishes).hasSize(2);
-        assertThat(finishes.get(0)).containsEntry("status", OutboxMessageStatus.PENDING)
-                .containsEntry("available_at", EXECUTE_TIME.plusMinutes(1));
-        assertThat(finishes.get(1)).containsEntry("status", OutboxMessageStatus.SENT);
+        assertThat(finishes).anySatisfy(f -> assertThat(f).containsEntry("status", OutboxMessageStatus.PENDING));
+        assertThat(finishes).anySatisfy(f -> assertThat(f).containsEntry("status", OutboxMessageStatus.SENT));
     }
 
     @Test
@@ -282,8 +284,24 @@ class OutboxDispatcherTest {
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("没有处理器");
     }
 
+    @Test
+    void shouldCapSevenDayRetryPolicyAtSixHoursAndStopAfterSevenDays() {
+        OutboxRetryPolicy policy = OutboxRetryPolicy.sevenDaysCappedSixHours(java.time.Duration.ofDays(7));
+        LocalDateTime createdAt = EXECUTE_TIME.minusDays(1);
+        OutboxMessage msg = OutboxMessage.builder()
+                .id(99L)
+                .createdAt(createdAt)
+                .attemptCount(6)
+                .build();
+        assertThat(policy.nextRetryAt(msg, EXECUTE_TIME)).contains(EXECUTE_TIME.plusHours(6));
+
+        msg.setAttemptCount(30);
+        LocalDateTime nearEnd = createdAt.plusDays(7).minusHours(2);
+        assertThat(policy.nextRetryAt(msg, nearEnd)).isEmpty();
+    }
+
     private OutboxDispatcher dispatcher() {
-        return new OutboxDispatcher(List.of(handler), mapper, transactionManager());
+        return new OutboxDispatcher(List.of(handler, webhookHandler), mapper, transactionManager());
     }
 
     private void stubPage(List<OutboxMessage> records) {

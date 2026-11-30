@@ -7,6 +7,12 @@ import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.common.util.PageResults;
+import online.longlian.app.infra.event.DomainEvent;
+import online.longlian.app.infra.event.DomainEventBus;
+import online.longlian.app.infra.event.DomainEventPayloads;
+import online.longlian.app.infra.webhook.WebhookEventCatalog;
+import online.longlian.app.pojo.bo.common.UserSummaryBO;
+import online.longlian.app.service.user.UserSummaryResolver;
 import online.longlian.app.mapper.ProjectMapper;
 import online.longlian.app.mapper.ItemMapper;
 import online.longlian.app.mapper.ItemTaskFlowMapper;
@@ -69,6 +75,8 @@ public class ItemService {
     private final ItemAssembler itemAssembler;
     private final ProjectService projectService;
     private final ItemTaskFlowInitializer itemTaskFlowInitializer;
+    private final DomainEventBus domainEventBus;
+    private final UserSummaryResolver userSummaryResolver;
 
     public PageResultBO<ProjectItemListResultBO> listProjectItems(ItemListParamsBO params) {
         Project project = projectMapper.selectById(params.getProjectId());
@@ -248,6 +256,26 @@ public class ItemService {
             if (current.getStatus() != ItemStatus.COMPLETED) {
                 throw new AppException(ResultCode.OPERATION_FAIL, "项目状态已变化，请刷新后重试");
             }
+            return;
+        }
+        Project project = projectMapper.selectById(item.getProjectId());
+        if (project != null) {
+            UserSummaryBO actor = userSummaryResolver.resolveByIds(List.of(params.getUserId())).get(params.getUserId());
+            String actorNickname = actor != null ? DomainEventPayloads.normalizeNickname(actor.nickname()) : null;
+            Map<String, Object> payload = new java.util.LinkedHashMap<>();
+            payload.put("project", DomainEventPayloads.projectRef(project.getId(), project.getTitle(), project.getCoverFileId()));
+            payload.put("item", DomainEventPayloads.itemRef(item.getId(), item.getTitle()));
+            payload.put("completedAt", now.format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
+            domainEventBus.publish(DomainEvent.builder()
+                    .orgId(project.getOrgId())
+                    .eventType(WebhookEventCatalog.ITEM_COMPLETED)
+                    .actorId(params.getUserId())
+                    .actorNickname(actorNickname)
+                    .resourceType("item")
+                    .resourceId(item.getId())
+                    .payload(payload)
+                    .occurredAt(now)
+                    .build());
         }
     }
 
@@ -354,6 +382,29 @@ public class ItemService {
                 .updatedAt(now)
                 .build();
         itemMapper.insert(item);
+        Project project = projectMapper.selectById(params.getProjectId());
+        if (project != null) {
+            TaskTemplate template = taskTemplateMapper.selectById(params.getTaskTemplateId());
+            UserSummaryBO creator = userSummaryResolver.resolveByIds(List.of(params.getCreatorId())).get(params.getCreatorId());
+            String creatorNickname = creator != null ? DomainEventPayloads.normalizeNickname(creator.nickname()) : null;
+            Map<String, Object> payload = new java.util.LinkedHashMap<>();
+            payload.put("project", DomainEventPayloads.projectRef(project.getId(), project.getTitle(), project.getCoverFileId()));
+            payload.put("itemId", Long.toString(item.getId()));
+            payload.put("title", item.getTitle());
+            payload.put("taskTemplate", DomainEventPayloads.idNameRef(
+                    params.getTaskTemplateId(), template != null ? template.getName() : null));
+            payload.put("creator", DomainEventPayloads.userRef(params.getCreatorId(), creatorNickname));
+            domainEventBus.publish(DomainEvent.builder()
+                    .orgId(project.getOrgId())
+                    .eventType(WebhookEventCatalog.ITEM_CREATED)
+                    .actorId(params.getCreatorId())
+                    .actorNickname(creatorNickname)
+                    .resourceType("item")
+                    .resourceId(item.getId())
+                    .payload(payload)
+                    .occurredAt(now)
+                    .build());
+        }
         return item;
     }
 

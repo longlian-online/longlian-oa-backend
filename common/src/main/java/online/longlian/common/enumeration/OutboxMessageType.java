@@ -8,7 +8,8 @@ import online.longlian.common.annotation.ModelEnum;
 @AllArgsConstructor
 @ModelEnum(model = "outbox_message", field = "type")
 public enum OutboxMessageType implements CodeEnum {
-    INBOX_EMAIL(1, "站内通知邮件");
+    INBOX_EMAIL(1, "站内通知邮件"),
+    ORG_WEBHOOK(2, "组织 Webhook");
 
     private final Integer code;
     private final String desc;

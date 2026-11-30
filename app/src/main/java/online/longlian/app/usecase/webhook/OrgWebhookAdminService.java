@@ -1,0 +1,407 @@
+package online.longlian.app.usecase.webhook;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.RequiredArgsConstructor;
+import online.longlian.app.common.exception.AppException;
+import online.longlian.app.common.properties.WebhookProperties;
+import online.longlian.app.common.result.ResultCode;
+import online.longlian.app.infra.lock.LockService;
+import online.longlian.common.service.DistributedLockService;
+import online.longlian.app.infra.outbox.OutboxService;
+import online.longlian.app.infra.webhook.WebhookDeliveryClient;
+import online.longlian.app.infra.webhook.WebhookEventCatalog;
+import online.longlian.app.infra.webhook.WebhookHttpResult;
+import online.longlian.app.infra.webhook.WebhookSecretEncryptor;
+import online.longlian.app.infra.webhook.WebhookUrlValidator;
+import online.longlian.app.mapper.DomainEventMapper;
+import online.longlian.app.mapper.OutboxMessageMapper;
+import online.longlian.app.mapper.WebhookDeliveryMapper;
+import online.longlian.app.mapper.WebhookEndpointEventMapper;
+import online.longlian.app.mapper.WebhookEndpointMapper;
+import online.longlian.app.pojo.bo.common.PageParamsBO;
+import online.longlian.app.pojo.bo.common.PageResultBO;
+import online.longlian.app.pojo.entity.DomainEvent;
+import online.longlian.app.pojo.entity.OutboxMessage;
+import online.longlian.app.pojo.entity.WebhookDelivery;
+import online.longlian.app.pojo.entity.WebhookEndpoint;
+import online.longlian.app.pojo.entity.WebhookEndpointEvent;
+import online.longlian.app.pojo.vo.orgadmin.OrgWebhookDeliveryVO;
+import online.longlian.app.pojo.vo.orgadmin.OrgWebhookEndpointVO;
+import online.longlian.app.pojo.vo.orgadmin.OrgWebhookSecretVO;
+import online.longlian.app.pojo.vo.orgadmin.OrgWebhookTestResultVO;
+import online.longlian.common.enumeration.OutboxMessageStatus;
+import online.longlian.common.enumeration.OutboxMessageType;
+import online.longlian.common.enumeration.WebhookDeliveryStatus;
+import online.longlian.common.enumeration.WebhookEndpointStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.util.StringUtils;
+
+import java.io.IOException;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+public class OrgWebhookAdminService {
+
+    private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
+    private final WebhookEndpointMapper endpointMapper;
+    private final WebhookEndpointEventMapper endpointEventMapper;
+    private final WebhookDeliveryMapper deliveryMapper;
+    private final DomainEventMapper domainEventMapper;
+    private final OutboxMessageMapper outboxMessageMapper;
+    private final OutboxService outboxService;
+    private final WebhookEndpointCache endpointCache;
+    private final WebhookSecretEncryptor secretEncryptor;
+    private final WebhookDeliveryClient deliveryClient;
+    private final OrgWebhookOutboxHandler outboxHandler;
+    private final LockService lockService;
+    private final WebhookProperties properties;
+    private final ObjectMapper objectMapper;
+    private final Clock clock;
+
+    public List<OrgWebhookEndpointVO> listEndpoints(Long orgId) {
+        List<WebhookEndpoint> endpoints = endpointMapper.selectList(
+                new LambdaQueryWrapper<WebhookEndpoint>()
+                        .eq(WebhookEndpoint::getOrgId, orgId)
+                        .orderByDesc(WebhookEndpoint::getId));
+        if (endpoints.isEmpty()) {
+            return List.of();
+        }
+        List<Long> endpointIds = endpoints.stream().map(WebhookEndpoint::getId).toList();
+        Map<Long, List<String>> eventsByEndpoint = endpointEventMapper.selectList(
+                        new LambdaQueryWrapper<WebhookEndpointEvent>()
+                                .eq(WebhookEndpointEvent::getOrgId, orgId)
+                                .in(WebhookEndpointEvent::getEndpointId, endpointIds)
+                                .orderByAsc(WebhookEndpointEvent::getId))
+                .stream()
+                .collect(Collectors.groupingBy(
+                        WebhookEndpointEvent::getEndpointId,
+                        Collectors.mapping(WebhookEndpointEvent::getEventType, Collectors.toList())));
+
+        return endpoints.stream().map(e -> OrgWebhookEndpointVO.builder()
+                .id(e.getId())
+                .name(e.getName())
+                .url(e.getUrl())
+                .events(eventsByEndpoint.getOrDefault(e.getId(), List.of()))
+                .status(e.getStatus())
+                .consecutiveFailures(e.getConsecutiveFailures())
+                .firstFailureAt(e.getFirstFailureAt())
+                .lastDeliveredAt(e.getLastDeliveredAt())
+                .lastStatusCode(e.getLastStatusCode())
+                .createdAt(e.getCreatedAt())
+                .updatedAt(e.getUpdatedAt())
+                .build()).toList();
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public OrgWebhookSecretVO createEndpoint(Long orgId, Long creatorId, String name, String url, List<String> events) {
+        String normalizedUrl = validateUrl(url);
+        List<String> normalizedEvents = normalizeAndValidateEvents(events);
+
+        String secretPlaintext = secretEncryptor.generateSecret();
+        String secretEncrypted = secretEncryptor.encrypt(secretPlaintext);
+        LocalDateTime now = LocalDateTime.now(clock);
+        Long endpointId = IdWorker.getId();
+
+        try (DistributedLockService.Lock ignored = lockService.tryAcquireOrThrow(
+                "webhook:create:" + orgId, 5, java.util.concurrent.TimeUnit.SECONDS)) {
+            long count = endpointMapper.selectCount(new LambdaQueryWrapper<WebhookEndpoint>()
+                    .eq(WebhookEndpoint::getOrgId, orgId));
+            if (count >= properties.getMaxEndpointsPerOrg()) {
+                throw new AppException(ResultCode.OPERATION_FAIL,
+                        "每个组织最多配置 " + properties.getMaxEndpointsPerOrg() + " 个 Webhook 端点");
+            }
+            WebhookEndpoint endpoint = WebhookEndpoint.builder()
+                    .id(endpointId)
+                    .orgId(orgId)
+                    .name(name.trim())
+                    .url(normalizedUrl)
+                    .secretEncrypted(secretEncrypted)
+                    .status(WebhookEndpointStatus.ENABLED)
+                    .consecutiveFailures(0)
+                    .creatorId(creatorId)
+                    .createdAt(now)
+                    .updatedAt(now)
+                    .build();
+            endpointMapper.insert(endpoint);
+            insertEndpointEvents(orgId, endpointId, normalizedEvents, now);
+        }
+
+        evictCacheAfterCommit(orgId);
+        return new OrgWebhookSecretVO(endpointId, secretPlaintext);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void updateEndpoint(Long orgId, Long endpointId, String name, String url,
+                               List<String> events, Boolean enabled) {
+        WebhookEndpoint endpoint = requireOrgEndpoint(orgId, endpointId);
+        String normalizedUrl = validateUrl(url);
+        List<String> normalizedEvents = normalizeAndValidateEvents(events);
+        LocalDateTime now = LocalDateTime.now(clock);
+
+        WebhookEndpointStatus nextStatus = endpoint.getStatus();
+        boolean resetFailures = false;
+        if (enabled != null) {
+            if (enabled) {
+                nextStatus = WebhookEndpointStatus.ENABLED;
+                resetFailures = endpoint.getStatus() == WebhookEndpointStatus.CIRCUIT_OPEN;
+            } else {
+                nextStatus = WebhookEndpointStatus.DISABLED;
+            }
+        }
+
+        LambdaUpdateWrapper<WebhookEndpoint> update = new LambdaUpdateWrapper<WebhookEndpoint>()
+                .set(WebhookEndpoint::getName, name.trim())
+                .set(WebhookEndpoint::getUrl, normalizedUrl)
+                .set(WebhookEndpoint::getStatus, nextStatus)
+                .set(WebhookEndpoint::getUpdatedAt, now)
+                .eq(WebhookEndpoint::getId, endpointId)
+                .eq(WebhookEndpoint::getOrgId, orgId);
+        if (resetFailures) {
+            update.set(WebhookEndpoint::getConsecutiveFailures, 0)
+                    .set(WebhookEndpoint::getFirstFailureAt, null);
+        }
+        endpointMapper.update(null, update);
+
+        endpointEventMapper.delete(new LambdaQueryWrapper<WebhookEndpointEvent>()
+                .eq(WebhookEndpointEvent::getOrgId, orgId)
+                .eq(WebhookEndpointEvent::getEndpointId, endpointId));
+        insertEndpointEvents(orgId, endpointId, normalizedEvents, now);
+        evictCacheAfterCommit(orgId);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public OrgWebhookSecretVO rotateSecret(Long orgId, Long endpointId) {
+        requireOrgEndpoint(orgId, endpointId);
+        String secretPlaintext = secretEncryptor.generateSecret();
+        String secretEncrypted = secretEncryptor.encrypt(secretPlaintext);
+        endpointMapper.update(null, new LambdaUpdateWrapper<WebhookEndpoint>()
+                .set(WebhookEndpoint::getSecretEncrypted, secretEncrypted)
+                .set(WebhookEndpoint::getUpdatedAt, LocalDateTime.now(clock))
+                .eq(WebhookEndpoint::getId, endpointId)
+                .eq(WebhookEndpoint::getOrgId, orgId));
+        return new OrgWebhookSecretVO(endpointId, secretPlaintext);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteEndpoint(Long orgId, Long endpointId) {
+        requireOrgEndpoint(orgId, endpointId);
+        endpointMapper.deleteById(endpointId);
+        endpointEventMapper.delete(new LambdaQueryWrapper<WebhookEndpointEvent>()
+                .eq(WebhookEndpointEvent::getOrgId, orgId)
+                .eq(WebhookEndpointEvent::getEndpointId, endpointId));
+        evictCacheAfterCommit(orgId);
+    }
+
+    public OrgWebhookTestResultVO testPing(Long orgId, Long endpointId, Long actorUserId) {
+        WebhookEndpoint endpoint = requireOrgEndpoint(orgId, endpointId);
+        LocalDateTime now = LocalDateTime.now(clock);
+        Map<String, Object> envelope = new LinkedHashMap<>();
+        envelope.put("eventId", "evt_ping_" + IdWorker.getId());
+        envelope.put("eventType", WebhookEventCatalog.PING);
+        envelope.put("occurredAt", TIME_FORMATTER.format(now));
+        envelope.put("orgId", Long.toString(orgId));
+        envelope.put("actor", Map.of("userId", Long.toString(actorUserId)));
+        envelope.put("data", Map.of("message", "pong", "endpointId", Long.toString(endpointId)));
+
+        String body;
+        try {
+            body = objectMapper.writeValueAsString(envelope);
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("测试事件序列化失败", exception);
+        }
+
+        try {
+            WebhookHttpResult result = deliveryClient.send(
+                    endpoint.getUrl(),
+                    endpoint.getSecretEncrypted(),
+                    WebhookEventCatalog.PING,
+                    "ping_" + IdWorker.getId(),
+                    body);
+            return OrgWebhookTestResultVO.builder()
+                    .success(result.is2xx())
+                    .httpStatus(result.statusCode())
+                    .durationMs(result.durationMs())
+                    .responseSnippet(result.responseSnippet())
+                    .errorMessage(result.is2xx() ? null : "HTTP " + result.statusCode())
+                    .build();
+        } catch (IllegalArgumentException | SecurityException | IOException exception) {
+            return OrgWebhookTestResultVO.builder()
+                    .success(false)
+                    .errorMessage(exception.getMessage())
+                    .build();
+        }
+    }
+
+    public PageResultBO<OrgWebhookDeliveryVO> listDeliveries(
+            Long orgId, Long endpointId, WebhookDeliveryStatus status, String eventType, PageParamsBO pageParams) {
+        requireOrgEndpoint(orgId, endpointId);
+        Page<WebhookDelivery> page = new Page<>(pageParams.getPageNum(), pageParams.getPageSize());
+        LambdaQueryWrapper<WebhookDelivery> query = new LambdaQueryWrapper<WebhookDelivery>()
+                .eq(WebhookDelivery::getOrgId, orgId)
+                .eq(WebhookDelivery::getEndpointId, endpointId)
+                .eq(status != null, WebhookDelivery::getStatus, status)
+                .eq(StringUtils.hasText(eventType), WebhookDelivery::getEventType, eventType)
+                .orderByDesc(WebhookDelivery::getId);
+        Page<WebhookDelivery> result = deliveryMapper.selectPage(page, query);
+        List<WebhookDelivery> records = result.getRecords();
+        if (records == null || records.isEmpty()) {
+            return new PageResultBO<>(List.of(), result.getTotal());
+        }
+        List<Long> eventIds = records.stream().map(WebhookDelivery::getDomainEventId).distinct().toList();
+        Map<Long, DomainEvent> eventMap = domainEventMapper.selectBatchIds(eventIds).stream()
+                .collect(Collectors.toMap(DomainEvent::getId, e -> e));
+
+        List<OrgWebhookDeliveryVO> vos = records.stream().map(d -> {
+            DomainEvent event = eventMap.get(d.getDomainEventId());
+            String envelopeJson = event != null ? outboxHandler.buildEnvelopeJson(event) : null;
+            return OrgWebhookDeliveryVO.builder()
+                    .id(d.getId())
+                    .endpointId(d.getEndpointId())
+                    .eventId("evt_" + d.getDomainEventId())
+                    .eventType(d.getEventType())
+                    .status(d.getStatus())
+                    .attemptCount(d.getAttemptCount())
+                    .httpStatus(d.getHttpStatus())
+                    .durationMs(d.getDurationMs())
+                    .responseSnippet(d.getResponseSnippet())
+                    .lastError(d.getLastError())
+                    .nextRetryAt(d.getNextRetryAt())
+                    .deliveredAt(d.getDeliveredAt())
+                    .createdAt(d.getCreatedAt())
+                    .payload(envelopeJson)
+                    .build();
+        }).toList();
+        return new PageResultBO<>(vos, result.getTotal());
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void replayDelivery(Long orgId, Long deliveryId) {
+        WebhookDelivery delivery = deliveryMapper.selectById(deliveryId);
+        if (delivery == null || !orgId.equals(delivery.getOrgId())) {
+            throw new AppException(ResultCode.DATA_NOT_EXIT, "投递记录不存在");
+        }
+        if (delivery.getStatus() != WebhookDeliveryStatus.FAILED
+                && delivery.getStatus() != WebhookDeliveryStatus.SKIPPED) {
+            throw new AppException(ResultCode.OPERATION_FAIL, "仅失败或已跳过的投递记录支持重放");
+        }
+        WebhookEndpoint endpoint = requireOrgEndpoint(orgId, delivery.getEndpointId());
+        if (endpoint.getStatus() != WebhookEndpointStatus.ENABLED) {
+            throw new AppException(ResultCode.OPERATION_FAIL, "端点未启用，请先启用后再重放");
+        }
+
+        LocalDateTime now = LocalDateTime.now(clock);
+        deliveryMapper.update(null, new LambdaUpdateWrapper<WebhookDelivery>()
+                .set(WebhookDelivery::getStatus, WebhookDeliveryStatus.PENDING)
+                .set(WebhookDelivery::getLastError, null)
+                .set(WebhookDelivery::getNextRetryAt, now)
+                .set(WebhookDelivery::getUpdatedAt, now)
+                .eq(WebhookDelivery::getId, deliveryId));
+
+        String dedupeKey = Long.toString(deliveryId);
+        OutboxMessage existing = outboxMessageMapper.selectOne(new LambdaQueryWrapper<OutboxMessage>()
+                .eq(OutboxMessage::getType, OutboxMessageType.ORG_WEBHOOK)
+                .eq(OutboxMessage::getDedupeKey, dedupeKey));
+        if (existing != null) {
+            outboxMessageMapper.update(null, new LambdaUpdateWrapper<OutboxMessage>()
+                    .set(OutboxMessage::getStatus, OutboxMessageStatus.PENDING)
+                    .set(OutboxMessage::getAttemptCount, 0)
+                    .set(OutboxMessage::getAvailableAt, now)
+                    .set(OutboxMessage::getLockedUntil, null)
+                    .set(OutboxMessage::getLastError, null)
+                    .set(OutboxMessage::getCreatedAt, now)
+                    .set(OutboxMessage::getUpdatedAt, now)
+                    .eq(OutboxMessage::getId, existing.getId()));
+        } else {
+            String payloadJson;
+            try {
+                payloadJson = objectMapper.writeValueAsString(new OrgWebhookOutboxPayload(deliveryId, orgId));
+            } catch (JsonProcessingException exception) {
+                throw new IllegalStateException("Webhook outbox payload 序列化失败", exception);
+            }
+            outboxService.enqueueAll(List.of(OutboxMessage.builder()
+                    .type(OutboxMessageType.ORG_WEBHOOK)
+                    .dedupeKey(dedupeKey)
+                    .payload(payloadJson)
+                    .status(OutboxMessageStatus.PENDING)
+                    .attemptCount(0)
+                    .availableAt(now)
+                    .createdAt(now)
+                    .updatedAt(now)
+                    .build()));
+        }
+    }
+
+    private WebhookEndpoint requireOrgEndpoint(Long orgId, Long endpointId) {
+        WebhookEndpoint endpoint = endpointMapper.selectById(endpointId);
+        if (endpoint == null || !orgId.equals(endpoint.getOrgId())) {
+            throw new AppException(ResultCode.DATA_NOT_EXIT, "Webhook 端点不存在");
+        }
+        return endpoint;
+    }
+
+    private static String validateUrl(String url) {
+        try {
+            return WebhookUrlValidator.validateConfiguredUrl(url).toString();
+        } catch (IllegalArgumentException exception) {
+            throw new AppException(ResultCode.PARAM_ERROR, exception.getMessage());
+        }
+    }
+
+    private static List<String> normalizeAndValidateEvents(List<String> events) {
+        List<String> distinct = events.stream()
+                .filter(StringUtils::hasText)
+                .map(String::trim)
+                .distinct()
+                .toList();
+        if (distinct.isEmpty()) {
+            throw new AppException(ResultCode.PARAM_ERROR, "请至少选择一个订阅事件");
+        }
+        for (String eventType : distinct) {
+            if (!WebhookEventCatalog.isSubscribable(eventType)) {
+                throw new AppException(ResultCode.PARAM_ERROR, "不支持的订阅事件类型: " + eventType);
+            }
+        }
+        return distinct;
+    }
+
+    private void insertEndpointEvents(Long orgId, Long endpointId, List<String> events, LocalDateTime now) {
+        List<WebhookEndpointEvent> rows = new ArrayList<>(events.size());
+        for (String eventType : events) {
+            WebhookEndpointEvent row = WebhookEndpointEvent.builder()
+                    .id(IdWorker.getId())
+                    .orgId(orgId)
+                    .endpointId(endpointId)
+                    .eventType(eventType)
+                    .createdAt(now)
+                    .build();
+            endpointEventMapper.insert(row);
+            rows.add(row);
+        }
+    }
+
+    private void evictCacheAfterCommit(Long orgId) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                endpointCache.evict(orgId);
+            }
+        });
+    }
+}

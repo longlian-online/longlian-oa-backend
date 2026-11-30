@@ -74,6 +74,15 @@ class OssStorageService implements StorageService, DisposableBean {
         return getPresignUrl(key, HttpMethodName.GET, null);
     }
 
+    @Override
+    public String getResourceReadUrl(String key, long ttlSeconds) {
+        Date expiration = new Date(System.currentTimeMillis() + Math.multiplyExact(ttlSeconds, 1000L));
+        GeneratePresignedUrlRequest request = new GeneratePresignedUrlRequest(
+                ossConfig.getBucket(), key, HttpMethodName.GET);
+        request.setExpiration(expiration);
+        return cosClient.generatePresignedUrl(request).toString();
+    }
+
     /** 读取时通过 response-content-disposition 覆盖响应头，让直连预签名下载也还原原文件名。 */
     @Override
     public String getResourceReadUrl(String key, String fileName) {

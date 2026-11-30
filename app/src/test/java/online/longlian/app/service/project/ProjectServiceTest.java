@@ -116,6 +116,8 @@ class ProjectServiceTest {
                 new PlanningAccessPolicy(projectMapper, organizationMembershipService),
                 claimedTaskLoadService,
                 projectMemberSubmissionStats,
+                org.mockito.Mockito.mock(online.longlian.app.infra.event.DomainEventBus.class),
+                org.mockito.Mockito.mock(online.longlian.app.service.user.UserSummaryResolver.class),
                 Clock.fixed(Instant.parse("2026-09-19T00:00:00Z"), ZoneOffset.UTC)
         );
         lenient().when(organizationMembershipService.isEnabledAdministrator(any(), any())).thenReturn(false);

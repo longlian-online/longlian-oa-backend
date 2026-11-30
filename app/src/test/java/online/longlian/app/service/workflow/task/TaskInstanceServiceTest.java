@@ -115,7 +115,10 @@ class TaskInstanceServiceTest {
                 taskInstanceMapper, itemMapper, projectMapper, itemTaskNodeMapper, itemTaskFlowMapper,
                 operationLogService, organizationMembershipService,
                 new PlanningAccessPolicy(projectMapper, organizationMembershipService),
-                transactionManager, inboxNotificationService, fixedClock);
+                transactionManager, inboxNotificationService,
+                mock(online.longlian.app.infra.event.DomainEventBus.class),
+                mock(online.longlian.app.service.user.UserSummaryResolver.class),
+                fixedClock);
         TaskInstanceDraftHandler draftHandler = new TaskInstanceDraftHandler(
                 queryHandler, mutationSupport, taskInstanceCommandHandler, operationLogService);
         service = new TaskInstanceService(

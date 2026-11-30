@@ -5,6 +5,10 @@ import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.constants.InviteConstants;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
+import online.longlian.app.infra.event.DomainEvent;
+import online.longlian.app.infra.event.DomainEventBus;
+import online.longlian.app.infra.event.DomainEventPayloads;
+import online.longlian.app.infra.webhook.WebhookEventCatalog;
 import online.longlian.app.mapper.GroupApplicationMapper;
 import online.longlian.app.mapper.OrganizationJoinOtpMapper;
 import online.longlian.app.mapper.OrganizationMapper;
@@ -52,6 +56,7 @@ public class UserOnboardingHandler {
     private final GroupApplicationMapper groupApplicationMapper;
     private final UserMapper userMapper;
     private final OTPServiceFactory otpServiceFactory;
+    private final DomainEventBus domainEventBus;
     private final Clock clock;
     private final AdminReviewNotificationPublisher adminReviewNotificationPublisher;
 
@@ -216,6 +221,22 @@ public class UserOnboardingHandler {
         }
         adminReviewNotificationPublisher.publish(application.getOrgId(), InboxNotificationKind.JOIN_APPLICATION,
                 application.getId(), application.getCreatedAt());
+
+        java.util.Map<String, Object> payload = new java.util.LinkedHashMap<>();
+        payload.put("applicationId", Long.toString(application.getId()));
+        payload.put("applicationType", application.getApplicationType() == ApplicationType.REGISTER ? "register" : "join");
+        payload.put("username", application.getUsername());
+        payload.put("nickname", DomainEventPayloads.normalizeNickname(application.getNickname()));
+        domainEventBus.publish(DomainEvent.builder()
+                .orgId(application.getOrgId())
+                .eventType(WebhookEventCatalog.MEMBER_JOIN_APPLIED)
+                .actorId(application.getUserId())
+                .actorNickname(DomainEventPayloads.normalizeNickname(application.getNickname()))
+                .resourceType("group_application")
+                .resourceId(application.getId())
+                .payload(payload)
+                .occurredAt(application.getCreatedAt())
+                .build());
     }
 
     private OneTimePassword validateRegisterRequest(UserRegisterByInviteParamsBO params) {

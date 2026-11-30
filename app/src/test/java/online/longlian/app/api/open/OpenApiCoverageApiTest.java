@@ -482,7 +482,9 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
                 passwordEncoder, userMapper, otpServiceFactory, sessionService, tokenBlacklistService, openApiKeyService);
         var onboardingHandler = new online.longlian.app.service.user.UserOnboardingHandler(
                 passwordEncoder, organizationMapper, organizationMemberMapper, organizationJoinOtpMapper,
-                groupApplicationMapper, userMapper, otpServiceFactory, Clock.systemDefaultZone(), adminReviewNotificationPublisher);
+                groupApplicationMapper, userMapper, otpServiceFactory,
+                org.mockito.Mockito.mock(online.longlian.app.infra.event.DomainEventBus.class),
+                Clock.systemDefaultZone(), adminReviewNotificationPublisher);
         var service = new online.longlian.app.service.user.UserService(
                 profileHandler, securityHandler, onboardingHandler);
 
@@ -562,7 +564,9 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
         var service = new online.longlian.app.service.workflow.item.ItemService(
                 projectMapper, itemMapper, itemTaskFlowMapper, itemTaskNodeMapper, taskTemplateMapper,
                 taskInstanceMapper, taskSubmissionMapper, Clock.systemDefaultZone(),
-                itemQueryBuilder, itemAssembler, projectService, flowInitializer);
+                itemQueryBuilder, itemAssembler, projectService, flowInitializer,
+                org.mockito.Mockito.mock(online.longlian.app.infra.event.DomainEventBus.class),
+                org.mockito.Mockito.mock(online.longlian.app.service.user.UserSummaryResolver.class));
 
         // 空清单直接返回，不查节点表
         assertThat(service.listItemStageSorts(List.of())).isEmpty();

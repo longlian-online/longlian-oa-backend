@@ -6,7 +6,15 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
+import online.longlian.app.infra.event.DomainEvent;
+import online.longlian.app.infra.event.DomainEventBus;
+import online.longlian.app.infra.event.DomainEventPayloads;
+import online.longlian.app.infra.webhook.WebhookEventCatalog;
 import online.longlian.app.mapper.DeletionRequestMapper;
+import online.longlian.app.mapper.ProjectMapper;
+import online.longlian.app.pojo.entity.Project;
+import online.longlian.app.pojo.bo.common.UserSummaryBO;
+import online.longlian.app.service.user.UserSummaryResolver;
 import online.longlian.app.pojo.bo.deletion.DeletionRequestInfoBO;
 import online.longlian.app.pojo.bo.common.PageResultBO;
 import online.longlian.app.pojo.entity.DeletionRequest;
@@ -37,6 +45,9 @@ public class DeletionRequestService {
     private final UserService userService;
     private final Clock clock;
     private final AdminReviewNotificationPublisher adminReviewNotificationPublisher;
+    private final DomainEventBus domainEventBus;
+    private final ProjectMapper projectMapper;
+    private final UserSummaryResolver userSummaryResolver;
 
     @Transactional(rollbackFor = Exception.class)
     public void createProjectRequest(Long projectId, Long userId, Long orgId, String reason) {
@@ -144,5 +155,29 @@ public class DeletionRequestService {
         }
         adminReviewNotificationPublisher.publish(orgId, InboxNotificationKind.DELETION_REQUEST,
                 request.getId(), request.getCreatedAt());
+
+        Project project = projectMapper.selectById(projectId);
+        UserSummaryBO requester = userSummaryResolver.resolveByIds(List.of(userId)).get(userId);
+        String requesterNickname = requester != null ? DomainEventPayloads.normalizeNickname(requester.nickname()) : null;
+        Map<String, Object> payload = new java.util.LinkedHashMap<>();
+        payload.put("requestId", Long.toString(request.getId()));
+        payload.put("targetType", targetType == DeletionTargetType.PROJECT ? "project" : "item");
+        payload.put("targetId", Long.toString(targetId));
+        payload.put("project", project != null
+                ? DomainEventPayloads.projectRef(project.getId(), project.getTitle(), project.getCoverFileId())
+                : DomainEventPayloads.projectRef(projectId, title, null));
+        payload.put("targetTitle", request.getTargetTitle());
+        payload.put("reason", request.getReason());
+        payload.put("requester", DomainEventPayloads.userRef(userId, requesterNickname));
+        domainEventBus.publish(DomainEvent.builder()
+                .orgId(orgId)
+                .eventType(WebhookEventCatalog.DELETION_REQUESTED)
+                .actorId(userId)
+                .actorNickname(requesterNickname)
+                .resourceType("deletion_request")
+                .resourceId(request.getId())
+                .payload(payload)
+                .occurredAt(now)
+                .build());
     }
 }

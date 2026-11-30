@@ -1,0 +1,128 @@
+package online.longlian.app.infra.webhook;
+
+import org.springframework.util.StringUtils;
+
+import java.net.Inet6Address;
+import java.net.InetAddress;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.net.UnknownHostException;
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * Webhook URL 合法性与 SSRF 防护校验器。
+ */
+public final class WebhookUrlValidator {
+
+    private WebhookUrlValidator() {
+    }
+
+    /**
+     * 校验配置的 Webhook URL：仅允许不带 userinfo 的 HTTPS 443 公网地址。
+     */
+    public static URI validateConfiguredUrl(String rawUrl) {
+        if (!StringUtils.hasText(rawUrl)) {
+            throw new IllegalArgumentException("Webhook URL 不能为空");
+        }
+        URI uri;
+        try {
+            uri = new URI(rawUrl.trim());
+        } catch (URISyntaxException exception) {
+            throw new IllegalArgumentException("Webhook URL 格式无效");
+        }
+        if (!"https".equalsIgnoreCase(uri.getScheme())) {
+            throw new IllegalArgumentException("Webhook URL 仅支持 HTTPS 协议");
+        }
+        if (uri.getRawUserInfo() != null) {
+            throw new IllegalArgumentException("Webhook URL 不允许包含用户信息");
+        }
+        String host = uri.getHost();
+        if (!StringUtils.hasText(host)) {
+            throw new IllegalArgumentException("Webhook URL 缺少有效主机名");
+        }
+        int port = uri.getPort();
+        if (port != -1 && port != 443) {
+            throw new IllegalArgumentException("Webhook URL 仅允许 443 端口");
+        }
+        if ("localhost".equalsIgnoreCase(host) || host.endsWith(".local") || host.endsWith(".internal")) {
+            throw new IllegalArgumentException("Webhook URL 不允许指向本地或内网域名");
+        }
+        return uri;
+    }
+
+    /**
+     * 解析并校验所有目标 IP，拒绝内网、环回、云元数据等保留地址（防 DNS Rebinding）。
+     */
+    public static List<InetAddress> resolveAndValidatePublicAddresses(String host) throws UnknownHostException {
+        InetAddress[] addresses = InetAddress.getAllByName(host);
+        if (addresses.length == 0) {
+            throw new UnknownHostException("域名未解析到任何 IP 地址: " + host);
+        }
+        for (InetAddress address : addresses) {
+            if (isForbiddenAddress(address)) {
+                throw new SecurityException("目标地址被 SSRF 防护策略拒绝: " + address.getHostAddress());
+            }
+        }
+        return Arrays.asList(addresses);
+    }
+
+    public static boolean isForbiddenAddress(InetAddress address) {
+        if (address.isAnyLocalAddress()
+                || address.isLoopbackAddress()
+                || address.isLinkLocalAddress()
+                || address.isSiteLocalAddress()
+                || address.isMulticastAddress()) {
+            return true;
+        }
+        byte[] raw = address.getAddress();
+        if (raw.length == 4) {
+            return isForbiddenIpv4(raw);
+        }
+        if (address instanceof Inet6Address) {
+            return isForbiddenIpv6(raw);
+        }
+        return true;
+    }
+
+    private static boolean isForbiddenIpv4(byte[] ip) {
+        int b0 = ip[0] & 0xFF;
+        int b1 = ip[1] & 0xFF;
+        // 0.0.0.0/8 (本网络)
+        if (b0 == 0) {
+            return true;
+        }
+        // 100.64.0.0/10 (CGNAT)
+        if (b0 == 100 && b1 >= 64 && b1 <= 127) {
+            return true;
+        }
+        // 169.254.0.0/16 (链路本地/云元数据)
+        if (b0 == 169 && b1 == 254) {
+            return true;
+        }
+        // 192.0.0.0/24, 192.0.2.0/24, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/4+
+        if (b0 == 192 && b1 == 0) {
+            return true;
+        }
+        if (b0 == 198 && (b1 == 18 || b1 == 19)) {
+            return true;
+        }
+        if (b0 >= 224) {
+            return true;
+        }
+        return false;
+    }
+
+    private static boolean isForbiddenIpv6(byte[] ip) {
+        int firstByte = ip[0] & 0xFF;
+        // fc00::/7 (Unique Local Address)
+        if ((firstByte & 0xFE) == 0xFC) {
+            return true;
+        }
+        // fe80::/10 (Link-local)
+        if (firstByte == 0xFE && (ip[1] & 0xC0) == 0x80) {
+            return true;
+        }
+        return false;
+    }
+}

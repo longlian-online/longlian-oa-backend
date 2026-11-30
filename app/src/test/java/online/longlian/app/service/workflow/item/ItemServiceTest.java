@@ -93,7 +93,9 @@ class ItemServiceTest {
                 organizationMembershipService, inboxNotificationService);
         service = new ItemService(projectMapper, itemMapper, itemTaskFlowMapper, itemTaskNodeMapper,
                 taskTemplateMapper, taskInstanceMapper, taskSubmissionMapper, Clock.systemUTC(),
-                itemQueryBuilder, itemAssembler, projectService, flowInitializer);
+                itemQueryBuilder, itemAssembler, projectService, flowInitializer,
+                org.mockito.Mockito.mock(online.longlian.app.infra.event.DomainEventBus.class),
+                org.mockito.Mockito.mock(online.longlian.app.service.user.UserSummaryResolver.class));
         lenient().when(taskSubmissionMapper.selectItemIdsWithSubmissionHistory(any())).thenReturn(List.of());
         lenient().when(projectService.lockEnabledProject(any())).thenReturn(new ProjectAccessResultBO(1L));
     }
