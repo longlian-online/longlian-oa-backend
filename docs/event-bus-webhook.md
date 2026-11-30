@@ -11,7 +11,7 @@
 - **轮询痛点**：外部机器人（QQ / Discord）及自动化脚本只能定时轮询 `updatedSince`，存在延迟且易触发 1 分钟限流窗口。
 - **能力边界**：
   - 本方案聚焦**组织级事件订阅与异步投递**，推轻量事件载荷（`eventId` + 资源 ID + 核心摘要），消费方按需回查 `/open/v1/**` 获取完整详情与短期预签名文件链接。
-  - 与 `docs/requirements.md` 中规划的「任务节点 Webhook」保持同一套签名协议（`X-Longlian-*`）、SSRF 防护、超时与重试口径，可共用底层 `WebhookDeliveryClient`。
+  - 替代 `docs/requirements.md` 中未落地的「任务节点 Webhook」，统一收口为「组织级 Webhook + 事件订阅」，并沿用既定的 `X-Longlian-*` 签名协议与 SSRF 防护口径。
   - 不引入独立消息队列（RabbitMQ / Kafka），复用既有 MariaDB Outbox 与 Java 21 虚拟线程基础设施。
 
 ---
@@ -400,9 +400,9 @@ CREATE TABLE `webhook_delivery` (
 
 ---
 
-## 八、待确认决策
+## 八、已确认决策
 
-1. **事件命名对齐**：`project.*`（企划）与 `item.*`（项目）是否严格按系统实体拆分（推荐），还是沿用 issue #2 中的 `project.created` / `project.completed` 统称？
-2. **密钥生成方式**：是否统一由服务端生成 `whsec_` 前缀随机密钥（推荐），还是允许用户自行输入 16~128 位密钥？
-3. **与任务节点 Webhook 的关系**：`docs/requirements.md` 中未落地的「原子任务节点 Webhook」是否保留独立配置，还是由「组织级 Webhook + 事件订阅」替代？
-4. **群机器人 `@人` 扩展**：是否在本期同步支持「成员外部账号标识（QQ / Discord ID）」并在任务事件 `data` 中透出，还是先仅推 `userId` 由外部机器人自行映射？
+1. **事件命名对齐**：严格按照系统实体拆分，区分 `project.*`（企划）与 `item.*`（项目）。
+2. **密钥生成方式**：由服务端随机生成 `whsec_` 前缀密钥，创建与轮换时一次性返回明文，服务端 AES-GCM 加密存储。
+3. **与任务节点 Webhook 的关系**：由「组织级 Webhook + 事件订阅」统一替代 `docs/requirements.md` 中未落地的原子任务节点 Webhook，不再在原子任务/工作流节点上单独配置 Webhook；后续落地需求基线时同步清理 `docs/requirements.md` 中节点级 Webhook 描述。
+4. **群机器人 `@人` 扩展**：本期暂不做成员外部账号标识（QQ / Discord ID）映射，事件仅透出 `userId` 与 `nickname`。
