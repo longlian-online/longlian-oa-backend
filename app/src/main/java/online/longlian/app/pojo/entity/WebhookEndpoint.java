@@ -54,11 +54,18 @@ public class WebhookEndpoint implements Serializable {
     private String name;
 
     /**
-     * 投递地址（仅公网 HTTPS 443）
+     * 投递地址
      */
     @TableField("url")
-    @ApiModelProperty("投递地址（仅公网 HTTPS 443）")
+    @ApiModelProperty("投递地址")
     private String url;
+
+    /**
+     * 是否允许 HTTP 协议（0-仅 HTTPS 443，1-允许 HTTP 及自定义端口）
+     */
+    @TableField("allow_http")
+    @ApiModelProperty("是否允许 HTTP 协议")
+    private Boolean allowHttp;
 
     /**
      * HMAC-SHA256 签名密钥（AES-GCM 加密存储）

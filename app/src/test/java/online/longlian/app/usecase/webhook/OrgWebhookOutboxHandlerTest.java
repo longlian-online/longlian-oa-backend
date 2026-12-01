@@ -31,6 +31,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -88,7 +89,7 @@ class OrgWebhookOutboxHandlerTest {
         when(domainEventMapper.selectById(200L)).thenReturn(event);
         when(resourceService.signReadUrlWithTtl(999L, 7 * 86400L)).thenReturn(
                 Optional.of(new ResourceReadUrlExpiryBO("https://cos.example.com/cover.png", NOW.plusDays(7))));
-        when(deliveryClient.send(eq("https://bot.example.com/hook"), eq("enc"), eq("task.submitted"), eq("100"), anyString()))
+        when(deliveryClient.send(eq("https://bot.example.com/hook"), eq("enc"), eq("task.submitted"), eq("100"), anyString(), eq(false)))
                 .thenReturn(new WebhookHttpResult(200, 42, "ok"));
 
         OutboxMessage msg = OutboxMessage.builder()
@@ -97,7 +98,8 @@ class OrgWebhookOutboxHandlerTest {
 
         verify(deliveryClient).send(anyString(), anyString(), eq("task.submitted"), eq("100"),
                 org.mockito.ArgumentMatchers.argThat(body ->
-                        body.contains("https://cos.example.com/cover.png") && body.contains("coverUrlExpireAt") && !body.contains("coverFileId")));
+                        body.contains("https://cos.example.com/cover.png") && body.contains("coverUrlExpireAt") && !body.contains("coverFileId")),
+                eq(false));
     }
 
     @Test
@@ -128,7 +130,7 @@ class OrgWebhookOutboxHandlerTest {
         when(deliveryMapper.selectById(100L)).thenReturn(delivery);
         when(endpointMapper.selectById(10L)).thenReturn(endpoint);
         when(domainEventMapper.selectById(200L)).thenReturn(event);
-        when(deliveryClient.send(anyString(), anyString(), anyString(), anyString(), anyString()))
+        when(deliveryClient.send(anyString(), anyString(), anyString(), anyString(), anyString(), anyBoolean()))
                 .thenReturn(new WebhookHttpResult(503, 100, "unavailable"));
 
         OutboxMessage msg = OutboxMessage.builder()
@@ -152,7 +154,7 @@ class OrgWebhookOutboxHandlerTest {
         when(deliveryMapper.selectById(100L)).thenReturn(delivery);
         when(endpointMapper.selectById(10L)).thenReturn(endpoint);
         when(domainEventMapper.selectById(200L)).thenReturn(event);
-        when(deliveryClient.send(anyString(), anyString(), anyString(), anyString(), anyString()))
+        when(deliveryClient.send(anyString(), anyString(), anyString(), anyString(), anyString(), anyBoolean()))
                 .thenReturn(new WebhookHttpResult(404, 15, "not found"));
 
         OutboxMessage msg = OutboxMessage.builder()

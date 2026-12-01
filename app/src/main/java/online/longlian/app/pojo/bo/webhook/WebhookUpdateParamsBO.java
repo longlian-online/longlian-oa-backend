@@ -10,6 +10,7 @@ public record WebhookUpdateParamsBO(
         Long endpointId,
         String name,
         String url,
+        Boolean allowHttp,
         List<String> events,
         Boolean enabled
 ) {

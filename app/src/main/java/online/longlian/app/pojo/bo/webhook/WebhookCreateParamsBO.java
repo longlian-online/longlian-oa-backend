@@ -10,6 +10,7 @@ public record WebhookCreateParamsBO(
         Long creatorId,
         String name,
         String url,
+        Boolean allowHttp,
         List<String> events
 ) {
 }

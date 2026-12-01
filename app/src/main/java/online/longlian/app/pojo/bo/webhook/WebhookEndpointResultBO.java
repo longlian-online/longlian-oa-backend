@@ -11,6 +11,7 @@ public record WebhookEndpointResultBO(
         Long id,
         String name,
         String url,
+        Boolean allowHttp,
         List<String> events,
         WebhookEndpointStatus status,
         Integer consecutiveFailures,

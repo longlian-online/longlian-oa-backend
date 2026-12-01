@@ -96,6 +96,24 @@ public class OrgWebhookApiTest extends BaseApiTest {
                 .body("code", equalTo(ResultCode.PARAM_ERROR.getCode()));
 
         authRequest(token)
+                .body(Map.of(
+                        "name", "显式允许HTTP",
+                        "url", "http://bot.example.com:8080/hook",
+                        "allowHttp", true,
+                        "events", List.of("project.created")))
+                .post("/orgadmin/webhooks")
+                .then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.secret", startsWith("whsec_"));
+
+        authRequest(token)
+                .get("/orgadmin/webhooks")
+                .then()
+                .statusCode(200)
+                .body("data[0].allowHttp", equalTo(true));
+
+        authRequest(token)
                 .body(Map.of("name", "未知事件", "url", "https://bot.example.com/hook", "events", List.of("unknown.event")))
                 .post("/orgadmin/webhooks")
                 .then()
