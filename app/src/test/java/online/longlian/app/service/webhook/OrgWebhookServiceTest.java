@@ -45,6 +45,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -95,20 +96,20 @@ class OrgWebhookServiceTest {
                 .build();
         when(endpointMapper.selectById(10L)).thenReturn(endpoint);
 
-        when(deliveryClient.send(eq("https://hooks.example.com/test"), eq("cipher"), eq("webhook.ping"), anyString(), anyString()))
+        when(deliveryClient.send(eq("https://hooks.example.com/test"), eq("cipher"), eq("webhook.ping"), anyString(), anyString(), eq(false)))
                 .thenReturn(new WebhookHttpResult(200, 15, "ok"));
         WebhookTestResultBO ok = service.testPing(1L, 10L, 99L);
         assertThat(ok.success()).isTrue();
         assertThat(ok.httpStatus()).isEqualTo(200);
         assertThat(ok.errorMessage()).isNull();
 
-        when(deliveryClient.send(anyString(), anyString(), anyString(), anyString(), anyString()))
+        when(deliveryClient.send(anyString(), anyString(), anyString(), anyString(), anyString(), anyBoolean()))
                 .thenReturn(new WebhookHttpResult(503, 25, "bad gateway"));
         WebhookTestResultBO failHttp = service.testPing(1L, 10L, 99L);
         assertThat(failHttp.success()).isFalse();
         assertThat(failHttp.errorMessage()).isEqualTo("HTTP 503");
 
-        when(deliveryClient.send(anyString(), anyString(), anyString(), anyString(), anyString()))
+        when(deliveryClient.send(anyString(), anyString(), anyString(), anyString(), anyString(), anyBoolean()))
                 .thenThrow(new IOException("timeout"));
         WebhookTestResultBO failIo = service.testPing(1L, 10L, 99L);
         assertThat(failIo.success()).isFalse();
@@ -219,12 +220,12 @@ class OrgWebhookServiceTest {
                 .id(20L).orgId(1L).eventType("project.created").build());
         when(envelopeBuilder.buildEnvelopeJson(any())).thenReturn("{}");
         doThrow(new SecurityException((String) null))
-                .when(deliveryClient).send(anyString(), anyString(), anyString(), anyString(), anyString());
+                .when(deliveryClient).send(anyString(), anyString(), anyString(), anyString(), anyString(), anyBoolean());
         assertThatThrownBy(() -> handler.deliver(OutboxMessage.builder().payload("{\"deliveryId\":2,\"orgId\":1}").build(), LocalDateTime.now()))
                 .isInstanceOf(OutboxPermanentException.class);
 
         doThrow(new IOException("conn reset"))
-                .when(deliveryClient).send(anyString(), anyString(), anyString(), anyString(), anyString());
+                .when(deliveryClient).send(anyString(), anyString(), anyString(), anyString(), anyString(), anyBoolean());
         assertThatThrownBy(() -> handler.deliver(
                 OutboxMessage.builder().payload("{\"deliveryId\":2,\"orgId\":1}").attemptCount(1).createdAt(LocalDateTime.now()).build(),
                 LocalDateTime.now()))
@@ -260,7 +261,7 @@ class OrgWebhookServiceTest {
 
         when(endpointMapper.selectCount(any())).thenReturn(1L);
         assertThatThrownBy(() -> service.createEndpoint(new WebhookCreateParamsBO(
-                1L, 99L, "hook", "https://8.8.8.8/hook", List.of("project.created"))))
+                1L, 99L, "hook", "https://8.8.8.8/hook", false, List.of("project.created"))))
                 .isInstanceOf(AppException.class);
 
         when(endpointMapper.selectById(10L)).thenReturn(WebhookEndpoint.builder()
@@ -268,7 +269,7 @@ class OrgWebhookServiceTest {
         TransactionSynchronizationManager.initSynchronization();
         try {
             service.updateEndpoint(new online.longlian.app.pojo.bo.webhook.WebhookUpdateParamsBO(
-                    1L, 10L, "hook", "https://8.8.8.8/hook", List.of("project.created"), true));
+                    1L, 10L, "hook", "https://8.8.8.8/hook", false, List.of("project.created"), true));
         } finally {
             TransactionSynchronizationManager.clearSynchronization();
         }

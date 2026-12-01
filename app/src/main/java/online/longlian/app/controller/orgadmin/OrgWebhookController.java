@@ -69,6 +69,7 @@ public class OrgWebhookController {
                 .creatorId(sessionContext.userId())
                 .name(dto.getName())
                 .url(dto.getUrl())
+                .allowHttp(dto.getAllowHttp())
                 .events(dto.getEvents())
                 .build());
         return new OrgWebhookSecretVO(result.id(), result.secret());
@@ -86,6 +87,7 @@ public class OrgWebhookController {
                 .endpointId(endpointId)
                 .name(dto.getName())
                 .url(dto.getUrl())
+                .allowHttp(dto.getAllowHttp())
                 .events(dto.getEvents())
                 .enabled(dto.getEnabled())
                 .build());
@@ -162,6 +164,7 @@ public class OrgWebhookController {
                 .id(bo.id())
                 .name(bo.name())
                 .url(bo.url())
+                .allowHttp(bo.allowHttp())
                 .events(bo.events())
                 .status(bo.status())
                 .consecutiveFailures(bo.consecutiveFailures())

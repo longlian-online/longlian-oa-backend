@@ -87,7 +87,8 @@ public class OrgWebhookOutboxHandler implements OutboxHandler {
                     endpoint.getSecretEncrypted(),
                     domainEvent.getEventType(),
                     Long.toString(delivery.getId()),
-                    envelopeJson
+                    envelopeJson,
+                    Boolean.TRUE.equals(endpoint.getAllowHttp())
             );
         } catch (IllegalArgumentException | SecurityException exception) {
             String error = truncate(exception.getMessage());

@@ -103,6 +103,7 @@ public class OrgWebhookService {
                 .id(e.getId())
                 .name(e.getName())
                 .url(e.getUrl())
+                .allowHttp(Boolean.TRUE.equals(e.getAllowHttp()))
                 .events(eventsByEndpoint.getOrDefault(e.getId(), List.of()))
                 .status(e.getStatus())
                 .consecutiveFailures(e.getConsecutiveFailures())
@@ -116,7 +117,8 @@ public class OrgWebhookService {
 
     @Transactional(rollbackFor = Exception.class)
     public WebhookSecretResultBO createEndpoint(WebhookCreateParamsBO params) {
-        String normalizedUrl = validateUrl(params.url());
+        boolean allowHttp = Boolean.TRUE.equals(params.allowHttp());
+        String normalizedUrl = validateUrl(params.url(), allowHttp);
         List<String> normalizedEvents = normalizeAndValidateEvents(params.events());
 
         String secretPlaintext = secretEncryptor.generateSecret();
@@ -137,6 +139,7 @@ public class OrgWebhookService {
                     .orgId(params.orgId())
                     .name(params.name().trim())
                     .url(normalizedUrl)
+                    .allowHttp(allowHttp)
                     .secretEncrypted(secretEncrypted)
                     .status(WebhookEndpointStatus.ENABLED)
                     .consecutiveFailures(0)
@@ -155,7 +158,10 @@ public class OrgWebhookService {
     @Transactional(rollbackFor = Exception.class)
     public void updateEndpoint(WebhookUpdateParamsBO params) {
         WebhookEndpoint endpoint = requireOrgEndpoint(params.orgId(), params.endpointId());
-        String normalizedUrl = validateUrl(params.url());
+        boolean allowHttp = params.allowHttp() != null
+                ? params.allowHttp()
+                : Boolean.TRUE.equals(endpoint.getAllowHttp());
+        String normalizedUrl = validateUrl(params.url(), allowHttp);
         List<String> normalizedEvents = normalizeAndValidateEvents(params.events());
         LocalDateTime now = LocalDateTime.now(clock);
 
@@ -173,6 +179,7 @@ public class OrgWebhookService {
         LambdaUpdateWrapper<WebhookEndpoint> update = new LambdaUpdateWrapper<WebhookEndpoint>()
                 .set(WebhookEndpoint::getName, params.name().trim())
                 .set(WebhookEndpoint::getUrl, normalizedUrl)
+                .set(WebhookEndpoint::getAllowHttp, allowHttp)
                 .set(WebhookEndpoint::getStatus, nextStatus)
                 .set(WebhookEndpoint::getUpdatedAt, now)
                 .eq(WebhookEndpoint::getId, params.endpointId())
@@ -237,7 +244,8 @@ public class OrgWebhookService {
                     endpoint.getSecretEncrypted(),
                     WebhookEventCatalog.PING,
                     "ping_" + IdWorker.getId(),
-                    body);
+                    body,
+                    Boolean.TRUE.equals(endpoint.getAllowHttp()));
             return WebhookTestResultBO.builder()
                     .success(result.is2xx())
                     .httpStatus(result.statusCode())
@@ -359,9 +367,9 @@ public class OrgWebhookService {
         return endpoint;
     }
 
-    private static String validateUrl(String url) {
+    private static String validateUrl(String url, boolean allowHttp) {
         try {
-            return WebhookUrlValidator.validateConfiguredUrl(url).toString();
+            return WebhookUrlValidator.validateConfiguredUrl(url, allowHttp).toString();
         } catch (IllegalArgumentException exception) {
             throw new AppException(ResultCode.PARAM_ERROR, exception.getMessage());
         }

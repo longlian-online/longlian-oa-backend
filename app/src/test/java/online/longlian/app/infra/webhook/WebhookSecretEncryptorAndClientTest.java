@@ -11,6 +11,7 @@ import javax.net.ssl.SSLSocketFactory;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.net.HttpURLConnection;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -120,6 +121,17 @@ class WebhookSecretEncryptorAndClientTest {
                 "https://8.8.8.8/hook",
                 encrypted, "project.created", "dlv_3", "{}");
         assertThat(emptyResult.responseSnippet()).isNull();
+
+        HttpURLConnection httpConn = mock(HttpURLConnection.class);
+        when(httpConn.getOutputStream()).thenReturn(new ByteArrayOutputStream());
+        when(httpConn.getResponseCode()).thenReturn(200);
+        when(httpConn.getInputStream()).thenReturn(new ByteArrayInputStream("ok".getBytes(StandardCharsets.UTF_8)));
+        WebhookDeliveryClient httpClient = new WebhookDeliveryClient(props, encryptor, fixedClock, uri -> httpConn);
+        WebhookHttpResult httpResult = httpClient.send(
+                "http://8.8.8.8:8080/hook",
+                encrypted, "webhook.ping", "ping_1", "{}", true);
+        assertThat(httpResult.statusCode()).isEqualTo(200);
+        assertThat(httpResult.responseSnippet()).isEqualTo("ok");
     }
 
     @Test
