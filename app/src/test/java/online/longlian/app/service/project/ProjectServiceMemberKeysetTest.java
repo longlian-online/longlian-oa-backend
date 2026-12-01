@@ -75,7 +75,10 @@ class ProjectServiceMemberKeysetTest {
                 projectProgressHandler, projectTypeCustomFormService, projectAttachmentHandler,
                 organizationMembershipService, new PlanningAccessPolicy(projectMapper, organizationMembershipService),
                 mock(ClaimedTaskLoadService.class),
-                projectMemberSubmissionStats, Clock.systemUTC());
+                projectMemberSubmissionStats,
+                mock(online.longlian.app.infra.event.DomainEventBus.class),
+                mock(online.longlian.app.service.user.UserSummaryResolver.class),
+                Clock.systemUTC());
     }
 
     private ProjectWorkshop workshop(long userId) {

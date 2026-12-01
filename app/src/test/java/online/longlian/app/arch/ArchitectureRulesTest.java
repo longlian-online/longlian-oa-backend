@@ -2,7 +2,10 @@ package online.longlian.app.arch;
 
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import online.longlian.app.common.result.Result;
@@ -11,6 +14,8 @@ import online.longlian.app.usecase.notification.AdminReviewNotificationPublisher
 import online.longlian.app.usecase.notification.InboxNotificationService;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -90,5 +95,38 @@ class ArchitectureRulesTest {
                 .or().areAnnotatedWith(PatchMapping.class)
                 .should().notHaveRawReturnType(Result.class)
                 .check(productionClasses);
+    }
+
+    @Test
+    void syncEventListenersShouldNotDependOnExternalIoClients() {
+        noClasses()
+                .that(haveSynchronousEventListener())
+                .should().dependOnClassesThat()
+                .resideInAnyPackage(
+                        "..app.infra.webhook..",
+                        "..app.infra.mail..",
+                        "..app.infra.storage..",
+                        "java.net.http..",
+                        "org.springframework.web.client..",
+                        "okhttp3..")
+                .because("同步 @EventListener 在发布方事务内同线程执行，严禁直接发起外部网络或远程 IO；请改写 Outbox 或使用 @TransactionalEventListener(AFTER_COMMIT) + @Async")
+                .check(productionClasses);
+    }
+
+    private static DescribedPredicate<JavaClass> haveSynchronousEventListener() {
+        return new DescribedPredicate<>("have a synchronous @EventListener method (without @Async)") {
+            @Override
+            public boolean test(JavaClass javaClass) {
+                if (javaClass.isAnnotatedWith(Async.class)) {
+                    return false;
+                }
+                for (JavaMethod method : javaClass.getMethods()) {
+                    if (method.isAnnotatedWith(EventListener.class) && !method.isAnnotatedWith(Async.class)) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+        };
     }
 }

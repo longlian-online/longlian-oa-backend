@@ -112,7 +112,9 @@ class UserServiceTest {
                 passwordEncoder, userMapper, otpServiceFactory, sessionService, tokenBlacklistService, openApiKeyService);
         UserOnboardingHandler onboardingHandler = new UserOnboardingHandler(
                 passwordEncoder, organizationMapper, organizationMemberMapper, organizationJoinOtpMapper,
-                groupApplicationMapper, userMapper, otpServiceFactory, Clock.systemUTC(), adminReviewNotificationPublisher);
+                groupApplicationMapper, userMapper, otpServiceFactory,
+                mock(online.longlian.app.infra.event.DomainEventBus.class),
+                Clock.systemUTC(), adminReviewNotificationPublisher);
         service = new UserService(profileHandler, securityHandler, onboardingHandler);
     }
 

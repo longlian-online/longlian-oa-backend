@@ -32,6 +32,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Paths;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.Optional;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -106,6 +107,27 @@ public class ResourceService {
             throw new AppException(ResultCode.DATA_NOT_EXIT);
         }
         return resource.getUrl();
+    }
+
+    /**
+     * 为指定已激活资源签发自定义有效期（如 7 天）的读取链接，用于 Webhook 等长期外部投递场景。
+     */
+    public Optional<online.longlian.app.pojo.bo.common.ResourceReadUrlExpiryBO> signReadUrlWithTtl(
+            Long fileId, long ttlSeconds) {
+        if (fileId == null || ttlSeconds <= 0) {
+            return Optional.empty();
+        }
+        Resource resource = resourceMapper.selectOne(lambdaQuery(Resource.class)
+                .select(Resource::getId, Resource::getStorageKey, Resource::getStorageType)
+                .eq(Resource::getId, fileId)
+                .eq(Resource::getProcessStatus, FileProcessStatus.Activated));
+        if (resource == null) {
+            return Optional.empty();
+        }
+        StorageService storageService = storageFactory.get(resource.getStorageType());
+        String readUrl = storageService.getResourceReadUrl(resource.getStorageKey(), ttlSeconds);
+        LocalDateTime expireAt = LocalDateTime.now(clock).plusSeconds(ttlSeconds);
+        return Optional.of(new online.longlian.app.pojo.bo.common.ResourceReadUrlExpiryBO(readUrl, expireAt));
     }
 
     /**

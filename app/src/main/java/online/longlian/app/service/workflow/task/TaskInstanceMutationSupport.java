@@ -5,6 +5,14 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
+import online.longlian.app.infra.event.DomainEvent;
+import online.longlian.app.infra.event.DomainEventBus;
+import online.longlian.app.infra.event.DomainEventPayloads;
+import online.longlian.app.infra.webhook.WebhookEventCatalog;
+import online.longlian.app.pojo.bo.common.UserSummaryBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskInstanceRejectResultBO;
+import online.longlian.app.pojo.entity.ItemTaskNode;
+import online.longlian.app.service.user.UserSummaryResolver;
 import online.longlian.app.mapper.ItemMapper;
 import online.longlian.app.mapper.ItemTaskFlowMapper;
 import online.longlian.app.mapper.ItemTaskNodeMapper;
@@ -61,6 +69,7 @@ class TaskInstanceMutationSupport {
     private final PlanningAccessPolicy planningAccessPolicy;
     private final PlatformTransactionManager transactionManager;
     private final InboxNotificationService inboxNotificationService;
+    private final TaskDomainEventPublisher taskDomainEventPublisher;
     private final Clock clock;
 
     boolean managesPlanning(Project project, Long userId) {
@@ -75,6 +84,9 @@ class TaskInstanceMutationSupport {
                          BiConsumer<TaskInstance, TaskInstanceSubmitResultBO> record) {
         mutateTask(instanceId, orgId, validatedUserId, (instance, project) -> {
             TaskInstanceSubmitResultBO result = submit.apply(instance, project);
+            Long actorId = validatedUserId != null ? validatedUserId : notifiedUserId;
+            boolean isProxySubmit = validatedUserId != null;
+            taskDomainEventPublisher.publishSubmitted(instance, project, result, actorId, isProxySubmit);
             recordProgressNotifications(instance, project, result, notifiedUserId);
             record.accept(instance, result);
             return null;
@@ -173,6 +185,37 @@ class TaskInstanceMutationSupport {
                     instance.getItemId(), result.getSubmissionId(), result.getTriggeredAt()));
         }
         inboxNotificationService.createBatch(new NotificationBatchCreateParamsBO(project.getOrgId(), notifications));
+
+        publishProgressEvents(instance, project, result, actorUserId, beforeNodes, afterNodes, unlockedNodeIds);
+    }
+
+    void publishTaskClaimed(TaskInstance instance, Project project, Long userId) {
+        taskDomainEventPublisher.publishClaimed(instance, project, userId);
+    }
+
+    void publishTaskAbandoned(TaskInstance instance, Project project, Long actorUserId, Long previousAssigneeId) {
+        taskDomainEventPublisher.publishAbandoned(instance, project, actorUserId, previousAssigneeId);
+    }
+
+    void publishTaskRejected(TaskInstance instance, Project project, Long actorUserId,
+                             Long previousAssigneeId, TaskInstanceRejectResultBO result, String reviewComment) {
+        taskDomainEventPublisher.publishRejected(instance, project, actorUserId, previousAssigneeId, result, reviewComment);
+    }
+
+    private void publishProgressEvents(TaskInstance instance, Project project, TaskInstanceSubmitResultBO result,
+                                       Long actorUserId, List<ItemStageNodeStatusBO> beforeNodes,
+                                       List<ItemStageNodeStatusBO> afterNodes, List<Long> unlockedNodeIds) {
+        if (!unlockedNodeIds.isEmpty()) {
+            List<TaskInstance> unlockedTasks = taskInstanceMapper.selectList(new LambdaQueryWrapper<TaskInstance>()
+                    .eq(TaskInstance::getItemId, instance.getItemId())
+                    .in(TaskInstance::getItemTaskNodeId, unlockedNodeIds));
+            taskDomainEventPublisher.publishUnlocked(
+                    instance, project, unlockedTasks, unlockedNodeIds, actorUserId, result.getTriggeredAt());
+        }
+        if (!afterNodes.isEmpty() && afterNodes.stream().allMatch(node -> Boolean.TRUE.equals(node.getCompleted()))
+                && !beforeNodes.stream().allMatch(node -> Boolean.TRUE.equals(node.getCompleted()))) {
+            taskDomainEventPublisher.publishItemCompleted(instance, project, actorUserId, result.getTriggeredAt());
+        }
     }
 
     private Project getAndValidateProject(TaskInstance instance, ItemTaskFlow flow, Long orgId, Long validatedUserId) {

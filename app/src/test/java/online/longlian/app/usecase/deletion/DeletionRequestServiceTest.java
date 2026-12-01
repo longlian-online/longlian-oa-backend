@@ -45,7 +45,10 @@ class DeletionRequestServiceTest {
     void setUp() {
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), DeletionRequest.class);
         service = new DeletionRequestService(requestMapper, projectService, itemService, userService,
-                Clock.fixed(Instant.parse("2026-10-25T00:00:00Z"), ZoneOffset.UTC), notifications);
+                Clock.fixed(Instant.parse("2026-10-25T00:00:00Z"), ZoneOffset.UTC), notifications,
+                org.mockito.Mockito.mock(online.longlian.app.infra.event.DomainEventBus.class),
+                org.mockito.Mockito.mock(online.longlian.app.mapper.ProjectMapper.class),
+                org.mockito.Mockito.mock(online.longlian.app.service.user.UserSummaryResolver.class));
     }
 
     @Test

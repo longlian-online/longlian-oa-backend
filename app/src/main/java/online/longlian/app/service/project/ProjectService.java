@@ -41,6 +41,12 @@ import online.longlian.app.pojo.entity.ProjectType;
 import online.longlian.app.pojo.entity.ProjectWorkshop;
 import online.longlian.app.pojo.bo.project.type.ProjectTypeCustomFieldResultBO;
 import online.longlian.app.pojo.bo.project.ProjectTypeInfoResultBO;
+import online.longlian.app.infra.event.DomainEvent;
+import online.longlian.app.infra.event.DomainEventBus;
+import online.longlian.app.infra.event.DomainEventPayloads;
+import online.longlian.app.infra.webhook.WebhookEventCatalog;
+import online.longlian.app.pojo.bo.common.UserSummaryBO;
+import online.longlian.app.service.user.UserSummaryResolver;
 import online.longlian.app.infra.storage.ImageResizePreset;
 import online.longlian.app.service.organization.OrganizationMembershipService;
 import online.longlian.app.service.project.type.ProjectTypeCustomFormService;
@@ -79,6 +85,8 @@ public class ProjectService {
     private final PlanningAccessPolicy planningAccessPolicy;
     private final ClaimedTaskLoadService claimedTaskLoadService;
     private final ProjectMemberSubmissionStats projectMemberSubmissionStats;
+    private final DomainEventBus domainEventBus;
+    private final UserSummaryResolver userSummaryResolver;
     private final Clock clock;
 
     public PageResultBO<ProjectMemberResultBO> getProjectMembers(ProjectMemberListParamsBO params) {
@@ -277,7 +285,7 @@ public class ProjectService {
 
     @Transactional(rollbackFor = Exception.class)
     public void createProject(ProjectCreateParamsBO params) {
-        requireEnabledType(params.getTypeId(), params.getOrgId());
+        ProjectType projectType = requireEnabledType(params.getTypeId(), params.getOrgId());
         ProjectMetadataValidator.validate(params.getMetadata());
         requireCustomFields(params.getOrgId(), params.getTypeId(), params.getMetadata());
 
@@ -318,6 +326,30 @@ public class ProjectService {
                 .projectId(project.getId())
                 .userId(params.getCreatorId())
                 .orgId(params.getOrgId())
+                .build());
+        publishProjectCreatedEvent(project, projectType, params.getCreatorId(), now);
+    }
+
+    private void publishProjectCreatedEvent(Project project, ProjectType projectType, Long creatorId, LocalDateTime occurredAt) {
+        UserSummaryBO creator = userSummaryResolver.resolveByIds(List.of(creatorId)).get(creatorId);
+        String creatorNickname = creator != null ? DomainEventPayloads.normalizeNickname(creator.nickname()) : null;
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("projectId", Long.toString(project.getId()));
+        payload.put("title", project.getTitle());
+        if (project.getCoverFileId() != null) {
+            payload.put("coverFileId", Long.toString(project.getCoverFileId()));
+        }
+        payload.put("projectType", DomainEventPayloads.idNameRef(projectType.getId(), projectType.getName()));
+        payload.put("creator", DomainEventPayloads.userRef(creatorId, creatorNickname));
+        domainEventBus.publish(DomainEvent.builder()
+                .orgId(project.getOrgId())
+                .eventType(WebhookEventCatalog.PROJECT_CREATED)
+                .actorId(creatorId)
+                .actorNickname(creatorNickname)
+                .resourceType("project")
+                .resourceId(project.getId())
+                .payload(payload)
+                .occurredAt(occurredAt)
                 .build());
     }
 
@@ -447,11 +479,12 @@ public class ProjectService {
                 metadata, projectTypeCustomFormService.requiredFieldNames(orgId, typeId));
     }
 
-    private void requireEnabledType(Long typeId, Long orgId) {
+    private ProjectType requireEnabledType(Long typeId, Long orgId) {
         ProjectType projectType = projectTypeMapper.selectById(typeId);
         if (projectType == null || !projectType.getOrgId().equals(orgId)
                 || projectType.getStatus() != Status.ENABLED) {
             throw new AppException(ResultCode.PARAM_ERROR, "企划类型不存在或已禁用");
         }
+        return projectType;
     }
 }

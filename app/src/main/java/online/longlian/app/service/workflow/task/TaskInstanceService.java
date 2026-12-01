@@ -73,6 +73,7 @@ public class TaskInstanceService {
                             .orgId(params.getOrgId())
                             .build());
             taskInstanceCommandHandler.claim(instance, params.getUserId());
+            mutationSupport.publishTaskClaimed(instance, project, params.getUserId());
             operationLogService.log(params.getUserId(), instance.getProjectId(),
                     instance.getItemId(), UserOperationType.TASK_CLAIM, params);
             return new TaskClaimResultBO(membership.isAdded());
@@ -106,9 +107,11 @@ public class TaskInstanceService {
     public void abandonTask(TaskInstanceAbandonParamsBO params) {
         mutationSupport.mutateTask(params.getInstanceId(), params.getOrgId(), params.getUserId(), (instance, project) -> {
             boolean projectCreator = mutationSupport.managesPlanning(project, params.getUserId());
+            Long previousAssigneeId = instance.getAssigneeId();
             taskInstanceCommandHandler.abandon(instance, params.getUserId(), projectCreator,
                     params.getExpectedRevision());
             taskInstanceCommandHandler.discardDraft(instance);
+            mutationSupport.publishTaskAbandoned(instance, project, params.getUserId(), previousAssigneeId);
             if (projectCreator && !params.getUserId().equals(instance.getAssigneeId())) {
                 mutationSupport.logOwnerOperation(instance, params.getUserId(), params.getExpectedRevision(), null,
                         UserOperationType.TASK_ABANDON, "OWNER_CANCEL");
@@ -177,9 +180,12 @@ public class TaskInstanceService {
     public void rejectTask(TaskInstanceRejectParamsBO params) {
         mutationSupport.mutateTask(params.getInstanceId(), params.getOrgId(), params.getUserId(), (instance, project) -> {
             boolean projectCreator = mutationSupport.managesPlanning(project, params.getUserId());
+            Long previousAssigneeId = instance.getAssigneeId();
             TaskInstanceRejectResultBO result = taskInstanceCommandHandler.reject(instance, params.getUserId(),
                     projectCreator, params.getExpectedRevision(), params.getReviewComment());
             mutationSupport.reopenCompletedItem(instance.getItemId());
+            mutationSupport.publishTaskRejected(instance, project, params.getUserId(), previousAssigneeId,
+                    result, params.getReviewComment());
             if (instance.getAssigneeId() != null) {
                 inboxNotificationService.createBatch(new NotificationBatchCreateParamsBO(project.getOrgId(),
                         List.of(new NotificationCreateBO(instance.getAssigneeId(), InboxNotificationKind.TASK_REJECTED,
