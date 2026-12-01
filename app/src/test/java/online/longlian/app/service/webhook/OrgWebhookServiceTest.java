@@ -3,9 +3,14 @@ package online.longlian.app.service.webhook;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.properties.WebhookProperties;
+import online.longlian.app.controller.orgadmin.OrgWebhookController;
+import online.longlian.app.infra.event.DomainEvent;
 import online.longlian.app.infra.lock.LockService;
+import online.longlian.app.infra.outbox.OutboxPermanentException;
 import online.longlian.app.infra.outbox.OutboxService;
+import online.longlian.app.infra.outbox.OutboxSkipException;
 import online.longlian.app.infra.webhook.WebhookDeliveryClient;
 import online.longlian.app.infra.webhook.WebhookHttpResult;
 import online.longlian.app.infra.webhook.WebhookSecretEncryptor;
@@ -14,30 +19,37 @@ import online.longlian.app.mapper.OutboxMessageMapper;
 import online.longlian.app.mapper.WebhookDeliveryMapper;
 import online.longlian.app.mapper.WebhookEndpointEventMapper;
 import online.longlian.app.mapper.WebhookEndpointMapper;
+import online.longlian.app.pojo.bo.webhook.WebhookCreateParamsBO;
 import online.longlian.app.pojo.bo.webhook.WebhookTestResultBO;
-import online.longlian.app.pojo.entity.DomainEvent;
 import online.longlian.app.pojo.entity.OutboxMessage;
 import online.longlian.app.pojo.entity.WebhookDelivery;
 import online.longlian.app.pojo.entity.WebhookEndpoint;
 import online.longlian.app.scheduled.task.WebhookCleanupTask;
+import online.longlian.app.common.resolver.SessionContext;
+import online.longlian.app.usecase.webhook.OrgWebhookEventSubscriber;
+import online.longlian.app.usecase.webhook.OrgWebhookOutboxHandler;
 import online.longlian.common.enumeration.WebhookDeliveryStatus;
 import online.longlian.common.enumeration.WebhookEndpointStatus;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.redis.core.StringRedisTemplate;
 
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class OrgWebhookServiceTest {
@@ -47,7 +59,8 @@ class OrgWebhookServiceTest {
         MapperBuilderAssistant assistant = new MapperBuilderAssistant(new MybatisConfiguration(), "");
         TableInfoHelper.initTableInfo(assistant, WebhookDelivery.class);
         TableInfoHelper.initTableInfo(assistant, OutboxMessage.class);
-        TableInfoHelper.initTableInfo(assistant, DomainEvent.class);
+        TableInfoHelper.initTableInfo(assistant, online.longlian.app.pojo.entity.DomainEvent.class);
+        TableInfoHelper.initTableInfo(assistant, WebhookEndpoint.class);
     }
 
     @Test
@@ -147,5 +160,66 @@ class OrgWebhookServiceTest {
         task.execute(LocalDateTime.of(2026, 12, 1, 4, 30));
         verify(cleanupDeliveryMapper).delete(any());
         verify(cleanupEventMapper).delete(any());
+    }
+
+    @Test
+    void shouldCoverControllerTestPingSubscriberNullOrgAndOutboxHandlerEdgeCases() throws Exception {
+        OrgWebhookService mockService = mock(OrgWebhookService.class);
+        when(mockService.testPing(1L, 10L, 99L)).thenReturn(WebhookTestResultBO.builder()
+                .success(true).httpStatus(200).durationMs(12).responseSnippet("ok").build());
+        OrgWebhookController controller = new OrgWebhookController(mockService);
+        SessionContext session = mock(SessionContext.class);
+        when(session.orgId()).thenReturn(1L);
+        when(session.userId()).thenReturn(99L);
+        var vo = controller.testPing(session, 10L);
+        assertThat(vo.isSuccess()).isTrue();
+        assertThat(vo.getHttpStatus()).isEqualTo(200);
+
+        WebhookEndpointCache cache = mock(WebhookEndpointCache.class);
+        OrgWebhookEventSubscriber subscriber = new OrgWebhookEventSubscriber(
+                cache, mock(WebhookDeliveryMapper.class), mock(OutboxService.class),
+                new ObjectMapper(), Clock.systemUTC());
+        subscriber.onEvent(DomainEvent.builder().eventType("project.created").build());
+        verifyNoInteractions(cache);
+
+        WebhookDeliveryMapper deliveryMapper = mock(WebhookDeliveryMapper.class);
+        WebhookEndpointMapper endpointMapper = mock(WebhookEndpointMapper.class);
+        DomainEventMapper eventMapper = mock(DomainEventMapper.class);
+        WebhookEnvelopeBuilder envelopeBuilder = mock(WebhookEnvelopeBuilder.class);
+        WebhookDeliveryClient deliveryClient = mock(WebhookDeliveryClient.class);
+        OrgWebhookOutboxHandler handler = new OrgWebhookOutboxHandler(
+                deliveryMapper,
+                endpointMapper,
+                eventMapper,
+                mock(WebhookEndpointCache.class),
+                envelopeBuilder,
+                deliveryClient,
+                new WebhookProperties(),
+                new ObjectMapper());
+
+        assertThatThrownBy(() -> handler.deliver(OutboxMessage.builder().payload("{bad").build(), LocalDateTime.now()))
+                .isInstanceOf(OutboxPermanentException.class);
+
+        when(deliveryMapper.selectById(1L)).thenReturn(null);
+        assertThatThrownBy(() -> handler.deliver(OutboxMessage.builder().payload("{\"deliveryId\":1,\"orgId\":1}").build(), LocalDateTime.now()))
+                .isInstanceOf(OutboxSkipException.class);
+
+        when(deliveryMapper.selectById(2L)).thenReturn(WebhookDelivery.builder()
+                .id(2L).endpointId(10L).domainEventId(20L).attemptCount(0).build());
+        when(endpointMapper.selectById(10L)).thenReturn(WebhookEndpoint.builder()
+                .id(10L).orgId(1L).url("https://hooks.example.com/a").secretEncrypted("cipher")
+                .consecutiveFailures(0)
+                .status(WebhookEndpointStatus.ENABLED).build());
+        when(eventMapper.selectById(20L)).thenReturn(null);
+        assertThatThrownBy(() -> handler.deliver(OutboxMessage.builder().payload("{\"deliveryId\":2,\"orgId\":1}").build(), LocalDateTime.now()))
+                .isInstanceOf(OutboxPermanentException.class);
+
+        when(eventMapper.selectById(20L)).thenReturn(online.longlian.app.pojo.entity.DomainEvent.builder()
+                .id(20L).orgId(1L).eventType("project.created").build());
+        when(envelopeBuilder.buildEnvelopeJson(any())).thenReturn("{}");
+        when(deliveryClient.send(anyString(), anyString(), anyString(), anyString(), anyString()))
+                .thenThrow(new SecurityException("ssrf blocked"));
+        assertThatThrownBy(() -> handler.deliver(OutboxMessage.builder().payload("{\"deliveryId\":2,\"orgId\":1}").build(), LocalDateTime.now()))
+                .isInstanceOf(OutboxPermanentException.class);
     }
 }

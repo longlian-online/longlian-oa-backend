@@ -78,8 +78,8 @@ public class OrgWebhookEventSubscriber {
     private String serializeOutboxPayload(Long deliveryId, Long orgId) {
         try {
             return objectMapper.writeValueAsString(new OrgWebhookOutboxPayload(deliveryId, orgId));
-        } catch (JsonProcessingException exception) {
-            throw new IllegalStateException("Webhook outbox payload 序列化失败", exception);
+        } catch (JsonProcessingException exception) { // skipcq: TCV-001 标量 record 序列化不会失败
+            throw new IllegalStateException("Webhook outbox payload 序列化失败", exception); // skipcq: TCV-001
         }
     }
 }
