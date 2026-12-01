@@ -17,6 +17,7 @@ public class OrgWebhookEndpointVO {
     private Long id;
     private String name;
     private String url;
+    private Boolean allowHttp;
     private List<String> events;
     private WebhookEndpointStatus status;
     private Integer consecutiveFailures;

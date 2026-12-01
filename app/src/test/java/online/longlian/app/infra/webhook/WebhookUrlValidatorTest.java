@@ -64,4 +64,14 @@ class WebhookUrlValidatorTest {
         assertThat(WebhookUrlValidator.resolveAndValidatePublicAddresses("8.8.8.8"))
                 .hasSize(1);
     }
+
+    @Test
+    void shouldAllowHttpAndCustomPortWhenAllowHttpEnabledWhileKeepingDomainGuard() {
+        assertThat(WebhookUrlValidator.validateConfiguredUrl("http://bot.example.com:8080/hook", true).toString())
+                .isEqualTo("http://bot.example.com:8080/hook");
+        assertThatThrownBy(() -> WebhookUrlValidator.validateConfiguredUrl("ftp://bot.example.com/hook", true))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> WebhookUrlValidator.validateConfiguredUrl("http://localhost:8080/hook", true))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }
