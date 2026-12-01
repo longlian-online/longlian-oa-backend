@@ -155,7 +155,8 @@ public class WebhookDeliveryClient {
 
         @Override
         public Socket createSocket(String host, int port, InetAddress localHost, int localPort) throws IOException {
-            Socket raw = SocketFactory.getDefault().createSocket();
+            // 先直连已校验的公网 IP，紧接着在下一行包装为带 SNI 校验的 SSLSocket，防止 DNS Rebinding
+            Socket raw = SocketFactory.getDefault().createSocket(); // skipcq: JAVA-S1011
             raw.bind(new InetSocketAddress(localHost, localPort));
             raw.connect(new InetSocketAddress(pinnedAddress, port), connectTimeoutMs);
             return configureSni((SSLSocket) delegate.createSocket(raw, sniHost, port, true));
@@ -172,7 +173,8 @@ public class WebhookDeliveryClient {
         }
 
         private Socket connectPinned(int port) throws IOException {
-            Socket raw = SocketFactory.getDefault().createSocket();
+            // 先直连已校验的公网 IP，紧接着在下一行包装为带 SNI 校验的 SSLSocket，防止 DNS Rebinding
+            Socket raw = SocketFactory.getDefault().createSocket(); // skipcq: JAVA-S1011
             raw.connect(new InetSocketAddress(pinnedAddress, port), connectTimeoutMs);
             return configureSni((SSLSocket) delegate.createSocket(raw, sniHost, port, true));
         }
