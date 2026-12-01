@@ -57,6 +57,18 @@ jobs:
           find app/target/surefire-reports -name "*.txt" -exec echo "--- {} ---" \; -exec cat {} \;
         continue-on-error: true
 
+      - name: Summarize test and coverage
+        if: always()
+        run: python3 devops/ci/summarize-ci.py
+
+      - name: Upload OpenAPI spec
+        if: hashFiles('app/target/openapi.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: openapi-spec
+          path: app/target/openapi.json
+          retention-days: 30
+
       - name: Report results to DeepSource
         # 测试失败时也要上报，否则 DeepSource 上的覆盖率会停留在上一次成功的值
         if: always()
@@ -73,3 +85,96 @@ jobs:
           ./bin/deepsource report --analyzer test-coverage --key java --value-file app/target/site/jacoco/jacoco.xml
         env:
           DEEPSOURCE_DSN: ${{ secrets.DEEPSOURCE_DSN }}
+
+  openapi-diff:
+    needs: api-test
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Download PR OpenAPI spec
+        uses: actions/download-artifact@v4
+        with:
+          name: openapi-spec
+          path: ./head
+
+      - name: Download main baseline OpenAPI spec
+        id: baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE_BRANCH: ${{ github.base_ref }}
+        run: |
+          RUN_ID=$(gh api "repos/${REPO}/actions/workflows/openapi-baseline.yml/runs?branch=${BASE_BRANCH}&status=success&per_page=1" --jq '.workflow_runs[0].id // empty' 2>/dev/null || true)
+          if [ -z "$RUN_ID" ]; then
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mkdir -p ./base
+          if gh run download "$RUN_ID" -R "$REPO" -n openapi-baseline -D ./base 2>/dev/null && [ -f ./base/openapi.json ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Report missing baseline
+        if: steps.baseline.outputs.found != 'true'
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          spec = json.load(open("./head/openapi.json", encoding="utf-8"))
+          paths = spec.get("paths", {})
+          ops = sum(len(v) for v in paths.values() if isinstance(v, dict))
+          print("## OpenAPI 契约 Diff\n")
+          print(f"- 未找到 `${{ github.base_ref }}` 分支的 `openapi-baseline` 制品（首次引入或基线尚未生成），本次跳过破坏性变更比对。")
+          print(f"- 当前分支 OpenAPI 快照有效：共 **{len(paths)}** 个路径、**{ops}** 个接口操作。")
+          PY
+
+      - name: Install oasdiff
+        if: steps.baseline.outputs.found == 'true'
+        run: |
+          curl -fsSL https://github.com/oasdiff/oasdiff/releases/download/v1.11.7/oasdiff_1.11.7_linux_amd64.tar.gz -o oasdiff.tar.gz
+          tar -xzf oasdiff.tar.gz oasdiff
+          chmod +x oasdiff
+          sudo mv oasdiff /usr/local/bin/oasdiff
+
+      - name: Run OpenAPI changelog and breaking check
+        if: steps.baseline.outputs.found == 'true'
+        run: |
+          {
+            echo "## OpenAPI 契约 Diff"
+            echo ""
+            echo "对比基线：\`${{ github.base_ref }}\`（workflow run \`${{ steps.baseline.outputs.run_id }}\`）"
+            echo ""
+            echo "### 接口变更清单"
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          CHANGELOG=$(oasdiff changelog ./base/openapi.json ./head/openapi.json --format markdown || true)
+          if [ -z "$CHANGELOG" ]; then
+            echo "无接口契约变更。" >> "$GITHUB_STEP_SUMMARY"
+          else
+            printf '%s\n' "$CHANGELOG" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "### 破坏性变更检查 (Breaking Changes)" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+
+          set +e
+          BREAKING_OUT=$(oasdiff breaking ./base/openapi.json ./head/openapi.json --fail-on ERR 2>&1)
+          STATUS=$?
+          set -e
+
+          if [ "$STATUS" -ne 0 ]; then
+            echo '```text' >> "$GITHUB_STEP_SUMMARY"
+            printf '%s\n' "$BREAKING_OUT" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            printf '%s\n' "$BREAKING_OUT" >&2
+            exit "$STATUS"
+          fi
+
+          echo "未发现破坏性接口变更。" >> "$GITHUB_STEP_SUMMARY"
