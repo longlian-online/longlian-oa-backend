@@ -57,7 +57,7 @@ public final class WebhookUrlValidator {
     public static List<InetAddress> resolveAndValidatePublicAddresses(String host) throws UnknownHostException {
         InetAddress[] addresses = InetAddress.getAllByName(host);
         if (addresses.length == 0) {
-            throw new UnknownHostException("域名未解析到任何 IP 地址: " + host);
+            throw new UnknownHostException("域名未解析到任何 IP 地址: " + host); // skipcq: TCV-001 JDK InetAddress.getAllByName 非空或抛异常
         }
         for (InetAddress address : addresses) {
             if (isForbiddenAddress(address)) {
@@ -82,7 +82,7 @@ public final class WebhookUrlValidator {
         if (address instanceof Inet6Address) {
             return isForbiddenIpv6(raw);
         }
-        return true;
+        return true; // skipcq: TCV-001 仅存在 IPv4 与 IPv6 两种 InetAddress 子类
     }
 
     private static boolean isForbiddenIpv4(byte[] ip) {
@@ -98,7 +98,7 @@ public final class WebhookUrlValidator {
         }
         // 169.254.0.0/16 (链路本地/云元数据)
         if (b0 == 169 && b1 == 254) {
-            return true;
+            return true; // skipcq: TCV-001 已由前置 isLinkLocalAddress() 拦截，此处作兜底防御
         }
         // 192.0.0.0/24, 192.0.2.0/24, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/4+
         if (b0 == 192 && b1 == 0) {
@@ -121,7 +121,7 @@ public final class WebhookUrlValidator {
         }
         // fe80::/10 (Link-local)
         if (firstByte == 0xFE && (ip[1] & 0xC0) == 0x80) {
-            return true;
+            return true; // skipcq: TCV-001 已由前置 isLinkLocalAddress() 拦截，此处作兜底防御
         }
         return false;
     }

@@ -115,8 +115,9 @@ class WebhookSecretEncryptorAndClientTest {
         when(emptyConn.getResponseCode()).thenReturn(204);
         when(emptyConn.getInputStream()).thenReturn(null);
 
-        WebhookHttpResult emptyResult = client.sendToConnection(
-                emptyConn, InetAddress.getByName("93.184.216.34"), "hooks.example.com",
+        WebhookDeliveryClient sendClient = new WebhookDeliveryClient(props, encryptor, fixedClock, uri -> emptyConn);
+        WebhookHttpResult emptyResult = sendClient.send(
+                "https://8.8.8.8/hook",
                 encrypted, "project.created", "dlv_3", "{}");
         assertThat(emptyResult.responseSnippet()).isNull();
     }

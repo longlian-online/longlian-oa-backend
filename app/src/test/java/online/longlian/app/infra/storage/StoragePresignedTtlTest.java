@@ -1,9 +1,17 @@
 package online.longlian.app.infra.storage;
 
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import online.longlian.app.common.properties.StorageProperties;
+import online.longlian.app.mapper.ResourceMapper;
+import online.longlian.app.pojo.entity.Resource;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.Test;
 
+import java.time.Clock;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -48,5 +56,15 @@ class StoragePresignedTtlTest {
         when(fallback.getResourceReadUrl("k/a.png", 604800L)).thenCallRealMethod();
         assertThat(fallback.getResourceReadUrl("k/a.png", 604800L))
                 .isEqualTo("https://local.example.com/a.png");
+
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), Resource.class);
+        ResourceMapper resourceMapper = mock(ResourceMapper.class);
+        when(resourceMapper.selectOne(any())).thenReturn(null);
+        ResourceService resourceService = new ResourceService(
+                resourceMapper, mock(StorageServiceFactory.class),
+                mock(CdnUrlSigner.class), mock(LocalFileUrlSigner.class),
+                props, Clock.systemUTC());
+        assertThat(resourceService.signReadUrlWithTtl(null, 60L)).isEmpty();
+        assertThat(resourceService.signReadUrlWithTtl(999L, 60L)).isEmpty();
     }
 }

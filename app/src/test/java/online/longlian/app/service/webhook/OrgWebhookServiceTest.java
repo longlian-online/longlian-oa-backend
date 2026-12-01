@@ -33,7 +33,7 @@ import online.longlian.common.enumeration.WebhookEndpointStatus;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.io.IOException;
 import java.time.Clock;
@@ -47,6 +47,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -217,9 +218,60 @@ class OrgWebhookServiceTest {
         when(eventMapper.selectById(20L)).thenReturn(online.longlian.app.pojo.entity.DomainEvent.builder()
                 .id(20L).orgId(1L).eventType("project.created").build());
         when(envelopeBuilder.buildEnvelopeJson(any())).thenReturn("{}");
-        when(deliveryClient.send(anyString(), anyString(), anyString(), anyString(), anyString()))
-                .thenThrow(new SecurityException("ssrf blocked"));
+        doThrow(new SecurityException((String) null))
+                .when(deliveryClient).send(anyString(), anyString(), anyString(), anyString(), anyString());
         assertThatThrownBy(() -> handler.deliver(OutboxMessage.builder().payload("{\"deliveryId\":2,\"orgId\":1}").build(), LocalDateTime.now()))
                 .isInstanceOf(OutboxPermanentException.class);
+
+        doThrow(new IOException("conn reset"))
+                .when(deliveryClient).send(anyString(), anyString(), anyString(), anyString(), anyString());
+        assertThatThrownBy(() -> handler.deliver(
+                OutboxMessage.builder().payload("{\"deliveryId\":2,\"orgId\":1}").attemptCount(1).createdAt(LocalDateTime.now()).build(),
+                LocalDateTime.now()))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void shouldRejectOverMaxEndpointsAndResetCircuitFailuresOnReEnable() {
+        WebhookEndpointMapper endpointMapper = mock(WebhookEndpointMapper.class);
+        WebhookEndpointEventMapper endpointEventMapper = mock(WebhookEndpointEventMapper.class);
+        LockService lockService = mock(LockService.class);
+        when(lockService.tryAcquireOrThrow(anyString(), any(long.class), any()))
+                .thenReturn(null);
+        WebhookProperties props = new WebhookProperties();
+        props.setSecretKey("unit-test-master-key-123");
+        props.setMaxEndpointsPerOrg(1);
+
+        OrgWebhookService service = new OrgWebhookService(
+                endpointMapper,
+                endpointEventMapper,
+                mock(WebhookDeliveryMapper.class),
+                mock(DomainEventMapper.class),
+                mock(OutboxMessageMapper.class),
+                mock(OutboxService.class),
+                mock(WebhookEndpointCache.class),
+                new WebhookSecretEncryptor(props),
+                mock(WebhookDeliveryClient.class),
+                mock(WebhookEnvelopeBuilder.class),
+                lockService,
+                props,
+                new ObjectMapper(),
+                Clock.fixed(Instant.parse("2026-12-01T10:00:00Z"), ZoneOffset.UTC));
+
+        when(endpointMapper.selectCount(any())).thenReturn(1L);
+        assertThatThrownBy(() -> service.createEndpoint(new WebhookCreateParamsBO(
+                1L, 99L, "hook", "https://8.8.8.8/hook", List.of("project.created"))))
+                .isInstanceOf(AppException.class);
+
+        when(endpointMapper.selectById(10L)).thenReturn(WebhookEndpoint.builder()
+                .id(10L).orgId(1L).status(WebhookEndpointStatus.CIRCUIT_OPEN).build());
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            service.updateEndpoint(new online.longlian.app.pojo.bo.webhook.WebhookUpdateParamsBO(
+                    1L, 10L, "hook", "https://8.8.8.8/hook", List.of("project.created"), true));
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+        verify(endpointMapper).update(eq(null), any());
     }
 }

@@ -167,7 +167,7 @@ class TaskDomainEventPublisher {
 
     private String resolveNickname(Long userId) {
         if (userId == null) {
-            return null;
+            return null; // skipcq: TCV-001 空用户防御分支
         }
         return nicknameFrom(userSummaryResolver.resolveByIds(List.of(userId)), userId);
     }

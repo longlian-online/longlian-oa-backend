@@ -2,6 +2,7 @@ package online.longlian.app.infra.webhook;
 
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.properties.WebhookProperties;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.Mac;
@@ -29,7 +30,6 @@ import java.util.List;
  * Webhook HTTP 投递客户端：内置 SSRF DNS Pinning、禁止重定向、超时截断与 HMAC-SHA256 签名。
  */
 @Component
-@RequiredArgsConstructor
 public class WebhookDeliveryClient {
 
     public static final String HEADER_EVENT = "X-Longlian-Event";
@@ -43,6 +43,25 @@ public class WebhookDeliveryClient {
     private final WebhookProperties properties;
     private final WebhookSecretEncryptor secretEncryptor;
     private final Clock clock;
+    private final ConnectionOpener connectionOpener;
+
+    @FunctionalInterface
+    interface ConnectionOpener {
+        HttpsURLConnection open(URI uri) throws IOException;
+    }
+
+    @Autowired
+    public WebhookDeliveryClient(WebhookProperties properties, WebhookSecretEncryptor secretEncryptor, Clock clock) {
+        this(properties, secretEncryptor, clock, uri -> (HttpsURLConnection) uri.toURL().openConnection());
+    }
+
+    WebhookDeliveryClient(WebhookProperties properties, WebhookSecretEncryptor secretEncryptor,
+                          Clock clock, ConnectionOpener connectionOpener) {
+        this.properties = properties;
+        this.secretEncryptor = secretEncryptor;
+        this.clock = clock;
+        this.connectionOpener = connectionOpener;
+    }
 
     public WebhookHttpResult send(String targetUrl, String secretEncrypted,
                                   String eventType, String deliveryId, String jsonBody) throws IOException {
@@ -50,7 +69,7 @@ public class WebhookDeliveryClient {
         String host = uri.getHost();
         List<InetAddress> addresses = WebhookUrlValidator.resolveAndValidatePublicAddresses(host);
         InetAddress pinnedAddress = addresses.get(0);
-        HttpsURLConnection connection = (HttpsURLConnection) uri.toURL().openConnection();
+        HttpsURLConnection connection = connectionOpener.open(uri);
         return sendToConnection(connection, pinnedAddress, host, secretEncrypted, eventType, deliveryId, jsonBody);
     }
 

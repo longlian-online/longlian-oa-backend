@@ -28,6 +28,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -50,6 +51,7 @@ class WebhookEndpointCacheAndEnvelopeTest {
         ValueOperations<String, String> valueOps = mock(ValueOperations.class);
         when(redis.opsForValue()).thenReturn(valueOps);
         when(valueOps.get(anyString())).thenThrow(new RuntimeException("redis down"));
+        doThrow(new RuntimeException("redis write down")).when(valueOps).set(anyString(), anyString(), any());
 
         WebhookEndpointMapper endpointMapper = mock(WebhookEndpointMapper.class);
         WebhookEndpointEventMapper endpointEventMapper = mock(WebhookEndpointEventMapper.class);

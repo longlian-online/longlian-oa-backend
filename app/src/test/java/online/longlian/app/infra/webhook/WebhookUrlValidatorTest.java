@@ -41,6 +41,7 @@ class WebhookUrlValidatorTest {
     void shouldBlockLoopbackPrivateMetadataAndCgnatAddresses() throws Exception {
         assertThat(WebhookUrlValidator.isForbiddenAddress(InetAddress.getByName("127.0.0.1"))).isTrue();
         assertThat(WebhookUrlValidator.isForbiddenAddress(InetAddress.getByName("0.0.0.0"))).isTrue();
+        assertThat(WebhookUrlValidator.isForbiddenAddress(InetAddress.getByName("0.1.2.3"))).isTrue();
         assertThat(WebhookUrlValidator.isForbiddenAddress(InetAddress.getByName("10.0.0.1"))).isTrue();
         assertThat(WebhookUrlValidator.isForbiddenAddress(InetAddress.getByName("172.16.0.1"))).isTrue();
         assertThat(WebhookUrlValidator.isForbiddenAddress(InetAddress.getByName("192.168.1.1"))).isTrue();
@@ -49,6 +50,7 @@ class WebhookUrlValidatorTest {
         assertThat(WebhookUrlValidator.isForbiddenAddress(InetAddress.getByName("192.0.2.1"))).isTrue();
         assertThat(WebhookUrlValidator.isForbiddenAddress(InetAddress.getByName("198.18.0.1"))).isTrue();
         assertThat(WebhookUrlValidator.isForbiddenAddress(InetAddress.getByName("224.0.0.1"))).isTrue();
+        assertThat(WebhookUrlValidator.isForbiddenAddress(InetAddress.getByName("240.0.0.1"))).isTrue();
         assertThat(WebhookUrlValidator.isForbiddenAddress(InetAddress.getByName("::1"))).isTrue();
         assertThat(WebhookUrlValidator.isForbiddenAddress(InetAddress.getByName("fc00::1"))).isTrue();
         assertThat(WebhookUrlValidator.isForbiddenAddress(InetAddress.getByName("fe80::1"))).isTrue();

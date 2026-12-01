@@ -256,7 +256,7 @@ public class ItemService {
             if (current.getStatus() != ItemStatus.COMPLETED) {
                 throw new AppException(ResultCode.OPERATION_FAIL, "项目状态已变化，请刷新后重试");
             }
-            return;
+            return; // skipcq: TCV-001 并发重复完成幂等退出分支
         }
         publishItemCompletedEvent(item, params.getUserId(), now);
     }
