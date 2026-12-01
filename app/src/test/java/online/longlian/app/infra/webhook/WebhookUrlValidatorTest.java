@@ -64,4 +64,16 @@ class WebhookUrlValidatorTest {
         assertThat(WebhookUrlValidator.resolveAndValidatePublicAddresses("8.8.8.8"))
                 .hasSize(1);
     }
+
+    @Test
+    void shouldAllowHttpCustomPortAndLoopbackOnlyWhenInsecureLocalEnabled() throws Exception {
+        assertThat(WebhookUrlValidator.validateConfiguredUrl("http://127.0.0.1:19999/hook", true).toString())
+                .isEqualTo("http://127.0.0.1:19999/hook");
+        assertThat(WebhookUrlValidator.validateConfiguredUrl("http://localhost:8080/hook", true).getHost())
+                .isEqualTo("localhost");
+        assertThatThrownBy(() -> WebhookUrlValidator.validateConfiguredUrl("ftp://127.0.0.1/hook", true))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(WebhookUrlValidator.resolveAndValidatePublicAddresses("127.0.0.1", true))
+                .hasSize(1);
+    }
 }

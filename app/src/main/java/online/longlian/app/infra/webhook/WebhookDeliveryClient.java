@@ -16,6 +16,7 @@ import javax.net.ssl.SSLSocketFactory;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
@@ -47,12 +48,12 @@ public class WebhookDeliveryClient {
 
     @FunctionalInterface
     interface ConnectionOpener {
-        HttpsURLConnection open(URI uri) throws IOException;
+        HttpURLConnection open(URI uri) throws IOException;
     }
 
     @Autowired
     public WebhookDeliveryClient(WebhookProperties properties, WebhookSecretEncryptor secretEncryptor, Clock clock) {
-        this(properties, secretEncryptor, clock, uri -> (HttpsURLConnection) uri.toURL().openConnection());
+        this(properties, secretEncryptor, clock, uri -> (HttpURLConnection) uri.toURL().openConnection());
     }
 
     WebhookDeliveryClient(WebhookProperties properties, WebhookSecretEncryptor secretEncryptor,
@@ -65,15 +66,16 @@ public class WebhookDeliveryClient {
 
     public WebhookHttpResult send(String targetUrl, String secretEncrypted,
                                   String eventType, String deliveryId, String jsonBody) throws IOException {
-        URI uri = WebhookUrlValidator.validateConfiguredUrl(targetUrl);
+        boolean allowInsecureLocal = properties.isAllowInsecureLocal();
+        URI uri = WebhookUrlValidator.validateConfiguredUrl(targetUrl, allowInsecureLocal);
         String host = uri.getHost();
-        List<InetAddress> addresses = WebhookUrlValidator.resolveAndValidatePublicAddresses(host);
+        List<InetAddress> addresses = WebhookUrlValidator.resolveAndValidatePublicAddresses(host, allowInsecureLocal);
         InetAddress pinnedAddress = addresses.get(0);
-        HttpsURLConnection connection = connectionOpener.open(uri);
+        HttpURLConnection connection = connectionOpener.open(uri);
         return sendToConnection(connection, pinnedAddress, host, secretEncrypted, eventType, deliveryId, jsonBody);
     }
 
-    WebhookHttpResult sendToConnection(HttpsURLConnection connection, InetAddress pinnedAddress, String host,
+    WebhookHttpResult sendToConnection(HttpURLConnection connection, InetAddress pinnedAddress, String host,
                                        String secretEncrypted, String eventType, String deliveryId,
                                        String jsonBody) throws IOException {
         String secret = secretEncryptor.decrypt(secretEncrypted);
@@ -86,8 +88,10 @@ public class WebhookDeliveryClient {
         connection.setDoOutput(true);
         connection.setConnectTimeout(properties.getConnectTimeoutMs());
         connection.setReadTimeout(properties.getReadTimeoutMs());
-        connection.setSSLSocketFactory(new PinnedAddressSslSocketFactory(
-                (SSLSocketFactory) SSLSocketFactory.getDefault(), pinnedAddress, host, properties.getConnectTimeoutMs()));
+        if (connection instanceof HttpsURLConnection httpsConnection) {
+            httpsConnection.setSSLSocketFactory(new PinnedAddressSslSocketFactory(
+                    (SSLSocketFactory) SSLSocketFactory.getDefault(), pinnedAddress, host, properties.getConnectTimeoutMs()));
+        }
 
         connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
         connection.setRequestProperty("User-Agent", "Longlian-OA-Webhook/1.0");

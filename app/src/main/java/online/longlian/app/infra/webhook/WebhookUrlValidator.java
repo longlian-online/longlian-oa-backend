@@ -22,6 +22,13 @@ public final class WebhookUrlValidator {
      * 校验配置的 Webhook URL：仅允许不带 userinfo 的 HTTPS 443 公网地址。
      */
     public static URI validateConfiguredUrl(String rawUrl) {
+        return validateConfiguredUrl(rawUrl, false);
+    }
+
+    /**
+     * 校验配置的 Webhook URL；仅当 allowInsecureLocal=true（本地调试）时允许 HTTP、非 443 端口与本地地址。
+     */
+    public static URI validateConfiguredUrl(String rawUrl, boolean allowInsecureLocal) {
         if (!StringUtils.hasText(rawUrl)) {
             throw new IllegalArgumentException("Webhook URL 不能为空");
         }
@@ -31,7 +38,12 @@ public final class WebhookUrlValidator {
         } catch (URISyntaxException exception) {
             throw new IllegalArgumentException("Webhook URL 格式无效");
         }
-        if (!"https".equalsIgnoreCase(uri.getScheme())) {
+        String scheme = uri.getScheme();
+        if (allowInsecureLocal) {
+            if (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme)) {
+                throw new IllegalArgumentException("Webhook URL 仅支持 HTTP/HTTPS 协议");
+            }
+        } else if (!"https".equalsIgnoreCase(scheme)) {
             throw new IllegalArgumentException("Webhook URL 仅支持 HTTPS 协议");
         }
         if (uri.getRawUserInfo() != null) {
@@ -42,10 +54,11 @@ public final class WebhookUrlValidator {
             throw new IllegalArgumentException("Webhook URL 缺少有效主机名");
         }
         int port = uri.getPort();
-        if (port != -1 && port != 443) {
+        if (!allowInsecureLocal && port != -1 && port != 443) {
             throw new IllegalArgumentException("Webhook URL 仅允许 443 端口");
         }
-        if ("localhost".equalsIgnoreCase(host) || host.endsWith(".local") || host.endsWith(".internal")) {
+        if (!allowInsecureLocal
+                && ("localhost".equalsIgnoreCase(host) || host.endsWith(".local") || host.endsWith(".internal"))) {
             throw new IllegalArgumentException("Webhook URL 不允许指向本地或内网域名");
         }
         return uri;
@@ -55,13 +68,20 @@ public final class WebhookUrlValidator {
      * 解析并校验所有目标 IP，拒绝内网、环回、云元数据等保留地址（防 DNS Rebinding）。
      */
     public static List<InetAddress> resolveAndValidatePublicAddresses(String host) throws UnknownHostException {
+        return resolveAndValidatePublicAddresses(host, false);
+    }
+
+    public static List<InetAddress> resolveAndValidatePublicAddresses(
+            String host, boolean allowInsecureLocal) throws UnknownHostException {
         InetAddress[] addresses = InetAddress.getAllByName(host);
         if (addresses.length == 0) {
             throw new UnknownHostException("域名未解析到任何 IP 地址: " + host); // skipcq: TCV-001 JDK InetAddress.getAllByName 非空或抛异常
         }
-        for (InetAddress address : addresses) {
-            if (isForbiddenAddress(address)) {
-                throw new SecurityException("目标地址被 SSRF 防护策略拒绝: " + address.getHostAddress());
+        if (!allowInsecureLocal) {
+            for (InetAddress address : addresses) {
+                if (isForbiddenAddress(address)) {
+                    throw new SecurityException("目标地址被 SSRF 防护策略拒绝: " + address.getHostAddress());
+                }
             }
         }
         return Arrays.asList(addresses);

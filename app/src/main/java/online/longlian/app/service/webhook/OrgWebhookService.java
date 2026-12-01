@@ -359,9 +359,9 @@ public class OrgWebhookService {
         return endpoint;
     }
 
-    private static String validateUrl(String url) {
+    private String validateUrl(String url) {
         try {
-            return WebhookUrlValidator.validateConfiguredUrl(url).toString();
+            return WebhookUrlValidator.validateConfiguredUrl(url, properties.isAllowInsecureLocal()).toString();
         } catch (IllegalArgumentException exception) {
             throw new AppException(ResultCode.PARAM_ERROR, exception.getMessage());
         }

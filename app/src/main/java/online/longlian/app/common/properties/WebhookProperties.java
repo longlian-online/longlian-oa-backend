@@ -41,4 +41,9 @@ public class WebhookProperties {
      * 投递日志与领域事件保留天数。
      */
     private int retentionDays = 30;
+
+    /**
+     * 是否允许本地调试使用 HTTP、非 443 端口及内网/环回地址（生产与测试服必须保持 false）。
+     */
+    private boolean allowInsecureLocal = false;
 }
