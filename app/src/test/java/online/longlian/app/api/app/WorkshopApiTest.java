@@ -25,11 +25,11 @@ public class WorkshopApiTest extends BaseApiTest {
         String token = createSortingFixture();
         authRequest(token).body(Map.of("pageNum", 1, "pageSize", 2, "sortBy", sortBy))
                 .post("/app/workshop/list").then().statusCode(200)
-                .body("code", equalTo(0)).body("data.total", equalTo(4))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.total", equalTo(4))
                 .body("data.list.id", contains(first, second));
         authRequest(token).body(Map.of("pageNum", 2, "pageSize", 2, "sortBy", sortBy))
                 .post("/app/workshop/list").then().statusCode(200)
-                .body("code", equalTo(0)).body("data.total", equalTo(4))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.total", equalTo(4))
                 .body("data.list.id", contains(third, fourth));
     }
 
@@ -38,7 +38,7 @@ public class WorkshopApiTest extends BaseApiTest {
         String token = createSortingFixture();
         authRequest(token).body(Map.of("pageNum", 1, "pageSize", 10))
                 .post("/app/workshop/list").then().statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.list.id", contains("20", "10", "40", "30"))
                 .body("data.list[0].lastSubmitterAt", equalTo("2026-10-03 12:00:00"))
                 .body("data.list[0].lastSubmitterUsername", equalTo("submitter"))
@@ -54,7 +54,7 @@ public class WorkshopApiTest extends BaseApiTest {
         authRequest(token).body(Map.of("pageNum", 1, "pageSize", 2, "sortBy", "CREATED_ASC",
                         "keyword", "企划", "projectType", "漫画", "isMyCreated", true))
                 .post("/app/workshop/list").then().statusCode(200)
-                .body("code", equalTo(0)).body("data.total", equalTo(2))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.total", equalTo(2))
                 .body("data.list.id", contains("10", "30"));
     }
 
@@ -122,7 +122,7 @@ public class WorkshopApiTest extends BaseApiTest {
 
         authRequest(token).body(Map.of("pageNum", 1, "pageSize", 10))
                 .post("/app/workshop/list").then()
-                .statusCode(200).body("code", equalTo(0))
+                .statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.list.find { it.id == '1' }.lastSubmitterUsername", equalTo("画师小明"))
                 .body("data.list.find { it.id == '1' }.lastSubmitterAt", equalTo("2026-01-02 10:00:00"))
                 .body("data.list.find { it.id == '2' }.lastSubmitterAt", nullValue())
@@ -148,7 +148,7 @@ public class WorkshopApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.list", notNullValue())
                 .body("data.total", notNullValue());
     }
@@ -223,7 +223,7 @@ public class WorkshopApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.list", notNullValue());
     }
 
@@ -315,7 +315,7 @@ public class WorkshopApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.list", notNullValue())
                 .body("data.total", notNullValue());
     }
@@ -381,7 +381,7 @@ public class WorkshopApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0));
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
     }
 
     /**
@@ -417,7 +417,7 @@ public class WorkshopApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0));
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
     }
 
     /** 禁用原子任务不能产生个人模板引用，失败更新应保留旧模板和节点。 */
@@ -677,7 +677,7 @@ public class WorkshopApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.list", hasSize(0))
                 .body("data.total", equalTo(0));
     }

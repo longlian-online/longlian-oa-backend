@@ -8,5 +8,9 @@ import java.time.LocalDateTime;
 public interface OutboxHandler {
     OutboxMessageType type();
 
+    default OutboxRetryPolicy retryPolicy() {
+        return OutboxRetryPolicy.DEFAULT;
+    }
+
     void deliver(OutboxMessage message, LocalDateTime executeTime);
 }

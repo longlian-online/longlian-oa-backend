@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.OptionalLong;
 
 @Service
-public class NullStorageService implements StorageService {
+class NullStorageService implements StorageService {
     @Override
     public StorageType getStorageType() {
         return StorageType.NONE;

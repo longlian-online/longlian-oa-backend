@@ -1,9 +1,9 @@
 package online.longlian.app.api.common;
 
 import online.longlian.app.api.BaseApiTest;
+import online.longlian.app.api.CosCdnApiTest;
 import online.longlian.app.common.result.ResultCode;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.context.TestPropertySource;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -14,18 +14,7 @@ import java.util.HexFormat;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 
-@TestPropertySource(properties = {
-        "storage.type=COS",
-        "storage.cos.bucket=test-bucket",
-        "storage.cos.region=ap-guangzhou",
-        "storage.cos.secret-id=test-secret-id",
-        "storage.cos.secret-key=test-secret-key",
-        "storage.cdn.enabled=true",
-        "storage.cdn.url-prefix=https://static.example.com",
-        "storage.cdn.auth-key=test-cdn-key",
-        "storage.cdn.auth-ttl-seconds=300",
-        "storage.cdn.url-reuse-percent=80"
-})
+@CosCdnApiTest
 class CdnReadUrlApiTest extends BaseApiTest {
 
     /** COS 私有资源经业务接口返回 CDN 路径令牌链接，上传凭据不暴露给读取接口。 */

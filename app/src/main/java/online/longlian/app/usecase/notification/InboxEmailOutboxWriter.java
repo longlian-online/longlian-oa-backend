@@ -15,7 +15,7 @@ import java.util.List;
 
 @Component
 @RequiredArgsConstructor
-public class InboxEmailOutboxWriter {
+class InboxEmailOutboxWriter {
     private final OutboxService outboxService;
     private final ObjectMapper objectMapper;
 

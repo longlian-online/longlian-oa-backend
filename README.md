@@ -6,6 +6,12 @@
 
 <p align="center">LongLian OA 的服务端。</p>
 
+<p align="center">
+  <a href="https://app.deepsource.com/gh/longlian-online/longlian-oa-backend/?ref=repository-badge" target="_blank">
+    <img alt="DeepSource Code Coverage" src="https://app.deepsource.com/gh/longlian-online/longlian-oa-backend.svg/?label=code+coverage" />
+  </a>
+</p>
+
 白箱后端是 LongLian OA 的 API 服务，负责身份认证、数据持久化和管理接口。
 
 ## 技术栈

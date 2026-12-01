@@ -13,7 +13,7 @@ import org.springframework.util.StringUtils;
 
 @Component
 @RequiredArgsConstructor
-public class WorkshopQueryBuilder {
+class WorkshopQueryBuilder {
 
     public LambdaQueryWrapper<Project> buildWorkshopProjectQuery(WorkshopListParamsBO params, Long typeId) {
         LambdaQueryWrapper<Project> wrapper = new LambdaQueryWrapper<Project>()

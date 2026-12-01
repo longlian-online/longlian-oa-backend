@@ -1,6 +1,6 @@
 package online.longlian.app.service.productrelease;
 
-public record ProductReleaseContent(
+record ProductReleaseContent(
         String version,
         String frontendVersion,
         String backendVersion,

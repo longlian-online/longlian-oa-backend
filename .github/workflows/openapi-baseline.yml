@@ -1,0 +1,56 @@
+name: OpenAPI Baseline
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+concurrency:
+  group: openapi-baseline-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  export-baseline:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Maven cache key
+        id: m2key
+        run: echo "hash=$(python3 devops/ci/m2-cache-key.py)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Maven repository
+        uses: actions/cache@v4
+        with:
+          path: .ci-cache/m2
+          key: m2-${{ runner.os }}-${{ steps.m2key.outputs.hash }}
+          restore-keys: |
+            m2-${{ runner.os }}-
+            maven-${{ runner.os }}-
+
+      - name: Export OpenAPI spec in Docker
+        env:
+          MAVEN_REPOSITORY: ${{ github.workspace }}/.ci-cache/m2
+        run: |
+          mkdir -p .ci-cache/m2
+          docker compose -f devops/docker-compose.test.yml run --rm --entrypoint sh test-runner -c \
+            "mvn -pl app install -Dmaven.test.skip=true -am --no-transfer-progress && mvn -pl app test -Papi-test -Dtest=OpenApiExportApiTest --no-transfer-progress"
+
+      - name: Cleanup Docker services
+        if: always()
+        run: docker compose -f devops/docker-compose.test.yml down -v
+
+      - name: Upload OpenAPI baseline
+        uses: actions/upload-artifact@v4
+        with:
+          name: openapi-baseline
+          path: app/target/openapi.json
+          retention-days: 90

@@ -7,6 +7,7 @@ import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.pojo.dto.common.CreateFileReqDTO;
 import online.longlian.common.enumeration.FileProcessStatus;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -37,7 +38,7 @@ import static org.hamcrest.Matchers.notNullValue;
  */
 @TestPropertySource(properties = {
         "longlian.server-url=",
-        "storage.local.directory=${java.io.tmpdir}/longlian-lon15-attachment-${random.uuid}"
+        "storage.local.directory=${java.io.tmpdir}/longlian-oa-test-attachment"
 })
 class ProjectAttachmentApiTest extends BaseApiTest {
 
@@ -45,6 +46,11 @@ class ProjectAttachmentApiTest extends BaseApiTest {
 
     @Autowired
     private StorageProperties storageProperties;
+
+    @BeforeEach
+    void resetLocalStorageDirectory() throws Exception {
+        cleanFiles();
+    }
 
     /** 负责人完成「上传 → 绑定 → 列表 → 下载 → 删除」全流程。 */
     @Test

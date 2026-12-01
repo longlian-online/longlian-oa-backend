@@ -46,7 +46,10 @@ class ProjectMembersTest {
                 projectMapper, null, projectWorkshopMapper, null, resourceService,
                 null, null, null, null, null, organizationMembershipService,
                 new PlanningAccessPolicy(projectMapper, organizationMembershipService),
-                null, projectMemberSubmissionStats, null);
+                null, projectMemberSubmissionStats,
+                org.mockito.Mockito.mock(online.longlian.app.infra.event.DomainEventBus.class),
+                org.mockito.Mockito.mock(online.longlian.app.service.user.UserSummaryResolver.class),
+                null);
         lenient().when(projectMemberSubmissionStats.forMembers(any(), any())).thenReturn(Map.of());
     }
 

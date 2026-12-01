@@ -29,9 +29,9 @@ public class OrgAdminProjectTypeApiTest extends BaseApiTest {
                 "(7,1,'已删除',100,1,1,'2026-01-07','2026-01-08')");
 
         authRequest(token).get("/app/projects/types").then().statusCode(200)
-                .body("code", equalTo(0)).body("data.id", contains("2", "3", "1", "4"));
+                .body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.id", contains("2", "3", "1", "4"));
         authRequest(token).get("/orgadmin/project-types?orderDir=DESC").then().statusCode(200)
-                .body("code", equalTo(0)).body("data.list.id", contains("5", "4", "3", "2", "1"))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.list.id", contains("5", "4", "3", "2", "1"))
                 .body("data.list.priority", contains(100, -1, 10, 10, 0));
     }
 
@@ -40,19 +40,19 @@ public class OrgAdminProjectTypeApiTest extends BaseApiTest {
         createUserWithOrganization(1L, "orgadmin", "123456", "orgadmin@example.com", 1L, 1L, "ORG_ADMIN");
         String token = loginAs("orgadmin", "123456");
         authRequest(token).body(Map.of("name", "默认类型")).post("/orgadmin/project-types")
-                .then().body("code", equalTo(0));
+                .then().body("code", equalTo(ResultCode.SUCCESS.getCode()));
         assertThat(jdbcTemplate.queryForObject("SELECT priority FROM project_type WHERE name = '默认类型'", Integer.class)).isZero();
         authRequest(token).body(Map.of("name", "优先类型", "priority", 20)).post("/orgadmin/project-types")
-                .then().body("code", equalTo(0));
+                .then().body("code", equalTo(ResultCode.SUCCESS.getCode()));
         Long id = jdbcTemplate.queryForObject("SELECT id FROM project_type WHERE name = '优先类型'", Long.class);
         authRequest(token).body(Map.of("name", "重命名")).put("/orgadmin/project-types/" + id)
-                .then().body("code", equalTo(0));
+                .then().body("code", equalTo(ResultCode.SUCCESS.getCode()));
         assertThat(jdbcTemplate.queryForObject("SELECT priority FROM project_type WHERE id = ?", Integer.class, id)).isEqualTo(20);
         authRequest(token).body(Map.of("name", "重命名", "priority", 0)).put("/orgadmin/project-types/" + id)
-                .then().body("code", equalTo(0));
+                .then().body("code", equalTo(ResultCode.SUCCESS.getCode()));
         assertThat(jdbcTemplate.queryForObject("SELECT priority FROM project_type WHERE id = ?", Integer.class, id)).isZero();
         authRequest(token).body(Map.of("name", "重命名", "priority", -10)).put("/orgadmin/project-types/" + id)
-                .then().body("code", equalTo(0));
+                .then().body("code", equalTo(ResultCode.SUCCESS.getCode()));
         authRequest(token).get("/app/projects/types").then()
                 .body("data.name", contains("默认类型", "重命名"));
     }
@@ -64,10 +64,10 @@ public class OrgAdminProjectTypeApiTest extends BaseApiTest {
         String name = "企".repeat(20);
 
         authRequest(token).body(Map.of("name", name)).post("/orgadmin/project-types")
-                .then().statusCode(200).body("code", equalTo(0));
+                .then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode()));
         Long id = jdbcTemplate.queryForObject("SELECT id FROM project_type WHERE name = ?", Long.class, name);
         authRequest(token).body(Map.of("name", name)).put("/orgadmin/project-types/" + id)
-                .then().statusCode(200).body("code", equalTo(0));
+                .then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode()));
         authRequest(token).body(Map.of("name", name + "划")).put("/orgadmin/project-types/" + id)
                 .then().statusCode(200).body("code", equalTo(ResultCode.PARAM_ERROR.getCode()));
         assertThat(jdbcTemplate.queryForObject("SELECT name FROM project_type WHERE id = ?", String.class, id))
@@ -83,7 +83,7 @@ public class OrgAdminProjectTypeApiTest extends BaseApiTest {
         jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, creator_id) VALUES (1, 1, 1, '历史企划', 1)");
 
         authRequest(token).body(Map.of("name", "新名称")).put("/orgadmin/project-types/1")
-                .then().statusCode(200).body("code", equalTo(0));
+                .then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode()));
 
         assertThat(jdbcTemplate.queryForMap("SELECT name, priority FROM project_type WHERE id = 1"))
                 .containsEntry("name", "新名称").containsEntry("priority", 7);

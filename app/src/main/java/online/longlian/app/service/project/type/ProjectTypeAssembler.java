@@ -18,7 +18,7 @@ import java.util.stream.Collectors;
 
 @Component
 @RequiredArgsConstructor
-public class ProjectTypeAssembler {
+class ProjectTypeAssembler {
 
     private final UserMapper userMapper;
     private final ProjectMapper projectMapper;

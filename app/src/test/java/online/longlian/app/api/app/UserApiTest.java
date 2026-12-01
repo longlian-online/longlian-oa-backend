@@ -309,7 +309,7 @@ public class UserApiTest extends BaseApiTest {
 
         response.then()
                 .statusCode(200)
-                .body("code", equalTo(0));
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
     }
 
     /**
@@ -329,7 +329,7 @@ public class UserApiTest extends BaseApiTest {
 
         response.then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data[0].role", equalTo("ORG_ADMIN"));
     }
 
@@ -348,13 +348,13 @@ public class UserApiTest extends BaseApiTest {
 
         userRequest(token).get("/app/user/").then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.avatarUrl", allOf(
                         containsString("key=avatar/user.png"),
                         containsString("&eo-img.resize=w/64/h/64")));
         userRequest(token).get("/app/user/organizations").then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data[0].avatarUrl", allOf(
                         containsString("key=avatar/org.png"),
                         containsString("&eo-img.resize=w/64/h/64")));
@@ -412,7 +412,7 @@ public class UserApiTest extends BaseApiTest {
 
         response.then()
                 .statusCode(200)
-                .body("code", equalTo(0));
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
     }
 
     // ========== 加入组织失败场景 ==========

@@ -23,7 +23,7 @@ import java.util.stream.Collectors;
  */
 @Component
 @RequiredArgsConstructor
-public class MemberAssembler {
+class MemberAssembler {
 
     private final UserSummaryResolver userSummaryResolver;
     private final ClaimedTaskLoadService claimedTaskLoadService;

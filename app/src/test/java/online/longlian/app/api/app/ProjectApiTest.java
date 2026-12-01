@@ -33,7 +33,7 @@ public class ProjectApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.list", notNullValue())
                 .body("data.total", notNullValue());
     }
@@ -89,7 +89,7 @@ public class ProjectApiTest extends BaseApiTest {
         String token = loginAs("orgadmin", "123456");
 
         Response list = authRequest(token).get("/app/projects");
-        list.then().statusCode(200).body("code", equalTo(0));
+        list.then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode()));
         String coverUrl = list.path("data.list.find { it.id == '1' }.coverUrl");
         assertThat(coverUrl).contains("&eo-img.resize=w/400/h/600");
         String avatarUrl = list.path("data.list.find { it.id == '1' }.creatorAvatarUrl");
@@ -98,7 +98,7 @@ public class ProjectApiTest extends BaseApiTest {
         assertThat(absentCover).isNull();
 
         Response detail = authRequest(token).get("/app/projects/1");
-        detail.then().statusCode(200).body("code", equalTo(0));
+        detail.then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode()));
         String originalCoverUrl = detail.path("data.coverUrl");
         assertThat(originalCoverUrl).contains("key=cover/1.png").doesNotContain("eo-img.resize");
     }
@@ -129,7 +129,7 @@ public class ProjectApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.list", notNullValue());
     }
 
@@ -206,7 +206,7 @@ public class ProjectApiTest extends BaseApiTest {
                 .get("/app/projects")
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.list[0].title", equalTo("窗口企划丙"));
 
         // 显式 offset=1：应取到乙，与首页无缝衔接
@@ -217,7 +217,7 @@ public class ProjectApiTest extends BaseApiTest {
                 .get("/app/projects")
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.list[0].title", equalTo("窗口企划乙"))
                 .body("data.total", equalTo(3));
 
@@ -229,7 +229,7 @@ public class ProjectApiTest extends BaseApiTest {
                 .get("/app/projects")
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.list[0].title", equalTo("窗口企划甲"));
 
         // 变长首页场景（首页少取、次页自接续位置连取）：offset=1&pageSize=2 应连取乙、甲
@@ -240,7 +240,7 @@ public class ProjectApiTest extends BaseApiTest {
                 .get("/app/projects")
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.list[0].title", equalTo("窗口企划乙"))
                 .body("data.list[1].title", equalTo("窗口企划甲"));
     }
@@ -306,7 +306,7 @@ public class ProjectApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.id", notNullValue())
                 .body("data.title", notNullValue())
                 .body("data.createdAt", equalTo("2026-03-01 08:30:00"))
@@ -338,7 +338,7 @@ public class ProjectApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data", hasSize(1))
                 .body("data[0].name", equalTo("测试类型"));
     }
@@ -537,7 +537,7 @@ public class ProjectApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0));
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT process_status FROM resource WHERE id = 1", Integer.class))
                 .isEqualTo(FileProcessStatus.Activated.getCode());
@@ -761,7 +761,7 @@ public class ProjectApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0));
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
     }
 
     /**
@@ -796,7 +796,7 @@ public class ProjectApiTest extends BaseApiTest {
                 .delete("/app/projects/1/workshop")
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0));
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM `project_workshop` WHERE id = 1 AND deleted_at IS NOT NULL",
                 Integer.class)).isEqualTo(1);
@@ -1189,7 +1189,7 @@ public class ProjectApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.list", hasSize(0))
                 .body("data.total", equalTo(0));
     }

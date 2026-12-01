@@ -43,6 +43,13 @@ public interface StorageService {
     String getResourceReadUrl(String key);
 
     /**
+     * 获取指定有效期的单个文件读取 URL。
+     */
+    default String getResourceReadUrl(String key, long ttlSeconds) {
+        return getResourceReadUrl(key);
+    }
+
+    /**
      * 批量获取文件的访问 URL。
      *
      * @param keys 文件 key 列表

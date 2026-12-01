@@ -24,7 +24,7 @@ import java.util.stream.Collectors;
  */
 @Component
 @RequiredArgsConstructor
-public class MemberSubmissionHandler {
+class MemberSubmissionHandler {
 
     private final BaseTaskMapper baseTaskMapper;
     private final ItemTaskNodeMapper itemTaskNodeMapper;

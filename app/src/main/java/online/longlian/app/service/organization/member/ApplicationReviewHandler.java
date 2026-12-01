@@ -26,7 +26,7 @@ import java.time.LocalDateTime;
  */
 @Component
 @RequiredArgsConstructor
-public class ApplicationReviewHandler {
+class ApplicationReviewHandler {
 
     private final UserMapper userMapper;
     private final OrganizationMemberMapper organizationMemberMapper;

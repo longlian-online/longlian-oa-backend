@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
-public class OrganizationCreateInviteService implements OTPStrategyService {
+class OrganizationCreateInviteService implements OTPStrategyService {
 
     private final OneTimePasswordService oneTimePasswordService;
     private final OrganizationCreateOtpMapper organizationCreateOtpMapper;

@@ -3,6 +3,7 @@ package online.longlian.app.api.open;
 import online.longlian.app.common.exception.AppException;
 import io.restassured.response.Response;
 import online.longlian.app.api.BaseApiTest;
+import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.common.util.OpenCursorCodec;
 import online.longlian.app.common.util.OpenIdempotencySupport;
 import online.longlian.app.pojo.bo.workflow.mytask.MyTaskKeysetParamsBO;
@@ -154,7 +155,7 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
                 .contentType("application/json").body("{}")
                 .post("/admin/scheduled-tasks/idempotency-record-cleanup/trigger").then()
                 .statusCode(200)
-                .body("code", equalTo(0));
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
     }
 
     @Test
@@ -481,7 +482,9 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
                 passwordEncoder, userMapper, otpServiceFactory, sessionService, tokenBlacklistService, openApiKeyService);
         var onboardingHandler = new online.longlian.app.service.user.UserOnboardingHandler(
                 passwordEncoder, organizationMapper, organizationMemberMapper, organizationJoinOtpMapper,
-                groupApplicationMapper, userMapper, otpServiceFactory, Clock.systemDefaultZone(), adminReviewNotificationPublisher);
+                groupApplicationMapper, userMapper, otpServiceFactory,
+                org.mockito.Mockito.mock(online.longlian.app.infra.event.DomainEventBus.class),
+                Clock.systemDefaultZone(), adminReviewNotificationPublisher);
         var service = new online.longlian.app.service.user.UserService(
                 profileHandler, securityHandler, onboardingHandler);
 
@@ -561,7 +564,9 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
         var service = new online.longlian.app.service.workflow.item.ItemService(
                 projectMapper, itemMapper, itemTaskFlowMapper, itemTaskNodeMapper, taskTemplateMapper,
                 taskInstanceMapper, taskSubmissionMapper, Clock.systemDefaultZone(),
-                itemQueryBuilder, itemAssembler, projectService, flowInitializer);
+                itemQueryBuilder, itemAssembler, projectService, flowInitializer,
+                org.mockito.Mockito.mock(online.longlian.app.infra.event.DomainEventBus.class),
+                org.mockito.Mockito.mock(online.longlian.app.service.user.UserSummaryResolver.class));
 
         // 空清单直接返回，不查节点表
         assertThat(service.listItemStageSorts(List.of())).isEmpty();

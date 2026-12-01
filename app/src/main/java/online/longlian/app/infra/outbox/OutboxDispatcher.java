@@ -17,18 +17,22 @@ import java.time.LocalDateTime;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 @Slf4j
 @Component
 public class OutboxDispatcher {
     private static final int BATCH_SIZE = 20;
     private static final int LEASE_MINUTES = 10;
-    private static final int MAX_ATTEMPTS = 5;
     private static final int ERROR_LIMIT = 500;
 
     private final Map<OutboxMessageType, OutboxHandler> handlers;
     private final OutboxMessageMapper mapper;
     private final TransactionTemplate transactionTemplate;
+    private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
     public OutboxDispatcher(List<OutboxHandler> handlers, OutboxMessageMapper mapper,
                             PlatformTransactionManager transactionManager) {
@@ -44,12 +48,21 @@ public class OutboxDispatcher {
         if (records == null || records.isEmpty()) {
             return;
         }
-        for (OutboxMessage message : records) {
-            try {
-                dispatchOne(message, executeTime);
-            } catch (RuntimeException exception) {
-                log.warn("outbox 单条投递未完成 id={} type={}", message.getId(), message.getType(), exception);
-            }
+        if (records.size() == 1) {
+            dispatchSafely(records.get(0), executeTime);
+            return;
+        }
+        List<CompletableFuture<Void>> futures = records.stream()
+                .map(message -> CompletableFuture.runAsync(() -> dispatchSafely(message, executeTime), executor))
+                .toList();
+        CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new)).join();
+    }
+
+    private void dispatchSafely(OutboxMessage message, LocalDateTime executeTime) {
+        try {
+            dispatchOne(message, executeTime);
+        } catch (RuntimeException exception) {
+            log.warn("outbox 单条投递未完成 id={} type={}", message.getId(), message.getType(), exception);
         }
     }
 
@@ -96,10 +109,15 @@ public class OutboxDispatcher {
             return new Outcome(OutboxMessageStatus.FAILED, errorText(exception), null);
         } catch (RuntimeException exception) {
             String error = errorText(exception);
-            if (message.getAttemptCount() >= MAX_ATTEMPTS) {
+            OutboxRetryPolicy policy = handler.retryPolicy();
+            if (policy == null) {
+                policy = OutboxRetryPolicy.DEFAULT;
+            }
+            Optional<LocalDateTime> nextRetry = policy.nextRetryAt(message, executeTime);
+            if (nextRetry.isEmpty()) {
                 return new Outcome(OutboxMessageStatus.FAILED, error, null);
             }
-            return new Outcome(OutboxMessageStatus.PENDING, error, retryAt(message.getAttemptCount(), executeTime));
+            return new Outcome(OutboxMessageStatus.PENDING, error, nextRetry.get());
         }
     }
 
@@ -126,17 +144,6 @@ public class OutboxDispatcher {
                                 .eq(OutboxMessage::getStatus, OutboxMessageStatus.PROCESSING)
                                 .le(OutboxMessage::getLockedUntil, executeTime)))
                 .orderByAsc(OutboxMessage::getId);
-    }
-
-    private static LocalDateTime retryAt(int attempt, LocalDateTime executeTime) {
-        int minutes = switch (attempt) {
-            case 1 -> 1;
-            case 2 -> 5;
-            case 3 -> 15;
-            case 4 -> 60;
-            default -> throw new IllegalStateException("outbox 重试次数无效");
-        };
-        return executeTime.plusMinutes(minutes);
     }
 
     private static String errorText(Throwable error) {

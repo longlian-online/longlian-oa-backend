@@ -14,7 +14,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -39,9 +39,9 @@ import static org.mockito.Mockito.doAnswer;
 
 class TaskClaimApiTest extends BaseApiTest {
 
-    @SpyBean
+    @MockitoSpyBean
     private ProjectWorkshopMapper workshops;
-    @SpyBean
+    @MockitoSpyBean
     private TaskInstanceMapper instances;
     @Autowired
     private SqlSessionTemplate sqlSession;
@@ -73,7 +73,7 @@ class TaskClaimApiTest extends BaseApiTest {
     @Test
     void shouldAutoJoinProjectWhenClaimingUnjoinedTask() {
         authRequest(token, 1L).body("{}").post("/app/workshop/list").then()
-                .statusCode(200).body("code", equalTo(0)).body("data.total", equalTo(0));
+                .statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.total", equalTo(0));
 
         assertClaimSuccess(claim(token, 1L), true);
 
@@ -82,11 +82,11 @@ class TaskClaimApiTest extends BaseApiTest {
         assertThat(membershipHistory(1L)).isEqualTo(1);
 
         authRequest(token, 1L).queryParam("bucket", "SUBMITTABLE").get("/app/task/instance/mine").then()
-                .statusCode(200).body("code", equalTo(0))
+                .statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.list.instanceId", equalTo(List.of("1")))
                 .body("data.list.projectId", equalTo(List.of("1")));
         authRequest(token, 1L).body("{}").post("/app/workshop/list").then()
-                .statusCode(200).body("code", equalTo(0))
+                .statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.list.id", equalTo(List.of("1")));
     }
 

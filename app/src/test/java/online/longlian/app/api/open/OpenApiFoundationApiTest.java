@@ -2,6 +2,7 @@ package online.longlian.app.api.open;
 
 import io.restassured.response.Response;
 import online.longlian.app.api.BaseApiTest;
+import online.longlian.app.common.result.ResultCode;
 import online.longlian.common.enumeration.EmailVerifyBusinessType;
 import org.junit.jupiter.api.Test;
 
@@ -31,7 +32,7 @@ public class OpenApiFoundationApiTest extends BaseApiTest {
                 .post("/app/openapi-keys");
         response.then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.id", notNullValue())
                 .body("data.key", startsWith("oa_"));
         return response.jsonPath().getString("data.key");
@@ -60,7 +61,7 @@ public class OpenApiFoundationApiTest extends BaseApiTest {
         Response list = authRequest(token).get("/app/openapi-keys");
         list.then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data", hasSize(1))
                 .body("data[0].orgId", equalTo((int) ORG_ID))
                 .body("data[0].orgName", notNullValue())
@@ -78,8 +79,8 @@ public class OpenApiFoundationApiTest extends BaseApiTest {
         createUserWithOrganization(USER_ID, "openuser", "123456", "open@example.com", MEMBER_ID, ORG_ID, "ORG_USER");
         String token = loginAs("openuser", "123456");
 
-        authRequest(token).body(Map.of("name", "a")).post("/app/openapi-keys").then().body("code", equalTo(0));
-        authRequest(token).body(Map.of("name", "b")).post("/app/openapi-keys").then().body("code", equalTo(0));
+        authRequest(token).body(Map.of("name", "a")).post("/app/openapi-keys").then().body("code", equalTo(ResultCode.SUCCESS.getCode()));
+        authRequest(token).body(Map.of("name", "b")).post("/app/openapi-keys").then().body("code", equalTo(ResultCode.SUCCESS.getCode()));
         authRequest(token).body(Map.of("name", "c")).post("/app/openapi-keys").then()
                 .statusCode(200)
                 .body("code", equalTo(5))
@@ -131,7 +132,7 @@ public class OpenApiFoundationApiTest extends BaseApiTest {
                 .get("/open/v1/projects");
         page1.then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.list", hasSize(2))
                 .body("data.list[0].id", equalTo(301))
                 .body("data.list[1].id", equalTo(302))
@@ -192,7 +193,7 @@ public class OpenApiFoundationApiTest extends BaseApiTest {
 
         authRequest(token).delete("/app/openapi-keys/" + keyId).then()
                 .statusCode(200)
-                .body("code", equalTo(0));
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
 
         openGet("/open/v1/projects", key).then()
                 .statusCode(200)
@@ -208,7 +209,7 @@ public class OpenApiFoundationApiTest extends BaseApiTest {
                 .body(Map.of("email", "open@example.com", "code", "A1B2C3", "password", "NewPass6Aa"))
                 .put("/app/user/password").then()
                 .statusCode(200)
-                .body("code", equalTo(0));
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
 
         openGet("/open/v1/projects", key).then()
                 .statusCode(200)

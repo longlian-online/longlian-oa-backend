@@ -38,7 +38,7 @@ import java.util.stream.Collectors;
  */
 @Component
 @RequiredArgsConstructor
-public class TaskInstanceQueryHandler {
+class TaskInstanceQueryHandler {
 
     private final TaskInstanceMapper taskInstanceMapper;
     private final TaskSubmissionMapper taskSubmissionMapper;

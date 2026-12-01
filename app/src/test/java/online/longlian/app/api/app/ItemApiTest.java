@@ -43,7 +43,7 @@ public class ItemApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.list", notNullValue())
                 .body("data.total", notNullValue());
     }
@@ -86,7 +86,7 @@ public class ItemApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0));
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT status FROM item WHERE title = '测试项目'", Integer.class)).isEqualTo(1);
     }
@@ -290,7 +290,7 @@ public class ItemApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data", notNullValue())
                 .body("data.itemTitle", equalTo("测试项目"))
                 .body("data.nodes", hasSize(1))
@@ -473,7 +473,7 @@ public class ItemApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.total", equalTo(1))
                 .body("data.list[0].title", equalTo("测试项目"))
                 .body("data.list[0].progressPercent", equalTo(100));
@@ -486,9 +486,9 @@ public class ItemApiTest extends BaseApiTest {
         createProjectWithItem();
 
         authRequest(token).queryParam("status", "IN_PROGRESS").get("/app/projects/1/items")
-                .then().statusCode(200).body("code", equalTo(0)).body("data.total", equalTo(1));
+                .then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.total", equalTo(1));
         authRequest(token).queryParam("status", "COMPLETED").get("/app/projects/1/items")
-                .then().statusCode(200).body("code", equalTo(0)).body("data.total", equalTo(0));
+                .then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.total", equalTo(0));
     }
 
     @Test
@@ -500,9 +500,9 @@ public class ItemApiTest extends BaseApiTest {
         createTaskInstance(2L, 1);
 
         authRequest(token).queryParam("status", "IN_PROGRESS").get("/app/projects/1/items")
-                .then().statusCode(200).body("code", equalTo(0)).body("data.total", equalTo(1));
+                .then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.total", equalTo(1));
         authRequest(token).queryParam("status", "COMPLETED").get("/app/projects/1/items")
-                .then().statusCode(200).body("code", equalTo(0)).body("data.total", equalTo(0));
+                .then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.total", equalTo(0));
     }
 
     @Test
@@ -522,20 +522,20 @@ public class ItemApiTest extends BaseApiTest {
 
         jdbcTemplate.update("UPDATE task_instance SET status = 3 WHERE id = 1");
         authRequest(token).queryParam("status", "IN_PROGRESS").get("/app/projects/1/items")
-                .then().statusCode(200).body("code", equalTo(0)).body("data.total", equalTo(1));
+                .then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.total", equalTo(1));
         authRequest(token).queryParam("status", "COMPLETED").get("/app/projects/1/items")
-                .then().statusCode(200).body("code", equalTo(0)).body("data.total", equalTo(0));
+                .then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.total", equalTo(0));
         authRequest(token).get("/app/item/1/flow").then().statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.status", equalTo("IN_PROGRESS"))
                 .body("data.completedAt", nullValue());
 
         authRequest(token).post("/app/projects/1/items/1/complete").then()
-                .statusCode(200).body("code", equalTo(0)).body("msg", equalTo("项目已完成"));
+                .statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode())).body("msg", equalTo("项目已完成"));
         String completedAt = jdbcTemplate.queryForObject("SELECT completed_at FROM item WHERE id = 1", String.class);
         assertThat(completedAt).isNotBlank();
         authRequest(token).post("/app/projects/1/items/1/complete").then()
-                .statusCode(200).body("code", equalTo(0));
+                .statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode()));
         assertThat(jdbcTemplate.queryForObject("SELECT completed_at FROM item WHERE id = 1", String.class))
                 .isEqualTo(completedAt);
 
@@ -545,7 +545,7 @@ public class ItemApiTest extends BaseApiTest {
                 .then().statusCode(200).body("data.total", equalTo(1))
                 .body("data.list[0].title", equalTo("测试项目"));
         authRequest(token).get("/app/item/1/flow").then()
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.status", equalTo("COMPLETED"))
                 .body("data.completedAt", equalTo(completedAt));
         assertThat(jdbcTemplate.queryForObject("SELECT status FROM item WHERE id = 1", Integer.class))
@@ -709,7 +709,7 @@ public class ItemApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.list", hasSize(0))
                 .body("data.total", equalTo(0));
     }

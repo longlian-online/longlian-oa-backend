@@ -429,6 +429,27 @@ class LocalStorageServiceTest {
         return config;
     }
 
+    @Test
+    void shouldWrapIoExceptionInFindContentLength(@org.junit.jupiter.api.io.TempDir java.nio.file.Path tempDir) throws Exception {
+        java.nio.file.Files.writeString(tempDir.resolve("a.txt"), "hi");
+
+        StorageProperties props = new StorageProperties();
+        StorageProperties.LocalConfig localCfg = new StorageProperties.LocalConfig();
+        localCfg.setDirectory(tempDir.toString());
+        props.setLocal(localCfg);
+
+        online.longlian.app.common.properties.LonglianProperties longlianProps =
+                new online.longlian.app.common.properties.LonglianProperties();
+        LocalStorageService spy = org.mockito.Mockito.spy(
+                new LocalStorageService(props, longlianProps, signer()));
+        org.mockito.Mockito.doThrow(new java.io.IOException("disk error"))
+                .when(spy).fileSize(org.mockito.ArgumentMatchers.any());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> spy.findContentLength("a.txt"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("本地文件大小读取失败");
+    }
+
     private LocalFileUrlSigner signer() {
         StorageProperties properties = new StorageProperties();
         properties.setPresignedUrlTtlSeconds(300);

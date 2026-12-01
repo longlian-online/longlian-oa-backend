@@ -21,7 +21,7 @@ import java.util.List;
  */
 @Component
 @RequiredArgsConstructor
-public class ProjectAttachmentHandler {
+class ProjectAttachmentHandler {
 
     private final ProjectAttachmentMapper projectAttachmentMapper;
     private final Clock clock;

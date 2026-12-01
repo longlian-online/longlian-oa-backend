@@ -1,5 +1,7 @@
 package online.longlian.app.api.open;
 
+import online.longlian.app.common.result.ResultCode;
+
 import io.restassured.response.Response;
 import org.junit.jupiter.api.Test;
 
@@ -111,7 +113,7 @@ public class OpenTaskReadApiTest extends OpenApiFoundationApiTestSupport {
         Response response = given().header("X-Api-Key", key).get("/open/v1/items/42010/flow");
         response.then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.itemTitle", equalTo("任务项目42010"))
                 .body("data.hasSubmissionRecord", equalTo(false))
                 .body("data.nodes", hasSize(1))
@@ -154,7 +156,7 @@ public class OpenTaskReadApiTest extends OpenApiFoundationApiTestSupport {
 
         given().header("X-Api-Key", key).get("/open/v1/tasks/43012/detail").then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.taskInstanceId", equalTo(43012))
                 .body("data.name", equalTo("写作节点"))
                 .body("data.itemId", equalTo(42012))
@@ -203,7 +205,7 @@ public class OpenTaskReadApiTest extends OpenApiFoundationApiTestSupport {
         Response response = given().header("X-Api-Key", key).get("/open/v1/tasks/43014/submissions");
         response.then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data", hasSize(2))
                 .body("data[0].versionNo", equalTo(2))
                 .body("data[0].submitter.userId", equalTo((int) OTHER_USER_ID))
@@ -223,7 +225,7 @@ public class OpenTaskReadApiTest extends OpenApiFoundationApiTestSupport {
         given().header("X-Api-Key", key)
                 .get("/open/v1/tasks/43016/attachments/" + fileId + "/read-url").then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.readUrl", notNullValue())
                 .body("data.expireAt", notNullValue());
 
@@ -336,7 +338,7 @@ public class OpenTaskReadApiTest extends OpenApiFoundationApiTestSupport {
         Response response = given().header("X-Api-Key", key).get("/open/v1/task-plaza/task-types");
         response.then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data", hasSize(2));
         String body = response.body().asString();
         org.assertj.core.api.Assertions.assertThat(body).contains("启用任务").contains("停用任务").doesNotContain("无关任务");

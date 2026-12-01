@@ -8,7 +8,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 @Component
-public class OrganizationPresetTagQueryBuilder {
+class OrganizationPresetTagQueryBuilder {
 
     public LambdaQueryWrapper<OrganizationPresetTag> buildListQuery(OrganizationPresetTagListParamsBO params) {
         LambdaQueryWrapper<OrganizationPresetTag> queryWrapper = new LambdaQueryWrapper<OrganizationPresetTag>()

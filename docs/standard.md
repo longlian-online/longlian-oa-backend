@@ -41,12 +41,20 @@
     - `service/` 存放单一业务域的核心规则与不变量（状态机、校验、本域读写），按业务域组织，不按端别（`app` / `orgadmin` / `open`）拆分同名类，**禁止反向依赖 `usecase/`**。
     - `usecase/` 存放跨模块编排与页面级聚合查询（如组织文件树、任务广场、工坊、待办、删除审核、通知来源解析），不含端别概念，只能向下依赖 `service/`、`infra/` 与只读 Mapper。简单 CRUD 允许 `Controller → service/` 直达，不为形式在 `usecase/` 增加透传类。
     - 跨模块副作用（如改密联动吊销会话与 OpenAPI 密钥、任务提交联动统计与通知）优先通过 Spring 事务内 `ApplicationEvent` 解耦，避免底层 `service/` 之间产生交叉依赖。
-13. **接口最小化与包级封装**：仅当组件存在真实多实现或策略扩展点时定义接口（如 `StorageService`、`OTPStrategyService`、`NotificationService`、`OutboxHandler`）；单一实现的业务类直接定义为具体类放在域根目录，不新建 1:1 空壳接口与 `impl/` 子包。域内专属辅助类（Assembler、QueryBuilder、Planner、Support 等）使用包级可见（package-private）放在同包内，防止被跨域直接引用。
+13. **接口最小化、包级封装与 `package-info.java`**：仅当组件存在真实多实现或策略扩展点时定义接口（如 `StorageService`、`OTPStrategyService`、`NotificationService`、`OutboxHandler`）；单一实现的业务类直接定义为具体类放在域根目录，不新建 1:1 空壳接口与 `impl/` 子包。域内专属辅助类（Assembler、QueryBuilder、Handler、Support、Planner 等）统一使用包级可见（package-private）放在同包内，防止被跨域直接引用；多文件域（≥ 2 个文件）在包根维护极简 `package-info.java`，用一句职责说明加 `{@link ...}` 列出对外入口类。
 14. **按内聚职责拆分，禁止机械拆文件**：单类超过约 300 行或承担多种正交生命周期时，按业务子职责或读写分离（如 Query / Draft / Command）拆分为独立类；200 行以内的简单业务域直接单类完成，不为凑齐 `Assembler` / `QueryBuilder` / `Handler` 后缀而机械拆包。
-15. **横切能力统一复用**：企划/项目/任务权限与可见性判定、用户摘要与头像（`ImageResizePreset.AVATAR`）批量解析、分页结果映射等高频横切逻辑，统一收敛到共享支撑组件，禁止在各业务类或 Assembler 中重复拼装。
+15. **横切能力统一复用**：高频横切逻辑统一收敛到共享支撑组件，禁止在各业务类或 Assembler 中重复拼装：
+    - 企划/项目/任务权限与可见性判定：复用 `service/project/PlanningAccessPolicy`
+    - 用户摘要与 64×64 头像批量解析：复用 `service/user/UserSummaryResolver`（返回 `pojo/bo/common/UserSummaryBO`）
+    - 分页结果映射：复用 `common/util/PageResults`
+    - 任务实例只读详情/流/提交版本聚合：复用 `service/workflow/task/TaskInstanceReadSupport`
 16. **写边界严格，读聚合务实，端别裁剪留在 Controller**：写操作必须经由该表所属领域的 `service/` 完成；`controller/open/` 等入口层直接调用 `usecase/` 或 `service/` 并在同包内（必要时配合 package-private Assembler）完成响应字段裁剪，不在 `usecase/` 或 `service/` 中为端别新建透传服务。`usecase/` 下的复杂跨表只读聚合视图允许直接调用对应 Mapper 的语义化只读方法，不为避开 Mapper 在底层 `service/` 堆砌无业务含义的透传方法。
-17. **禁止继承 MyBatis Plus `ServiceImpl` / `IService`**：严禁使用 `com.baomidou.mybatisplus.extension.service.impl.ServiceImpl` 或 `IService`；业务层不得暴露底层通用 CRUD，也不得直接构造 `LambdaQueryWrapper` / `LambdaUpdateWrapper` 执行数据库操作。所有数据库读写均须封装在 Mapper 层，由业务层调用具有明确业务语义的 Mapper 方法。
-18. **存量渐进迁移**：新增 `usecase`、`service`、`infra`、`Mapper` 与 `BO` 直接遵循第 12–17 条；存量按端别分包、`impl/` 结构、`ServiceImpl` 继承及业务层 `LambdaQueryWrapper` 按 [`service-refactoring-plan.md`](service-refactoring-plan.md) 分阶段迁移，不在无关业务 PR 中顺手大范围搬移文件。
+17. **禁止继承 MyBatis Plus `ServiceImpl` / `IService`**：严禁使用 `com.baomidou.mybatisplus.extension.service.impl.ServiceImpl` 或 `IService`；业务层不得暴露底层通用 CRUD，也不得直接构造 `LambdaQueryWrapper` / `LambdaUpdateWrapper` 执行数据库操作。所有数据库读写均须封装在 Mapper 层，由业务层调用具有明确业务语义的 Mapper 方法（存量业务代码中少量残留的 `LambdaQueryWrapper` 在触及对应模块时顺手收敛至 Mapper 层，不在无关 PR 中大范围改动）。
+18. **`pojo/bo/` 按业务域组织与 XML 同步**：BO 随 `service/` / `usecase/` 按业务域分包存放，DTO 与 VO 仍按端别存放在 `pojo/dto/<端别>/`、`pojo/vo/<端别>/`；移动或重命名 BO 时须同步检查 `app/src/main/resources/mapper/*.xml` 中的 `resultType` 全限定名。
+19. **领域事件消费者的事务与外部 IO 边界**：
+    - `@EventListener` 默认在发布方**同线程、同事务**内同步执行；**严禁在同步 `@EventListener`（未标 `@Async`）中发起任何外部网络或远程 IO 调用**（如 HTTP 请求、Webhook 投递、发邮件、远程对象存储读写等），只允许做本地数据库写入，防止拖慢接口响应、拉长数据库事务或造成回滚不一致。
+    - 需要与业务强一致且触发外部动作时，在同步 `@EventListener` 中仅落库 `outbox_message`，由 `OutboxDispatcher` 在事务提交后异步投递。
+    - 仅需在事务提交后顺带触发外部动作、不要求 Outbox 级强一致时，使用 `@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)` 配合 `@Async` 执行。
 
 ## Mapper
 1. 所有数据库操作（查询、插入、更新、删除、计数、分页）必须在 Mapper 层实现，由 Service 层调用；Mapper 继承 MyBatis Plus 的 `BaseMapper<Entity>`，通过具有明确业务语义的方法对外提供数据访问能力。

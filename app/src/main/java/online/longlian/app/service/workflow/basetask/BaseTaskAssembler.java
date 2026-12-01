@@ -16,7 +16,7 @@ import java.util.stream.Collectors;
 
 @Component
 @RequiredArgsConstructor
-public class BaseTaskAssembler {
+class BaseTaskAssembler {
 
     private final TaskTemplateNodeMapper taskTemplateNodeMapper;
     private final TaskFormService taskFormService;

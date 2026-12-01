@@ -1,278 +1,139 @@
-# API 测试规范
+# API 与数据层测试规范
 
-## 一、测试类组织结构
+本规范适用于由 `-Papi-test` profile 执行的集成测试，包含两类测试：
+1. **API 集成测试（`api/`）**：启动真实 Spring Boot + MariaDB + Redis，验证 HTTP 路由、参数校验、认证鉴权、事务提交、响应包装与核心业务主链路。
+2. **Mapper 数据层测试（`mapper/`）**：针对含复杂 `default` 方法、XML 动态 SQL、Keyset 游标分页、软删除过滤与条件更新的 Mapper，在真实 MariaDB 上验证持久化语义。
+
+> 纯内存单元测试遵循 [`docs/unit_test.md`](./unit_test.md)。
+
+---
+
+## 一、目录结构与命名规范
 
 ### 1.1 包结构
 
-```
-src/test/java/online/longlian/app/api/
-├── BaseApiTest.java                    # 测试基类（不允许直接修改）
-├── util/                               # 测试工具类
-│   └── DatabaseCleanupUtil.java        # 执行根目录 db/schema.sql 建表并清理测试数据
-└── {模块名}/
-    └── {功能名}ApiTest.java           # 按模块/功能分组
+```text
+app/src/test/java/online/longlian/app/
+├── api/
+│   ├── BaseApiTest.java           # API 测试统一基类
+│   ├── fixture/                   # 领域测试数据构造器（Org / Project / Workflow 等）
+│   ├── util/                      # 数据库初始化与清理工具（DatabaseCleanupUtil）
+│   ├── app/                       # 用户端接口测试（/app/**）
+│   ├── orgadmin/                  # 组织管理端接口测试（/org-admin/**）
+│   ├── admin/                     # 平台管理端接口测试（/admin/**）
+│   ├── common/                    # 通用能力接口测试（文件、验证码、CORS、系统信息等）
+│   ├── open/                      # OpenAPI 接口测试（/open/**）
+│   └── mcp/                       # MCP 端点测试
+└── mapper/                        # 复杂 Mapper 数据层测试（归入 -Papi-test 执行）
 ```
 
 ### 1.2 命名规范
 
 | 类型 | 命名规则 | 示例 |
-|------|---------|------|
-| 测试类 | `{功能}ApiTest` | `AdminSessionApiTest`, `ScheduledTaskApiTest` |
-| 测试方法 | `should{场景}{预期结果}` | `shouldLoginSuccessfully`, `shouldFailWithWrongPassword` |
-| 测试数据构造方法 | `create{实体}` | `createAdmin()`, `createOrganization()` |
+|---|---|---|
+| API 测试类 | `{功能}ApiTest` | `AdminSessionApiTest`、`ProjectApiTest`、`TaskClaimApiTest` |
+| Mapper 测试类 | `{Mapper名}Test` | `TaskInstanceMapperTest`、`ProjectMapperTest` |
+| 测试方法 | `should{场景}{预期结果}` | `shouldLoginSuccessfully`、`shouldFailWithWrongPassword` |
+| 领域造数方法 | 封装于 `api/fixture/`，如 `create{实体}` | `createProject(...)`、`createTaskInstance(...)` |
 
-### 1.3 测试文件位置
-
-- 管理端接口测试：`src/test/java/online/longlian/app/api/admin/`
-- 用户端接口测试：`src/test/java/online/longlian/app/api/app/`
-- 组织端接口测试：`src/test/java/online/longlian/app/api/orgadmin/`
-
----
-
-## 二、测试方法命名规范
-
-### 2.1 命名模式
-
-测试方法必须使用 `should{场景}{预期结果}` 格式：
-
-```
-shouldLoginSuccessfully                    # 成功场景
-shouldFailWithWrongPassword                # 失败场景-具体原因
-shouldFailCreateAdminWithoutAuth           # 失败场景-缺少认证
-shouldChangeOrgStatusToDisabled            # 状态转换
-shouldListOrganizationsWithNameFilter      # 条件查询
-```
-
-### 2.2 方法数量要求
-
-每个 API 测试类必须覆盖以下几类测试：
-
-| 测试类型 | 说明 | 最少数量 |
-|---------|------|---------|
-| 成功路径 | 正常参数调用成功 | 1+ |
-| 认证失败 | 未认证/Token无效/Token过期 | 1+ |
-| 参数校验失败 | 空值、长度超限、格式错误 | 1+ |
-| 业务规则失败 | 权限不足、操作对象不存在等 | 1+ |
-| 边界条件 | 分页边界、空数据、极端值 | 1+ |
+- 禁止在 `api/` 下新增非端别零散目录（如 `api/session/`、`api/notification/`），会话与通知类用户端测试统一归入 `api/app/`。
+- 禁止在 `api/` 下放置纯 Mockito 单元测试或 `*CoverageTest.java`。
+- 单个 API 测试类建议控制在 **400–500 行以内**；接口较多的模块按业务子场景拆分（如 `TaskClaimApiTest`、`TaskAssignApiTest`、`TaskOwnerReviewApiTest`）。
 
 ---
 
-## 三、测试数据准备
+## 二、Spring Context 复用原则（关键）
 
-### 3.1 测试隔离原则
+API 测试启动完整 Spring Boot 容器，**Spring Context 缓存命中率直接决定 CI 总耗时**。
 
-**每个测试方法必须独立**，通过 `@BeforeEach` 自动清空数据库保证隔离。禁止在测试之间共享状态。
-
-### 3.2 测试数据构造
-
-使用 `BaseApiTest` 提供的辅助方法：
-
-```java
-// 创建管理员（角色：root / normal）
-createAdmin(long id, String username, String password, String role)
-
-// 创建用户端用户
-createTestUser(long userId, String username, String password, String email)
-
-// 创建组织
-createOrganization(long orgId, String name)
-
-// 创建组织成员
-createOrganizationMember(long id, long orgId, long userId, String orgRole)
-
-// 一站式创建用户+组织+成员
-createUserWithOrganization(long userId, String username, String password,
-                           String email, long orgMemberId, long orgId, String orgRole)
-```
-
-### 3.3 数据 ID 分配
-
-为避免测试间冲突，采用固定 ID 分配策略：
-
-| 测试类 | ID 范围 |
-|--------|--------|
-| AdminSessionApiTest | 1-10 |
-| AdminManagementApiTest | 10-100 |
-| AdminOrganizationApiTest | 100-1000 |
-| ScheduledTaskApiTest | 1000+ |
-
-单个测试方法内创建多条数据时，使用自增偏移：
-
-```java
-// 良好示例
-createAdmin(1L, "admin", "123456", "root");
-createAdmin(2L, "admin2", "123456", "root");  // ID 偏移
-
-// 禁止示例 - 可能与 BeforeEach 清空前的数据冲突
-createAdmin(1L, "admin", "123456", "root");
-createAdmin(1L, "another", "123456", "root");  // ID 重复
-```
-
-### 3.4 密码规范
-
-测试用户密码统一使用 `123456`，除非测试密码相关场景（如密码长度校验）。
+1. **默认复用 `BaseApiTest` 单一上下文**：常规 API 测试直接 `extends BaseApiTest`，不额外添加 `@TestPropertySource`、`@MockitoBean`、`@MockitoSpyBean` 或 `@DirtiesContext`。
+2. **禁止在 `@TestPropertySource` 中使用 `${random.uuid}`**：随机属性会强制每个测试类新起一套 Spring 上下文与连接池；临时目录应使用固定路径并在 `@BeforeEach` 中清理。
+3. **禁止使用已弃用的 `@MockBean` / `@SpyBean`**：确需替换或监控 Bean 时，统一使用 Spring Boot 3.4+ 的 `@MockitoBean` / `@MockitoSpyBean`，并优先评估是否应下沉到单元测试完成，避免为单个异常分支多起一个 Spring 上下文。
+4. **共享特定配置**：多类测试需要相同配置覆盖（如 COS + CDN 签名）时，抽取为公共基类或组合注解，确保它们共享同一个 Spring Context。
 
 ---
 
-## 四、认证与请求
+## 三、测试隔离与数据准备
 
-### 4.1 认证方法
+### 3.1 全状态隔离（MariaDB + Redis）
+
+- 每个测试方法完全独立，禁止在测试方法之间共享静态变量（如 `private static String sharedToken`）或依赖执行顺序。
+- `BaseApiTest` 在 `@BeforeEach` 中统一完成：
+  1. 清理 MariaDB 中实际有数据的表；
+  2. 清理测试专用 Redis 库（`database: 9`），防止限流、幂等、RefreshSession、令牌吊销缓存跨用例串味。
+
+### 3.2 ID 生成与基础数据
+
+- 优先使用 `BaseApiTest` 提供的递增序列（`AtomicLong`）或显式局部唯一 ID，**不再维护全局静态 ID 号段表**，禁止使用 `System.currentTimeMillis()` 作为主键。
+- 基础用户/组织/管理员/OTP 数据使用 `BaseApiTest` 提供的辅助方法：
+  - `createAdmin(id, username, password, role)` / `createRootAdmin()` / `createNormalAdmin()`
+  - `createTestUser(userId, username, password, email)`
+  - `createOrganization(orgId, name)` / `createOrganizationMember(id, orgId, userId, orgRole)`
+  - `createUserWithOrganization(...)`
+  - 测试用户密码默认统一使用 `123456`（测试密码校验规则时除外）。
+
+### 3.3 领域 Fixture 优先于裸 SQL
+
+- 构造企划类型、企划、原子任务、任务模板、项目、工作流、任务实例等高频领域数据时，优先复用 `api/fixture/` 中的领域 Fixture，避免在业务测试类里直接复制大段 `jdbcTemplate.update("INSERT INTO ...")`。
+- 确需针对某条用例微调数据库状态（如模拟历史脏数据或过期时间）时，可在 Fixture 创建后再做定向 `UPDATE`。
+
+---
+
+## 四、认证与请求规范
+
+### 4.1 认证与组织上下文
 
 | 方法 | 用途 |
-|------|------|
-| `loginAs(username, password)` | 用户端登录 |
-| `adminLoginAs(username, password)` | 管理端登录 |
+|---|---|
+| `loginAs(username, password)` | 用户端登录并返回 JWT |
+| `adminLoginAs(username, password)` | 管理端登录并返回 JWT |
+| `request()` | 无认证 JSON 请求 |
+| `userRequest(token)` | 仅带 `Authorization`，不带 `X-Org-Id`（用户级接口） |
+| `authRequest(token)` / `authRequest(token, orgId)` | 带 `Authorization` 与 `X-Org-Id`（组织域接口） |
 
-```java
-// 管理端示例
-String token = adminLoginAs("admin", "123456");
-authRequest(token).get("/admin/admins/");
+### 4.2 请求体构造
 
-// 用户端示例
-String token = loginAs("user", "123456");
-authRequest(token).get("/app/session/");
-```
-
-### 4.2 请求规范
-
-```java
-// 无认证请求
-request().post("/admin/session");
-
-// 带认证请求
-authRequest(token)
-    .body(Map.of("key", "value"))
-    .post("/endpoint");
-```
-
-### 4.3 请求体构造
-
-使用 `Map.of()` 创建简洁的请求体：
-
-```java
-// 推荐
-.body(Map.of("username", "admin", "password", "123456"))
-
-// 禁止 - 过于冗长
-.body(new HashMap<String, String>() {{
-    put("username", "admin");
-    put("password", "123456");
-}})
-```
+使用 `Map.of(...)`（或字段超过 10 个时用 `LinkedHashMap` / 专用 DTO）构造简洁请求体，禁止使用匿名双大括号初始化（`new HashMap<>() {{ ... }}`）。
 
 ---
 
 ## 五、断言规范
 
-### 5.1 断言结构
+### 5.1 统一响应约定
 
-```java
-response
-    .then()
-    .statusCode(200)
-    .body("code", equalTo(0))
-    .body("data.token", notNullValue())
-    .body("data.list.size()", greaterThanOrEqualTo(0));
-```
+业务 Controller、认证和业务授权处理产生的失败统一返回 **HTTP 200**，具体业务结果由 `Result.code` 表达。CORS 拒绝、HTTP 防火墙、容器解析、反向代理、连接错误等协议或基础设施失败不适用这一约定。
 
-### 5.2 常用断言模式
+### 5.2 推荐断言模式
 
-| 场景 | 断言 |
-|------|------|
-| 成功响应 | `statusCode(200)`, `code", equalTo(ResultCode.SUCCESS.getCode())` |
-| 业务失败 | `statusCode(200)`, `code", equalTo(ResultCode.XXX.getCode())` |
-| 未认证 | `statusCode(200)`, `code", equalTo(ResultCode.UNAUTHORIZED.getCode())` |
-| 权限不足 | `statusCode(200)`, `code", equalTo(ResultCode.UNAUTHORIZED_OPERATION.getCode())` |
-| 参数错误 | `statusCode(200)`, `code", equalTo(ResultCode.PARAM_ERROR.getCode())` |
-| 数据存在 | `body("data", notNullValue())` |
-| 列表非空 | `body("data.list", hasSize(greaterThan(0)))` |
-| 分页 | `body("data.total", greaterThanOrEqualTo(n))` |
+统一使用 `ResultCode` 枚举（或 `BaseApiTest` 的 `assertSuccess` / `assertError` 辅助方法）：
 
-业务 Controller、认证和业务授权处理产生的失败统一返回 HTTP 200，具体结果由
-`Result.code` 表达。CORS 拒绝、HTTP 防火墙、容器解析、反向代理、连接错误和响应
-已经提交后的错误属于协议或基础设施失败，不适用这一约定。
+| 场景 | 断言写法 |
+|---|---|
+| 成功响应 | `statusCode(200)` + `body("code", equalTo(ResultCode.SUCCESS.getCode()))` + 核心业务字段校验 |
+| 业务失败 | `statusCode(200)` + `body("code", equalTo(ResultCode.XXX.getCode()))` |
+| 未认证 | `statusCode(200)` + `body("code", equalTo(ResultCode.UNAUTHORIZED.getCode()))` |
+| 权限不足 | `statusCode(200)` + `body("code", equalTo(ResultCode.UNAUTHORIZED_OPERATION.getCode()))` |
+| 参数校验失败 | `statusCode(200)` + `body("code", equalTo(ResultCode.PARAM_ERROR.getCode()))` |
 
 ### 5.3 断言禁止项
 
-```java
-// 禁止 - 过于宽松的断言
-response.then().statusCode(200);  // 不验证 body
-
-// 禁止 - 只验证存在而不验证值
-body("data", notNullValue())  // 需进一步验证内容
-
-// 禁止 - 硬编码 magic number 而不用 ResultCode
-body("code", equalTo(0))  // 应使用 ResultCode.XXX.getCode()
-```
+1. **禁止魔法数字**：禁止写 `body("code", equalTo(0))` 或 `body("code", equalTo(3))`，必须使用 `ResultCode.XXX.getCode()`。
+2. **禁止硬编码描述性文案**：禁止 `body("msg", equalTo("操作成功"))` 等脆弱文案断言；错误码已准确表达业务语义。
+3. **禁止只断言状态码**：不能只写 `statusCode(200)` 而不校验 `code` 与关键 `data` 字段（或数据库落库结果）。
 
 ---
 
-## 六、测试场景覆盖
+## 六、场景覆盖要求
 
-### 6.1 必测场景清单
+每个新增或修改的接口模块应覆盖以下核心维度：
 
-#### 认证与会话
-
-```
-[ ] 正常登录成功
-[ ] 用户名错误登录失败
-[ ] 密码错误登录失败
-[ ] 用户不存在登录失败
-[ ] 空用户名/空密码
-[ ] 登出成功
-[ ] 登出后 Token 失效
-[ ] 无 Token 访问受保护资源
-[ ] 无效/过期 Token 访问受保护资源
-```
-
-#### 管理员管理
-
-```
-[ ] 创建管理员成功（root 操作）
-[ ] 普通管理员无权创建
-[ ] 用户名已存在创建失败
-[ ] 用户名长度校验（<3, >32）
-[ ] 密码长度校验（<6, >64）
-[ ] 删除管理员成功（root 操作）
-[ ] 普通管理员无权删除
-[ ] 不能删除 root 管理员
-[ ] 不能删除自己
-[ ] 删除不存在的管理员
-[ ] 分页查询管理员
-[ ] 分页边界值（pageNum=0/-1, pageSize=0/-1）
-```
-
-#### 组织管理
-
-```
-[ ] 分页查询组织列表
-[ ] 按组织名称筛选
-[ ] 生成创建组织邀请码
-[ ] 普通管理员无权生成邀请码（如果需要权限）
-[ ] 修改组织状态（启用/禁用）
-[ ] 修改不存在的组织状态
-[ ] 无效状态值
-```
-
-#### 定时任务
-
-```
-[ ] 获取任务列表
-[ ] 手动触发任务
-[ ] 触发不存在的任务
-[ ] 无认证触发任务失败
-[ ] 传入 executeTime 触发
-[ ] 空任务列表
-```
-
-### 6.2 安全性测试
-
-```
-[ ] SQL 注入尝试（orgName, username 等字符串参数）
-[ ] Token 篡改
-[ ] 非 JSON 请求体
-[ ] 畸形 JSON
-```
+| 维度 | 说明 |
+|---|---|
+| 成功路径 | 正常参数调用成功，并校验关键返回字段或持久化副作用 |
+| 认证边界 | 无 Token / 无效 Token / 已吊销 Token 访问受保护接口 |
+| 授权与隔离 | 跨组织越权、角色不足（如普通成员操作管理员/负责人接口） |
+| 参数校验 | 必填缺失、格式非法、长度或范围越界 |
+| 业务规则与边界 | 目标不存在、状态机非法流转、空列表、分页边界、并发/幂等（如适用） |
 
 ---
 
@@ -288,29 +149,24 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Map;
 
-import static org.hamcrest.Matchers.*;
+import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.notNullValue;
 
-public class XxxApiTest extends BaseApiTest {
-
-    // ========== 成功路径 ==========
+class XxxApiTest extends BaseApiTest {
 
     @Test
     void shouldDoSomethingSuccessfully() {
-        createAdmin(1L, "admin", "123456", "root");
-        String token = adminLoginAs("admin", "123456");
+        String token = createRootAdmin();
 
         Response response = authRequest(token)
                 .body(Map.of("key", "value"))
                 .post("/admin/xxx/");
 
-        response
-                .then()
+        response.then()
                 .statusCode(200)
-                .body("code", equalTo(0))
-                .body("data", notNullValue());
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.id", notNullValue());
     }
-
-    // ========== 认证失败 ==========
 
     @Test
     void shouldFailWithoutAuth() {
@@ -318,42 +174,33 @@ public class XxxApiTest extends BaseApiTest {
                 .body(Map.of("key", "value"))
                 .post("/admin/xxx/");
 
-        response
-                .then()
+        response.then()
                 .statusCode(200)
                 .body("code", equalTo(ResultCode.UNAUTHORIZED.getCode()));
     }
 
-    // ========== 业务规则失败 ==========
-
     @Test
     void shouldFailWithUnauthorizedOperation() {
-        createAdmin(1L, "normal_admin", "123456", "normal");
-        String token = adminLoginAs("normal_admin", "123456");
+        String token = createNormalAdmin();
 
         Response response = authRequest(token)
                 .body(Map.of("key", "value"))
                 .post("/admin/xxx/");
 
-        response
-                .then()
+        response.then()
                 .statusCode(200)
                 .body("code", equalTo(ResultCode.UNAUTHORIZED_OPERATION.getCode()));
     }
 
-    // ========== 参数校验 ==========
-
     @Test
     void shouldFailWithInvalidParams() {
-        createAdmin(1L, "admin", "123456", "root");
-        String token = adminLoginAs("admin", "123456");
+        String token = createRootAdmin();
 
         Response response = authRequest(token)
-                .body(Map.of("key", "short"))  // 触发校验失败
+                .body(Map.of("key", ""))
                 .post("/admin/xxx/");
 
-        response
-                .then()
+        response.then()
                 .statusCode(200)
                 .body("code", equalTo(ResultCode.PARAM_ERROR.getCode()));
     }
@@ -362,88 +209,36 @@ public class XxxApiTest extends BaseApiTest {
 
 ---
 
-## 八、常见错误避免
+## 八、并发与幂等专项测试规范
 
-### 8.1 数据泄露
+涉及以下 4 类高风险逻辑时，除常规 API 测试外，必须在 `src/test/java/online/longlian/app/api/concurrency/` 或对应模块补充多线程并发测试：
 
-```java
-// 禁止 - 共享状态
-private static String sharedToken;  // 类变量会被其他测试污染
+1. **分布式锁与加锁顺序**：如任务接取、分配、退出企划的锁竞争。
+2. **状态机互斥流转**：如并发提交与撤回、并发审批通过与驳回。
+3. **幂等防重**：如开放接口同 `X-Idempotency-Key` 并发写请求。
+4. **唯一资源或名额抢占**：如并发接取同一任务槽位或重复入组申请。
 
-// 推荐 - 每个测试独立创建
-void shouldDoSomething() {
-    createAdmin(1L, "admin", "123456", "root");
-    String token = adminLoginAs("admin", "123456");
-    // 使用 token
-}
-```
-
-### 8.2 断言不足
-
-```java
-// 禁止 - 只验证状态码
-response.then().statusCode(200);
-
-// 推荐 - 验证响应体
-response
-    .then()
-    .statusCode(200)
-    .body("code", equalTo(0))
-    .body("data", notNullValue());
-```
-
-### 8.3 魔法数字
-
-```java
-// 禁止
-body("code", equalTo(3));  // 3 是什么含义？
-
-// 推荐
-body("code", equalTo(ResultCode.UNAUTHORIZED_OPERATION.getCode()));
-```
-
-### 8.4 测试依赖顺序
-
-```java
-// 禁止 - 测试之间有依赖
-@Test
-void test1() { /* 创建数据 */ }
-@Test
-void test2() { /* 依赖 test1 创建的数据 */ }
-
-// 推荐 - 每个测试独立准备数据
-@Test
-void shouldCreateXxx() { createXxx(); /* 验证 */ }
-@Test
-void shouldDeleteXxx() { createXxx(); /* 再创建一个用于删除 */ }
-```
+编写要求：
+- 使用 `CountDownLatch` / `CyclicBarrier` + `ExecutorService` 构造 8~16 并发同步起跑，并显式设置超时时间（防止死锁无限挂起）。
+- 断言必须同时覆盖：无 HTTP 5xx 错误、成功次数与业务失败次数符合预期、数据库最终落库记录无重复或脏写。
 
 ---
 
-## 九、调试与维护
+## 九、本地与 CI 运行
 
-### 9.1 测试失败时
+```bash
+# 使用 Docker 一键运行全部单元测试 + API/Mapper 测试（与 CI 一致）
+task test-docker
 
-1. 检查 `BaseApiTest` 是否正确初始化（`@BeforeAll` 调用 `initSchema` 执行 `db/schema.sql`）
-2. 确认测试数据库配置（`@ActiveProfiles("test")`）
-3. 查看 `DatabaseCleanupUtil` 是否正确清空表
-4. 检查 ID 分配是否冲突
-
-### 9.2 添加新测试
-
-1. 在对应模块目录下创建/找到 `{功能}ApiTest.java`
-2. 使用 `should{场景}{预期结果}` 命名
-3. 使用 `createAdmin()` 准备测试数据
-4. 使用 `adminLoginAs()` 获取认证 Token
-5. 使用 `authRequest(token)` 发送请求
-6. 使用 `response.then().body(...)` 断言
-7. 不要硬编码 msg 这种描述性文本断言，如 body("msg", equalTo("操作成功"))
-8. 构建测试需要在函数名上面写清楚注释
+# 仅在已启动测试 MariaDB/Redis 的环境中运行 API/Mapper 测试
+./mvnw -pl app test -Papi-test
+./mvnw -pl app test -Papi-test -Dtest=ProjectApiTest
+```
 
 ---
 
 ## 十、相关文档
 
-- [测试完善计划](./api_test_todo.md)
-- [项目规范](./standard.md)
-- [单元测试](./unit_test.md)
+- [单元测试规范](./unit_test.md)
+- [编码规范](./standard.md)
+- [目录结构说明](./structure.md)

@@ -20,7 +20,7 @@ import java.util.List;
  */
 @Component
 @RequiredArgsConstructor
-public class MemberQueryBuilder {
+class MemberQueryBuilder {
 
     private final UserMapper userMapper;
 
