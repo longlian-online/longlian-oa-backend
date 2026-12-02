@@ -79,8 +79,8 @@
 
 - **新增协作通知**（需进站内列表且可被用户关闭）：
   1. 在 `InboxNotificationKind` 增加枚举值（`@ModelEnum`）。
-  2. 在 `NotificationSourceResolver`、`InboxEmailCopy`、`InboxEmailLink` 补充来源解析、文案与 `/go` 跳转参数。
-  3. 同步更新前端 `NotificationVO`、`notificationPresentation`、`externalEntry` 及个人设置页 `NotificationPreferences`。
+  2. 在 `NotificationSourceResolver`、`InboxEmailCopy`、`InboxEmailLink` 补充来源解析、文案与 `/go` 跳转参数（后续将按 [协作通知基础架构重构落地计划](collaboration-notification-refactor-plan.md) 收敛为 `CollaborationNotificationSpec` 单点注册，使前端无需改动）。
+  3. 同步更新前端 `NotificationVO`、`notificationPresentation`、`externalEntry` 及个人设置页 `NotificationPreferences`（待重构落地后该步骤可省略）。
 - **新增系统通知**（无需站内列表、强制发送邮件）：
   1. 在 `OutboxMessageType` 增加独立枚举值（或规划统一系统邮件类型）。
   2. 在业务 `service/` 事务成功节点发布领域/应用事件（不依赖 `usecase`）。
