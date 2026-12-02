@@ -34,7 +34,13 @@ public class NotificationVO {
     @Schema(type = "string", example = "2026-10-22 12:00:00", nullable = true, description = "已读时间，未读时为 null")
     private LocalDateTime readAt;
 
-    @Schema(nullable = true, description = "已授权来源的当前基础数据；来源不可访问时为 null")
+    /**
+     * @deprecated 仅用于旧版前端过渡兼容，请改用 {@link #label}、{@link #message}、{@link #targetPath}、{@link #avatarFallback}，
+     * 前端全量切换后移除。
+     */
+    @Deprecated(forRemoval = true)
+    @Schema(nullable = true, deprecated = true,
+            description = "已废弃，仅用于旧版前端过渡兼容，请改用 label / message / targetPath / avatarFallback；来源不可访问时为 null")
     private NotificationSourceVO source;
 
     @Schema(nullable = true, description = "当前页已授权图片读取链接，无可读图片时为 null")
