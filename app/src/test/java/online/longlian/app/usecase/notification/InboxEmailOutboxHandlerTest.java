@@ -110,20 +110,22 @@ class InboxEmailOutboxHandlerTest {
         assertThat(InboxEmailCopy.message(InboxNotificationKind.ITEM_COMPLETED,
                 new NotificationSourceResultBO(1L, "企划", 7L, "项目", null))).isEqualTo(completed);
 
-        when(resolver.resolve(any())).thenReturn(Map.of(9L, new NotificationResolvedSourceBO(
-                NotificationSourceResultBO.builder().projectId(1L).projectTitle("企划").build(), List.of())));
+        when(resolver.resolve(any())).thenReturn(Map.of(9L, resolved(InboxNotificationKind.PROJECT_LEADER_TRANSFERRED,
+                NotificationSourceResultBO.builder().projectId(1L).projectTitle("企划").build(), 1L)));
         handler.deliver(message(InboxNotificationKind.PROJECT_LEADER_TRANSFERRED, 1L), EXECUTE_TIME);
         String transferred = "你已成为企划「企划」的负责人。";
         assertThat(sent().content()).contains(HtmlUtils.htmlEscape(transferred));
-        assertThat(sent().content()).contains("type=PROJECT_LEADER_TRANSFERRED&amp;orgId=1&amp;projectId=1&amp;notificationId=9");
+        assertThat(sent().content()).contains("href=\"" + HtmlUtils.htmlEscape(
+                InboxEmailLink.href("https://oa.example", 1L, "/dashboard/planning/1", 9L)) + "\"");
         assertThat(sent().title()).isEqualTo("负责人转移");
     }
 
     @Test
     void shouldSendAssignmentCopyToAssignee() throws Exception {
         String assigned = "「企划 · 项目」的「翻译 · 2/2」已分配给你，无需手动领取。";
-        when(resolver.resolve(any())).thenReturn(Map.of(9L, source("企划", "项目",
-                new NotificationTaskSlotBO("翻译", 2, 2, null))));
+        when(resolver.resolve(any())).thenReturn(Map.of(9L, resolved(InboxNotificationKind.TASK_ASSIGNED,
+                new NotificationSourceResultBO(1L, "企划", 7L, "项目",
+                        new NotificationTaskSlotBO("翻译", 2, 2, null)), 202L)));
         when(userService.getEmailNotificationRecipient(4L)).thenReturn(recipient());
 
         handler.deliver(message(InboxNotificationKind.TASK_ASSIGNED, 202L), EXECUTE_TIME);
@@ -142,14 +144,14 @@ class InboxEmailOutboxHandlerTest {
                 .projectId(1L).projectTitle("企划").itemId(7L).itemTitle("项目")
                 .taskSlot(new NotificationTaskSlotBO("翻译", 2, 2, null))
                 .taskInstanceId(303L).reviewComment("第三页缺图").build();
-        when(resolver.resolve(any())).thenReturn(Map.of(9L, new NotificationResolvedSourceBO(source, List.of())));
+        when(resolver.resolve(any())).thenReturn(Map.of(9L, resolved(InboxNotificationKind.TASK_REJECTED, source, 202L)));
         when(userService.getEmailNotificationRecipient(4L)).thenReturn(recipient());
 
         handler.deliver(message(InboxNotificationKind.TASK_REJECTED, 202L), EXECUTE_TIME);
 
         assertThat(sent().content()).contains(HtmlUtils.htmlEscape(rejected));
         assertThat(sent().content()).contains("href=\"" + HtmlUtils.htmlEscape(
-                "https://oa.example/go?type=TASK_REJECTED&orgId=1&projectId=1&itemId=7&taskInstanceId=303&notificationId=9") + "\"");
+                InboxEmailLink.href("https://oa.example", 1L, "/dashboard/planning/1/items/7?taskInstanceId=303", 9L)) + "\"");
         assertThat(sent().title()).isEqualTo("任务打回");
         assertThat(InboxEmailCopy.message(InboxNotificationKind.TASK_REJECTED, source)).isEqualTo(rejected);
     }
@@ -160,7 +162,7 @@ class InboxEmailOutboxHandlerTest {
                 .projectId(1L).projectTitle("企划").itemId(7L).itemTitle("项目")
                 .taskSlot(new NotificationTaskSlotBO("翻译", 1, 1, null)).taskInstanceId(303L)
                 .reviewComment("  ").build();
-        when(resolver.resolve(any())).thenReturn(Map.of(9L, new NotificationResolvedSourceBO(blank, List.of())));
+        when(resolver.resolve(any())).thenReturn(Map.of(9L, resolved(InboxNotificationKind.TASK_REJECTED, blank, 202L)));
         when(userService.getEmailNotificationRecipient(4L)).thenReturn(recipient());
         handler.deliver(message(InboxNotificationKind.TASK_REJECTED, 202L), EXECUTE_TIME);
         assertThat(sent().content()).contains(HtmlUtils.htmlEscape("「企划 · 项目」的「翻译」被打回，请修改后重新提交。"));
@@ -170,7 +172,7 @@ class InboxEmailOutboxHandlerTest {
                 .projectId(1L).projectTitle("企划").itemId(7L).itemTitle("项目")
                 .taskSlot(new NotificationTaskSlotBO("翻译", 1, 1, null)).taskInstanceId(303L)
                 .reviewComment("<b>改</b>").build();
-        when(resolver.resolve(any())).thenReturn(Map.of(9L, new NotificationResolvedSourceBO(escaped, List.of())));
+        when(resolver.resolve(any())).thenReturn(Map.of(9L, resolved(InboxNotificationKind.TASK_REJECTED, escaped, 202L)));
         handler.deliver(message(InboxNotificationKind.TASK_REJECTED, 202L), EXECUTE_TIME);
         assertThat(sent().content()).contains(HtmlUtils.htmlEscape("打回意见：<b>改</b>"));
         assertThat(sent().content()).doesNotContain("<b>改</b>");
@@ -217,23 +219,23 @@ class InboxEmailOutboxHandlerTest {
     @Test
     void shouldSendJoinAndDeletionReviewCopyToAdministrators() throws Exception {
         String joined = "「小周」申请加入组织。";
-        when(resolver.resolve(any())).thenReturn(Map.of(9L, new NotificationResolvedSourceBO(
-                NotificationSourceResultBO.builder().applicantName("小周").build(), List.of())));
+        when(resolver.resolve(any())).thenReturn(Map.of(9L, resolved(InboxNotificationKind.JOIN_APPLICATION,
+                NotificationSourceResultBO.builder().applicantName("小周").build(), 77L)));
         when(userService.getEmailNotificationRecipient(4L)).thenReturn(recipient());
         handler.deliver(message(InboxNotificationKind.JOIN_APPLICATION, 77L), EXECUTE_TIME);
         assertThat(sent().content()).contains(HtmlUtils.htmlEscape(joined));
         assertThat(sent().content()).contains("href=\"" + HtmlUtils.htmlEscape(
-                "https://oa.example/go?type=JOIN_APPLICATION&orgId=1&applicationId=77&notificationId=9") + "\"");
+                InboxEmailLink.href("https://oa.example", 1L, "/dashboard/org-admin/applications", 9L)) + "\"");
         assertThat(sent().title()).isEqualTo("入组申请");
 
         String deleted = "「管理员」申请删除项目「第一章」。";
-        when(resolver.resolve(any())).thenReturn(Map.of(9L, new NotificationResolvedSourceBO(
+        when(resolver.resolve(any())).thenReturn(Map.of(9L, resolved(InboxNotificationKind.DELETION_REQUEST,
                 NotificationSourceResultBO.builder().requesterName("管理员").targetType("ITEM")
-                        .targetTitle("第一章").build(), List.of())));
+                        .targetTitle("第一章").build(), 56L)));
         handler.deliver(message(InboxNotificationKind.DELETION_REQUEST, 56L), EXECUTE_TIME);
         assertThat(sent().content()).contains(HtmlUtils.htmlEscape(deleted));
         assertThat(sent().content()).contains("href=\"" + HtmlUtils.htmlEscape(
-                "https://oa.example/go?type=DELETION_REQUEST&orgId=1&requestId=56&notificationId=9") + "\"");
+                InboxEmailLink.href("https://oa.example", 1L, "/dashboard/org-admin/deletion-requests", 9L)) + "\"");
         assertThat(sent().title()).isEqualTo("删除申请");
         assertThat(InboxEmailCopy.message(InboxNotificationKind.DELETION_REQUEST, NotificationSourceResultBO.builder()
                 .requesterName("管理员").targetType("PROJECT").targetTitle("作品").build()))
@@ -396,8 +398,11 @@ class InboxEmailOutboxHandlerTest {
         when(userService.getEmailNotificationRecipient(4L)).thenReturn(recipient());
         when(resolver.resolve(any())).thenReturn(Map.of(9L, new NotificationResolvedSourceBO(
                 new NotificationSourceResultBO(null, "企划", null, "项目", new NotificationTaskSlotBO("翻译", 1, 1, null)),
-                List.of())));
+                List.of(), "任务分配", "消息", null, null)));
         assertThatThrownBy(() -> handler.deliver(message(InboxNotificationKind.TASK_ASSIGNED, 202L), EXECUTE_TIME))
+                .isInstanceOf(OutboxSkipException.class).hasMessage("来源不可用");
+
+        assertThatThrownBy(() -> InboxEmailLink.href("https://oa.example", 1L, "https://evil.example", 9L))
                 .isInstanceOf(IllegalStateException.class).hasMessage("来源不可用");
     }
 
@@ -472,13 +477,34 @@ class InboxEmailOutboxHandlerTest {
     }
 
     private static NotificationResolvedSourceBO source(String projectTitle, String itemTitle, NotificationTaskSlotBO slot) {
-        return new NotificationResolvedSourceBO(new NotificationSourceResultBO(1L, projectTitle, 7L, itemTitle, slot),
-                List.of());
+        NotificationSourceResultBO source = new NotificationSourceResultBO(1L, projectTitle, 7L, itemTitle, slot);
+        InboxNotificationKind kind = slot == null ? InboxNotificationKind.ITEM_COMPLETED : InboxNotificationKind.TASK_READY;
+        String target = slot == null ? "/dashboard/planning/1/items/7" : "/dashboard/planning/1/items/7?taskInstanceId=202";
+        return new NotificationResolvedSourceBO(source, List.of(), kind.getDesc(),
+                InboxEmailCopy.message(kind, source), target, null);
+    }
+
+    private static NotificationResolvedSourceBO resolved(InboxNotificationKind kind,
+                                                         NotificationSourceResultBO source, long sourceId) {
+        String target = switch (kind) {
+            case TASK_READY, TASK_ASSIGNED -> "/dashboard/planning/" + source.getProjectId()
+                    + "/items/" + source.getItemId() + "?taskInstanceId=" + sourceId;
+            case TASK_REJECTED -> "/dashboard/planning/" + source.getProjectId()
+                    + "/items/" + source.getItemId() + "?taskInstanceId=" + source.getTaskInstanceId();
+            case ITEM_COMPLETED -> "/dashboard/planning/" + source.getProjectId() + "/items/" + source.getItemId();
+            case JOIN_APPLICATION -> "/dashboard/org-admin/applications";
+            case DELETION_REQUEST -> "/dashboard/org-admin/deletion-requests";
+            case PROJECT_LEADER_TRANSFERRED -> "/dashboard/planning/" + source.getProjectId();
+        };
+        return new NotificationResolvedSourceBO(source, List.of(), kind.getDesc(),
+                InboxEmailCopy.message(kind, source), target, null);
     }
 
     private static String link(InboxNotificationKind kind, long sourceId) {
-        return InboxEmailLink.href("https://oa.example", kind, 1L,
-                new NotificationSourceResultBO(1L, "企划", 7L, "项目", null), sourceId, 9L);
+        String target = kind == InboxNotificationKind.ITEM_COMPLETED
+                ? "/dashboard/planning/1/items/7"
+                : "/dashboard/planning/1/items/7?taskInstanceId=" + sourceId;
+        return InboxEmailLink.href("https://oa.example", 1L, target, 9L);
     }
     private MailUtil.SendParam sent() {
         ArgumentCaptor<MailUtil.SendParam> captor = ArgumentCaptor.forClass(MailUtil.SendParam.class);

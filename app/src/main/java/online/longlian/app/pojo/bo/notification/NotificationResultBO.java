@@ -19,4 +19,13 @@ public class NotificationResultBO {
     private LocalDateTime readAt;
     private NotificationSourceResultBO source;
     private String thumbnailUrl;
+    private String label;
+    private String message;
+    private String targetPath;
+    private String avatarFallback;
+
+    public NotificationResultBO(Long id, InboxNotificationKind kind, Long sourceId, LocalDateTime createdAt,
+                                LocalDateTime readAt, NotificationSourceResultBO source, String thumbnailUrl) {
+        this(id, kind, sourceId, createdAt, readAt, source, thumbnailUrl, null, null, null, null);
+    }
 }

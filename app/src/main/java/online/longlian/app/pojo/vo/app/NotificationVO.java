@@ -39,4 +39,16 @@ public class NotificationVO {
 
     @Schema(nullable = true, description = "当前页已授权图片读取链接，无可读图片时为 null")
     private String thumbnailUrl;
+
+    @Schema(description = "协作通知类型中文标签")
+    private String label;
+
+    @Schema(description = "服务端统一渲染的通知正文")
+    private String message;
+
+    @Schema(nullable = true, description = "站内跳转相对路径；来源不可访问时为 null")
+    private String targetPath;
+
+    @Schema(nullable = true, description = "无缩略图时的头像兜底文字")
+    private String avatarFallback;
 }
