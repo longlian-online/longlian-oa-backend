@@ -21,7 +21,7 @@ public class NotificationVO {
 
     @Schema(description = "通知类型",
             allowableValues = {"TASK_READY", "ITEM_COMPLETED", "TASK_ASSIGNED", "JOIN_APPLICATION",
-                    "DELETION_REQUEST", "TASK_REJECTED"})
+                    "DELETION_REQUEST", "TASK_REJECTED", "PROJECT_LEADER_TRANSFERRED"})
     private String kind;
 
     @JsonLongIdString

@@ -49,6 +49,7 @@ class ProjectMembersTest {
                 null, projectMemberSubmissionStats,
                 org.mockito.Mockito.mock(online.longlian.app.infra.event.DomainEventBus.class),
                 org.mockito.Mockito.mock(online.longlian.app.service.user.UserSummaryResolver.class),
+                null,
                 null);
         lenient().when(projectMemberSubmissionStats.forMembers(any(), any())).thenReturn(Map.of());
     }

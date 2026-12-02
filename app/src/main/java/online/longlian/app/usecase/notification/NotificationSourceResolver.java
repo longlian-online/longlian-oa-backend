@@ -94,6 +94,7 @@ public class NotificationSourceResolver {
                 case ITEM_COMPLETED -> resolveItemSources(sourceIds(group.getValue()), items, projects);
                 case JOIN_APPLICATION -> resolveJoinSources(params.getOrgId(), sourceIds(group.getValue()));
                 case DELETION_REQUEST -> resolveDeletionSources(params.getOrgId(), sourceIds(group.getValue()));
+                case PROJECT_LEADER_TRANSFERRED -> resolveProjectSources(params.getOrgId(), sourceIds(group.getValue()));
             };
             for (NotificationSourceRefBO ref : group.getValue()) {
                 results.put(ref.getNotificationId(), sources.get(ref.getSourceId()));
@@ -277,6 +278,26 @@ public class NotificationSourceResolver {
 
     private NotificationResolvedSourceBO unavailable() {
         return new NotificationResolvedSourceBO(null, List.of());
+    }
+
+    private Map<Long, NotificationResolvedSourceBO> resolveProjectSources(Long orgId, List<Long> ids) {
+        Map<Long, Project> projects = ids.isEmpty() ? Map.of() : projectMapper.selectList(
+                new LambdaQueryWrapper<Project>().in(Project::getId, ids)
+                        .eq(Project::getOrgId, orgId).eq(Project::getResourceStatus, Status.ENABLED))
+                .stream().collect(Collectors.toMap(Project::getId, Function.identity()));
+        Map<Long, NotificationResolvedSourceBO> sources = new HashMap<>();
+        for (Long id : ids) {
+            Project project = projects.get(id);
+            if (project == null) {
+                sources.put(id, unavailable());
+                continue;
+            }
+            sources.put(id, new NotificationResolvedSourceBO(NotificationSourceResultBO.builder()
+                    .projectId(project.getId())
+                    .projectTitle(project.getTitle())
+                    .build(), projectImages(project)));
+        }
+        return sources;
     }
 
     private List<Long> projectImages(Project project) {

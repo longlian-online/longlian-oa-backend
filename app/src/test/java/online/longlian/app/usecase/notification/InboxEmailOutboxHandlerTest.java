@@ -109,6 +109,14 @@ class InboxEmailOutboxHandlerTest {
         assertThat(sent().title()).isEqualTo("项目完成");
         assertThat(InboxEmailCopy.message(InboxNotificationKind.ITEM_COMPLETED,
                 new NotificationSourceResultBO(1L, "企划", 7L, "项目", null))).isEqualTo(completed);
+
+        when(resolver.resolve(any())).thenReturn(Map.of(9L, new NotificationResolvedSourceBO(
+                NotificationSourceResultBO.builder().projectId(1L).projectTitle("企划").build(), List.of())));
+        handler.deliver(message(InboxNotificationKind.PROJECT_LEADER_TRANSFERRED, 1L), EXECUTE_TIME);
+        String transferred = "你已成为企划「企划」的负责人。";
+        assertThat(sent().content()).contains(HtmlUtils.htmlEscape(transferred));
+        assertThat(sent().content()).contains("type=PROJECT_LEADER_TRANSFERRED&amp;orgId=1&amp;projectId=1&amp;notificationId=9");
+        assertThat(sent().title()).isEqualTo("负责人转移");
     }
 
     @Test

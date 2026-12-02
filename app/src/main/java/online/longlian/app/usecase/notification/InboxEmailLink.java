@@ -60,6 +60,17 @@ final class InboxEmailLink {
                     .queryParam("notificationId", notificationId)
                     .encode().build().toUriString();
         }
+        if (kind == InboxNotificationKind.PROJECT_LEADER_TRANSFERRED) {
+            if (source.getProjectId() == null) {
+                throw new IllegalStateException("来源不可用");
+            }
+            return UriComponentsBuilder.fromUriString(origin + "/go")
+                    .queryParam("type", kind.name())
+                    .queryParam("orgId", orgId)
+                    .queryParam("projectId", source.getProjectId())
+                    .queryParam("notificationId", notificationId)
+                    .encode().build().toUriString();
+        }
         if (source.getProjectId() == null || source.getItemId() == null) {
             throw new IllegalStateException("来源不可用");
         }
