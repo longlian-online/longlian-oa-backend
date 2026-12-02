@@ -2,6 +2,14 @@ package online.longlian.app.usecase.notification;
 
 import online.longlian.app.pojo.bo.notification.CollaborationNotificationKindMetaBO;
 import online.longlian.app.pojo.bo.notification.NotificationResolvedSourceBO;
+import online.longlian.app.usecase.notification.spec.DeletionRequestNotificationSpec;
+import online.longlian.app.usecase.notification.spec.ItemCompletedNotificationSpec;
+import online.longlian.app.usecase.notification.spec.JoinApplicationNotificationSpec;
+import online.longlian.app.usecase.notification.spec.ProjectLeaderTransferredNotificationSpec;
+import online.longlian.app.usecase.notification.spec.TaskAssignedNotificationSpec;
+import online.longlian.app.usecase.notification.spec.TaskNotificationQuerySupport;
+import online.longlian.app.usecase.notification.spec.TaskReadyNotificationSpec;
+import online.longlian.app.usecase.notification.spec.TaskRejectedNotificationSpec;
 import online.longlian.common.enumeration.InboxNotificationKind;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

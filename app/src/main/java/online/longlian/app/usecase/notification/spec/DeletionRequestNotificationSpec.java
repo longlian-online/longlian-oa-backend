@@ -1,4 +1,7 @@
-package online.longlian.app.usecase.notification;
+package online.longlian.app.usecase.notification.spec;
+
+import online.longlian.app.usecase.notification.CollaborationNotificationRegistry;
+import online.longlian.app.usecase.notification.CollaborationNotificationSpec;
 
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.mapper.DeletionRequestMapper;
@@ -21,7 +24,7 @@ import java.util.stream.Collectors;
 
 @Component
 @RequiredArgsConstructor
-class DeletionRequestNotificationSpec implements CollaborationNotificationSpec {
+public class DeletionRequestNotificationSpec implements CollaborationNotificationSpec {
 
     private final DeletionRequestMapper deletionRequestMapper;
     private final UserMapper userMapper;

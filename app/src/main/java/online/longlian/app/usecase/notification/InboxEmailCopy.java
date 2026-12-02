@@ -4,7 +4,7 @@ import online.longlian.app.pojo.bo.notification.NotificationSourceResultBO;
 import online.longlian.app.pojo.bo.notification.NotificationTaskSlotBO;
 import online.longlian.common.enumeration.InboxNotificationKind;
 
-final class InboxEmailCopy {
+public final class InboxEmailCopy {
     private InboxEmailCopy() {
     }
 
@@ -43,7 +43,7 @@ final class InboxEmailCopy {
         throw new IllegalStateException("来源不可用");
     }
 
-    static String slotLabel(NotificationTaskSlotBO slot) {
+    public static String slotLabel(NotificationTaskSlotBO slot) {
         String named = slot.getSerialStep() != null && slot.getSerialStep() > 0
                 ? slot.getName() + "（第 " + slot.getSerialStep() + " 步）"
                 : slot.getName();

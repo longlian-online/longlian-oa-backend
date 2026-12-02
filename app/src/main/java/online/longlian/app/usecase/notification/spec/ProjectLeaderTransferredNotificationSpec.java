@@ -1,4 +1,7 @@
-package online.longlian.app.usecase.notification;
+package online.longlian.app.usecase.notification.spec;
+
+import online.longlian.app.usecase.notification.CollaborationNotificationRegistry;
+import online.longlian.app.usecase.notification.CollaborationNotificationSpec;
 
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.pojo.bo.notification.NotificationResolvedSourceBO;
@@ -13,7 +16,7 @@ import java.util.Map;
 
 @Component
 @RequiredArgsConstructor
-class ProjectLeaderTransferredNotificationSpec implements CollaborationNotificationSpec {
+public class ProjectLeaderTransferredNotificationSpec implements CollaborationNotificationSpec {
 
     private final TaskNotificationQuerySupport querySupport;
 

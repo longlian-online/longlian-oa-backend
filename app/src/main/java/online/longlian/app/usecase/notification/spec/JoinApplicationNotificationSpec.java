@@ -1,4 +1,7 @@
-package online.longlian.app.usecase.notification;
+package online.longlian.app.usecase.notification.spec;
+
+import online.longlian.app.usecase.notification.CollaborationNotificationRegistry;
+import online.longlian.app.usecase.notification.CollaborationNotificationSpec;
 
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.mapper.GroupApplicationMapper;
@@ -20,7 +23,7 @@ import java.util.stream.Collectors;
 
 @Component
 @RequiredArgsConstructor
-class JoinApplicationNotificationSpec implements CollaborationNotificationSpec {
+public class JoinApplicationNotificationSpec implements CollaborationNotificationSpec {
 
     private final GroupApplicationMapper groupApplicationMapper;
     private final UserMapper userMapper;

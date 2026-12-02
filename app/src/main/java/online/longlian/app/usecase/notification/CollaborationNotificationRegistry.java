@@ -83,7 +83,7 @@ public class CollaborationNotificationRegistry {
         return results;
     }
 
-    static NotificationResolvedSourceBO unavailable(String label) {
+    public static NotificationResolvedSourceBO unavailable(String label) {
         return new NotificationResolvedSourceBO(null, List.of(), label, UNAVAILABLE_MESSAGE, null, null);
     }
 }

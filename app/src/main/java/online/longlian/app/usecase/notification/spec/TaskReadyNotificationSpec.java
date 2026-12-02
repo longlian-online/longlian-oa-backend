@@ -1,4 +1,6 @@
-package online.longlian.app.usecase.notification;
+package online.longlian.app.usecase.notification.spec;
+
+import online.longlian.app.usecase.notification.InboxEmailCopy;
 
 import online.longlian.app.pojo.bo.notification.NotificationTaskSlotBO;
 import online.longlian.app.pojo.entity.Item;
@@ -7,30 +9,30 @@ import online.longlian.common.enumeration.InboxNotificationKind;
 import org.springframework.stereotype.Component;
 
 @Component
-class TaskAssignedNotificationSpec extends AbstractTaskInstanceNotificationSpec {
+public class TaskReadyNotificationSpec extends AbstractTaskInstanceNotificationSpec {
 
-    TaskAssignedNotificationSpec(TaskNotificationQuerySupport querySupport) {
+    public TaskReadyNotificationSpec(TaskNotificationQuerySupport querySupport) {
         super(querySupport);
     }
 
     @Override
     public InboxNotificationKind kind() {
-        return InboxNotificationKind.TASK_ASSIGNED;
+        return InboxNotificationKind.TASK_READY;
     }
 
     @Override
     public String label() {
-        return "任务分配";
+        return "可以开始";
     }
 
     @Override
     public String preferenceHint() {
-        return "有任务分配给你时发送邮件。";
+        return "你接取的任务可以提交时发送邮件。";
     }
 
     @Override
     protected String formatMessage(Project project, Item item, NotificationTaskSlotBO slot) {
         return TaskNotificationQuerySupport.taskTitle(project, item)
-                + "的「" + InboxEmailCopy.slotLabel(slot) + "」已分配给你，无需手动领取。";
+                + "的前置步骤已完成，你接取的「" + InboxEmailCopy.slotLabel(slot) + "」可以开始了。";
     }
 }

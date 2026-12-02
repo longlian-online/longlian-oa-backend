@@ -9,7 +9,7 @@ import java.util.Map;
 /**
  * 协作通知类型扩展点：集中定义单个协作通知类型的展示元信息、文案生成、站内跳转路径与来源批量解析逻辑。
  */
-interface CollaborationNotificationSpec {
+public interface CollaborationNotificationSpec {
 
     InboxNotificationKind kind();
 

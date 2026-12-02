@@ -1,4 +1,5 @@
-package online.longlian.app.usecase.notification;
+package online.longlian.app.usecase.notification.spec;
+
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import lombok.RequiredArgsConstructor;
@@ -27,7 +28,7 @@ import java.util.stream.Collectors;
  */
 @Component
 @RequiredArgsConstructor
-class TaskNotificationQuerySupport {
+public class TaskNotificationQuerySupport {
 
     private final TaskInstanceMapper taskInstanceMapper;
     private final ItemMapper itemMapper;

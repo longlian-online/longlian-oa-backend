@@ -1,4 +1,8 @@
-package online.longlian.app.usecase.notification;
+package online.longlian.app.usecase.notification.spec;
+
+import online.longlian.app.usecase.notification.CollaborationNotificationRegistry;
+import online.longlian.app.usecase.notification.CollaborationNotificationSpec;
+import online.longlian.app.usecase.notification.InboxEmailCopy;
 
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.mapper.TaskSubmissionMapper;
@@ -25,7 +29,7 @@ import java.util.stream.Collectors;
 
 @Component
 @RequiredArgsConstructor
-class TaskRejectedNotificationSpec implements CollaborationNotificationSpec {
+public class TaskRejectedNotificationSpec implements CollaborationNotificationSpec {
 
     private final TaskSubmissionMapper taskSubmissionMapper;
     private final TaskNotificationQuerySupport querySupport;
