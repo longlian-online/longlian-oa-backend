@@ -113,6 +113,13 @@ public class Project implements Serializable {
     @ApiModelProperty("创建人ID")
     private Long creatorId;
 
+    /**
+     * 负责人ID
+     */
+    @TableField("leader_id")
+    @ApiModelProperty("负责人ID")
+    private Long leaderId;
+
     @TableField("created_at")
     private LocalDateTime createdAt;
 

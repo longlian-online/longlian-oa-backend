@@ -75,7 +75,7 @@ class ProjectAssemblerTest {
                 .alias("Dragon Comic")
                 .description("OA协作企划")
                 .typeId(5L)
-                .creatorId(10L)
+                .creatorId(10L).leaderId(10L)
                 .coverFileId(200L)
                 .status(ProjectStatus.IN_PROGRESS)
                 .metadata("{\"tags\":[]}")
@@ -110,7 +110,7 @@ class ProjectAssemblerTest {
                 .id(5L)
                 .title("Project E")
                 .typeId(5L)
-                .creatorId(10L)
+                .creatorId(10L).leaderId(10L)
                 .coverFileId(200L)
                 .build();
 
@@ -133,7 +133,7 @@ class ProjectAssemblerTest {
                 .id(2L)
                 .title("Project B")
                 .typeId(5L)
-                .creatorId(10L)
+                .creatorId(10L).leaderId(10L)
                 .coverFileId(null) // no cover
                 .build();
         ProjectType type = ProjectType.builder().id(5L).name("小说").build();
@@ -156,7 +156,7 @@ class ProjectAssemblerTest {
                 .id(3L)
                 .title("Project C")
                 .typeId(5L)
-                .creatorId(10L)
+                .creatorId(10L).leaderId(10L)
                 .coverFileId(0L) // zero treated as absent
                 .build();
         User creator = User.builder().id(10L).avatarFileId(0L).build();
@@ -178,7 +178,7 @@ class ProjectAssemblerTest {
                 .id(4L)
                 .title("Project D")
                 .typeId(5L)
-                .creatorId(99L)
+                .creatorId(99L).leaderId(99L)
                 .coverFileId(null)
                 .build();
 

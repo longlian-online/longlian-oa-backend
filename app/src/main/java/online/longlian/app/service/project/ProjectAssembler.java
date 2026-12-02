@@ -38,14 +38,14 @@ class ProjectAssembler {
         Map<Long, String> typeNameMap = projectTypeMapper.selectBatchIds(typeIds).stream()
                 .collect(Collectors.toMap(ProjectType::getId, ProjectType::getName));
 
-        List<Long> creatorIds = projects.stream().map(Project::getCreatorId).distinct().toList();
-        Map<Long, UserSummaryBO> userMap = userSummaryResolver.resolveByIds(creatorIds);
+        List<Long> leaderIds = projects.stream().map(Project::getLeaderId).distinct().toList();
+        Map<Long, UserSummaryBO> userMap = userSummaryResolver.resolveByIds(leaderIds);
 
         Map<Long, OrganizationMember> memberMap = organizationMemberMapper.selectList(
                 new LambdaQueryWrapper<OrganizationMember>()
                         .select(OrganizationMember::getUserId, OrganizationMember::getLastSubmittedAt)
                         .eq(OrganizationMember::getOrgId, orgId)
-                        .in(OrganizationMember::getUserId, creatorIds)
+                        .in(OrganizationMember::getUserId, leaderIds)
         ).stream().collect(Collectors.toMap(OrganizationMember::getUserId, Function.identity()));
 
         List<Long> coverFileIds = projects.stream()
@@ -56,8 +56,8 @@ class ProjectAssembler {
 
         return projects.stream()
                 .map(project -> {
-                    UserSummaryBO creator = userMap.get(project.getCreatorId());
-                    OrganizationMember member = memberMap.get(project.getCreatorId());
+                    UserSummaryBO leader = userMap.get(project.getLeaderId());
+                    OrganizationMember member = memberMap.get(project.getLeaderId());
                     return ProjectListResultBO.builder()
                             .id(project.getId())
                             .title(project.getTitle())
@@ -67,8 +67,8 @@ class ProjectAssembler {
                             .projectType(typeNameMap.get(project.getTypeId()))
                             .projectStatus(project.getStatus())
                             .metadata(project.getMetadata())
-                            .creatorAvatarUrl(creator != null ? creator.avatarUrl() : null)
-                            .creatorNickname(creator != null ? creator.nickname() : null)
+                            .creatorAvatarUrl(leader != null ? leader.avatarUrl() : null)
+                            .creatorNickname(leader != null ? leader.nickname() : null)
                             .creatorLastSubmittedAt(member != null ? member.getLastSubmittedAt() : null)
                             .build();
                 })

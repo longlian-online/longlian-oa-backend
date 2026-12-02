@@ -329,7 +329,7 @@ class TaskInstanceServiceTest {
         TaskInstance instance = prepareReviewInstance();
         instance.setStatus(TaskInstanceStatus.PENDING);
         when(projectMapper.selectById(2L)).thenReturn(Project.builder()
-                .id(2L).orgId(10L).creatorId(1L).resourceStatus(Status.ENABLED).build());
+                .id(2L).orgId(10L).creatorId(1L).leaderId(1L).resourceStatus(Status.ENABLED).build());
         return TaskInstanceAssignParamsBO.builder()
                 .instanceId(100L).orgId(10L).userId(operatorId).assigneeId(20L).expectedRevision("0").build();
     }
@@ -385,6 +385,7 @@ class TaskInstanceServiceTest {
         instance.setAssigneeId(2L);
         Project project = enabledProject();
         project.setCreatorId(1L);
+        project.setLeaderId(1L);
         when(projectMapper.selectById(2L)).thenReturn(project);
 
         service.abandonTask(params);
@@ -404,6 +405,7 @@ class TaskInstanceServiceTest {
         instance.setAssigneeId(1L);
         Project project = enabledProject();
         project.setCreatorId(1L);
+        project.setLeaderId(1L);
         when(projectMapper.selectById(2L)).thenReturn(project);
 
         service.abandonTask(params);
@@ -489,6 +491,7 @@ class TaskInstanceServiceTest {
                 List.of(progressNode(11L, 1, true), progressNode(21L, 2, true)));
         var project = enabledProject();
         project.setCreatorId(1L);
+        project.setLeaderId(1L);
         when(projectMapper.selectById(2L)).thenReturn(project);
         service.submitTask(params);
         assertThat(capturedNotifications().getNotifications()).isEmpty();
@@ -505,6 +508,7 @@ class TaskInstanceServiceTest {
         when(itemMapper.selectById(1L)).thenReturn(writableItem());
         var project = enabledProject();
         project.setCreatorId(99L);
+        project.setLeaderId(99L);
         when(projectMapper.selectById(2L)).thenReturn(project);
         when(taskInstanceCommandHandler.submit(eq(instance), eq(1L), eq(10L), anyMap()))
                 .thenReturn(new TaskInstanceSubmitResultBO(901L, LocalDateTime.of(2026, 10, 22, 12, 0), before));
@@ -569,7 +573,7 @@ class TaskInstanceServiceTest {
     void shouldAuthorizeCreatorAndSynchronouslyAuditRejectWithinTransaction() {
         TaskInstance instance = prepareReviewInstance();
         when(projectMapper.selectById(2L)).thenReturn(Project.builder().id(2L).orgId(10L)
-                .creatorId(1L).resourceStatus(Status.ENABLED).build());
+                .creatorId(1L).leaderId(1L).resourceStatus(Status.ENABLED).build());
         instance.setAssigneeId(20L);
         TaskInstanceRejectParamsBO params = TaskInstanceRejectParamsBO.builder()
                 .instanceId(100L).orgId(10L).userId(1L).expectedRevision("0").reviewComment("修改").build();
@@ -923,7 +927,7 @@ class TaskInstanceServiceTest {
                 .itemTaskNodeId(5L).taskFlowId(6L).build();
         when(taskInstanceMapper.selectById(100L)).thenReturn(instance);
         when(projectMapper.selectById(2L)).thenReturn(Project.builder().id(2L).orgId(10L)
-                .creatorId(creatorId).resourceStatus(Status.ENABLED).build());
+                .creatorId(creatorId).leaderId(creatorId).resourceStatus(Status.ENABLED).build());
         when(itemMapper.selectById(1L)).thenReturn(Item.builder().id(1L).projectId(2L).build());
         when(itemTaskNodeMapper.selectById(5L)).thenReturn(ItemTaskNode.builder()
                 .id(5L).projectId(2L).itemId(1L).itemTaskFlowId(6L).build());

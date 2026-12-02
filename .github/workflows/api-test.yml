@@ -141,6 +141,33 @@ jobs:
           chmod +x oasdiff
           sudo mv oasdiff /usr/local/bin/oasdiff
 
+      - name: Normalize OpenAPI specs for oasdiff
+        if: steps.baseline.outputs.found == 'true'
+        run: |
+          python3 - <<'PY'
+          import json
+
+          def normalize(node):
+              if isinstance(node, dict):
+                  for bound_key, target_key in (("exclusiveMinimum", "minimum"), ("exclusiveMaximum", "maximum")):
+                      val = node.get(bound_key)
+                      if isinstance(val, (int, float)) and not isinstance(val, bool):
+                          node[target_key] = val
+                          node[bound_key] = True
+                  for value in node.values():
+                      normalize(value)
+              elif isinstance(node, list):
+                  for item in node:
+                      normalize(item)
+
+          for path in ("./base/openapi.json", "./head/openapi.json"):
+              with open(path, encoding="utf-8") as f:
+                  spec = json.load(f)
+              normalize(spec)
+              with open(path, "w", encoding="utf-8") as f:
+                  json.dump(spec, f, ensure_ascii=False)
+          PY
+
       - name: Run OpenAPI changelog and breaking check
         if: steps.baseline.outputs.found == 'true'
         run: |

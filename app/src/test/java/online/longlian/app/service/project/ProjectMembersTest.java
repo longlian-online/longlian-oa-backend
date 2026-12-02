@@ -119,7 +119,7 @@ class ProjectMembersTest {
 
     private void visibleProject() {
         when(projectMapper.selectById(1L)).thenReturn(Project.builder()
-                .id(1L).orgId(1L).creatorId(1L).resourceStatus(Status.ENABLED).build());
+                .id(1L).orgId(1L).creatorId(1L).leaderId(1L).resourceStatus(Status.ENABLED).build());
     }
 
     private ProjectWorkshop association(long userId) {

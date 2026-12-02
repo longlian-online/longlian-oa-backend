@@ -30,7 +30,7 @@ class WorkshopQueryBuilder {
             wrapper.eq(Project::getTypeId, typeId);
         }
         if (Boolean.TRUE.equals(params.getIsMyCreated())) {
-            wrapper.eq(Project::getCreatorId, params.getUserId());
+            wrapper.eq(Project::getLeaderId, params.getUserId());
         }
         if (params.getSortBy() == WorkshopSortBy.CREATED_ASC) {
             wrapper.orderByAsc(Project::getCreatedAt, Project::getId);
