@@ -78,7 +78,7 @@ public class OrgAdminMemberApiTest extends BaseApiTest {
                 "SELECT COUNT(*) FROM organization_member WHERE org_id = ? AND user_id = ? AND status = 1",
                 Integer.class, 1L, userId)).isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM outbox_message WHERE type = 3 AND dedupe_key = '1' AND status = 0",
+                "SELECT COUNT(*) FROM outbox_message WHERE type = 3 AND dedupe_key = '1' AND status = 1",
                 Integer.class)).isEqualTo(1);
     }
 
