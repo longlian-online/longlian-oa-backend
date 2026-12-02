@@ -73,7 +73,7 @@ class CdnReadUrlApiTest extends BaseApiTest {
         jdbcTemplate.update("UPDATE resource SET storage_type = 3 WHERE id = 1");
         jdbcTemplate.update("UPDATE `user` SET avatar_file_id = 1 WHERE id = 1");
         jdbcTemplate.update("INSERT INTO project_type (id, org_id, name, creator_id) VALUES (1, 1, '漫画', 1)");
-        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, creator_id) VALUES (1, 1, 1, '企划A', 1)");
+        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, creator_id, leader_id) VALUES (1, 1, 1, '企划A', 1, 1)");
 
         String token = loginAs("user", "123456");
         String headerAvatarUrl = userRequest(token).get("/app/user/").then()

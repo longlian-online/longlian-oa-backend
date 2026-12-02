@@ -62,7 +62,7 @@ class ProjectMetadataApiTest extends BaseApiTest {
             "{\"tags\":[],\"fields\":[{\"value\":\"xxxx\"}]}",
             "{\"tags\":[],\"fields\":[{\"name\":\"作者\",\"value\":null}]}"})
     void shouldRejectInvalidMetadataOnUpdate(String metadata) {
-        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, alias, metadata, creator_id) VALUES (1, 1, 1, '原标题', 'original', ?, 1)",
+        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, alias, metadata, creator_id, leader_id) VALUES (1, 1, 1, '原标题', 'original', ?, 1, 1)",
                 "{\"tags\":[]}");
         authRequest(token).body(updateBody(metadata)).put("/app/projects/1").then().statusCode(200)
                 .body("code", equalTo(ResultCode.PARAM_ERROR.getCode()));
@@ -104,7 +104,7 @@ class ProjectMetadataApiTest extends BaseApiTest {
         assertThat(jdbcTemplate.queryForObject("SELECT biz_id FROM resource WHERE id = 1", Long.class)).isZero();
 
         String original = "{\"tags\":[{\"key\":\"作者\",\"color\":\"blue\"}]}";
-        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, alias, metadata, creator_id) VALUES (1, 1, 1, '原标题', 'original', ?, 1)",
+        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, alias, metadata, creator_id, leader_id) VALUES (1, 1, 1, '原标题', 'original', ?, 1, 1)",
                 original);
         authRequest(token).body(updateBody(metadata)).put("/app/projects/1").then().statusCode(200)
                 .body("code", equalTo(ResultCode.PARAM_ERROR.getCode()));
@@ -183,7 +183,7 @@ class ProjectMetadataApiTest extends BaseApiTest {
     @Test
     void shouldRejectCustomFieldChangesWithoutPermission() {
         String original = "{\"tags\":[],\"fields\":[{\"name\":\"作者\",\"value\":\"xxxx\"}]}";
-        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, alias, metadata, creator_id) VALUES (1, 1, 1, '原标题', 'original', ?, 1)",
+        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, alias, metadata, creator_id, leader_id) VALUES (1, 1, 1, '原标题', 'original', ?, 1, 1)",
                 original);
         createTestUser(2L, "member", "123456", "member@example.com");
         jdbcTemplate.update("UPDATE `user` SET default_org_id = 1 WHERE id = 2");

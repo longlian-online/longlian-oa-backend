@@ -97,7 +97,7 @@ public class ItemApiTest extends BaseApiTest {
         createUserWithOrganization(1L, "orgadmin", "123456", "orgadmin@example.com", 1L, 1L, "ORG_ADMIN");
         String token = loginAs("orgadmin", "123456");
         jdbcTemplate.update("INSERT INTO project_type (id, org_id, name, status, creator_id) VALUES (1, 1, '测试类型', 1, 1)");
-        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id) VALUES (1, 1, 1, '测试企划', 'alias', '{}', 0, '说明', 1, 1)");
+        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id, leader_id) VALUES (1, 1, 1, '测试企划', 'alias', '{}', 0, '说明', 1, 1, 1)");
         jdbcTemplate.update("INSERT INTO task_template (id, org_id, name, status, scope, creator_id) VALUES (1, 1, '模板', 1, 1, 1)");
         jdbcTemplate.update("INSERT INTO base_task (id, org_id, name, meta_schema, status, creator_id) VALUES (1, 1, '任务A', '[]', 1, 1), (2, 1, '启用任务', '[]', 1, 1)");
         jdbcTemplate.update("INSERT INTO task_template_node (id, task_template_id, base_task_id, sort, parallel_sort) VALUES (1, 1, 2, 0, 1), (2, 1, 1, 1, 1), (3, 1, 2, 2, 1)");
@@ -140,7 +140,7 @@ public class ItemApiTest extends BaseApiTest {
         String token = loginAs("orgadmin", "123456");
         String workerToken = loginAs("worker", "123456");
         jdbcTemplate.update("INSERT INTO project_type (id, org_id, name, status, creator_id) VALUES (1, 1, '测试类型', 1, 1)");
-        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id) VALUES (1, 1, 1, '测试企划', 'alias', '{}', 0, '说明', 1, 1)");
+        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id, leader_id) VALUES (1, 1, 1, '测试企划', 'alias', '{}', 0, '说明', 1, 1, 1)");
         jdbcTemplate.update("INSERT INTO task_template (id, org_id, name, status, scope, creator_id) VALUES (1, 1, '模板', 1, 1, 1)");
         jdbcTemplate.update("INSERT INTO base_task (id, org_id, name, meta_schema, status, creator_id) VALUES (1, 1, '停用后的最新任务', '[]', 0, 1)");
         jdbcTemplate.update("INSERT INTO task_template_node (id, task_template_id, base_task_id, sort, parallel_sort) VALUES (1, 1, 1, 1, 1)");
@@ -176,7 +176,7 @@ public class ItemApiTest extends BaseApiTest {
         createUserWithOrganization(1L, "orgadmin", "123456", "orgadmin@example.com", 1L, 1L, "ORG_ADMIN");
         String token = loginAs("orgadmin", "123456");
         jdbcTemplate.update("INSERT INTO project_type (id, org_id, name, status, creator_id) VALUES (1, 1, '测试类型', 1, 1)");
-        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, status, creator_id) VALUES (1, 1, 1, '测试企划', 1, 1)");
+        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, status, creator_id, leader_id) VALUES (1, 1, 1, '测试企划', 1, 1, 1)");
         jdbcTemplate.update("INSERT INTO base_task (id, org_id, name, meta_schema, status, creator_id) VALUES (1, 1, '翻译', '[]', 1, 1)");
         jdbcTemplate.update("INSERT INTO task_template (id, org_id, name, status, scope, creator_id) VALUES (1, 1, '模板', 1, 1, 1)");
         jdbcTemplate.update("INSERT INTO item (id, project_id, title, sort, task_template_id, creator_id) VALUES (1, 1, '项目', 1, 1, 1)");
@@ -214,7 +214,7 @@ public class ItemApiTest extends BaseApiTest {
         createOrganization(2L, "组织B");
         String token = loginAs("orgadmin", "123456");
         jdbcTemplate.update("INSERT INTO project_type (id, org_id, name, status, creator_id) VALUES (1, 1, '测试类型', 1, 1)");
-        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id) VALUES (1, 1, 1, '测试企划', 'alias', '{}', 0, '说明', 1, 1)");
+        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id, leader_id) VALUES (1, 1, 1, '测试企划', 'alias', '{}', 0, '说明', 1, 1, 1)");
         jdbcTemplate.update("INSERT INTO task_template (id, org_id, name, status, scope, creator_id) VALUES (1, 1, '模板', 1, 2, 1)");
         jdbcTemplate.update("INSERT INTO base_task (id, org_id, name, meta_schema, status, creator_id) VALUES (2, 2, '组织B机密任务', '[{\"key\":\"secret\"}]', 1, 1)");
         jdbcTemplate.update("INSERT INTO task_template_node (id, task_template_id, base_task_id, sort, parallel_sort) VALUES (1, 1, 2, 1, 1)");
@@ -754,7 +754,7 @@ public class ItemApiTest extends BaseApiTest {
         createTestUser(3L, "outsider", "123456", "outsider@example.com");
         String token = loginAs("creator", "123456");
         jdbcTemplate.update("INSERT INTO project_type (id, org_id, name, status, creator_id) VALUES (1, 1, '类型', 1, 1)");
-        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, creator_id) VALUES (1, 1, 1, '企划', 1)");
+        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, creator_id, leader_id) VALUES (1, 1, 1, '企划', 1, 1)");
         jdbcTemplate.update("INSERT INTO task_template (id, org_id, name, status, scope, creator_id) VALUES (1, 1, '漫画汉化', 1, 1, 1)");
         jdbcTemplate.update("INSERT INTO base_task (id, org_id, name, meta_schema, status, creator_id) VALUES (1, 1, '翻译', '[]', 0, 1), (2, 1, '嵌字', '[]', 1, 1)");
         jdbcTemplate.update("INSERT INTO task_template_node (id, task_template_id, base_task_id, sort, parallel_sort) VALUES (1, 1, 1, 1, 1)");
@@ -802,7 +802,7 @@ public class ItemApiTest extends BaseApiTest {
         createUserWithOrganization(1L, "creator", "123456", "creator@example.com", 1L, 1L, "ORG_USER");
         String token = loginAs("creator", "123456");
         jdbcTemplate.update("INSERT INTO project_type (id, org_id, name, status, creator_id) VALUES (1, 1, '类型', 1, 1)");
-        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, creator_id) VALUES (1, 1, 1, '企划', 1)");
+        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, creator_id, leader_id) VALUES (1, 1, 1, '企划', 1, 1)");
         jdbcTemplate.update("INSERT INTO task_template (id, org_id, name, status, scope, creator_id) VALUES (1, 1, '模板', 1, 1, 1)");
         jdbcTemplate.update("INSERT INTO base_task (id, org_id, name, meta_schema, status, creator_id) VALUES (1, 1, '翻译', '[]', 0, 1)");
         jdbcTemplate.update("INSERT INTO task_template_node (id, task_template_id, base_task_id, sort, parallel_sort) VALUES (1, 1, 1, 1, 1)");

@@ -224,7 +224,7 @@ public class ItemTaskFlowEditApiTest extends BaseApiTest {
     private String prepareCreator() {
         createUserWithOrganization(1L, "creator", "123456", "creator@example.com", 1L, 1L, "ORG_USER");
         jdbcTemplate.update("INSERT INTO project_type (id, org_id, name, status, creator_id) VALUES (1, 1, '漫画', 1, 1)");
-        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id) VALUES (1, 1, 1, '企划', 'alias', '{}', 0, '说明', 1, 1)");
+        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id, leader_id) VALUES (1, 1, 1, '企划', 'alias', '{}', 0, '说明', 1, 1, 1)");
         jdbcTemplate.update("INSERT INTO task_template (id, org_id, name, status, scope, creator_id, ref_count) VALUES (1, 1, '模板', 1, 1, 1, 0)");
         jdbcTemplate.update("INSERT INTO base_task (id, org_id, name, meta_schema, status, creator_id) VALUES (1, 1, '翻译', '[]', 1, 1), (2, 1, '校对', '[{\"key\":\"note\",\"label\":\"备注\",\"type\":\"text\",\"required\":false,\"options\":[]}]', 1, 1), (3, 1, '停用', '[]', 0, 1)");
         jdbcTemplate.update("INSERT INTO task_template_node (id, task_template_id, base_task_id, sort, parallel_sort) VALUES (1, 1, 1, 1, 1), (2, 1, 1, 2, 1)");

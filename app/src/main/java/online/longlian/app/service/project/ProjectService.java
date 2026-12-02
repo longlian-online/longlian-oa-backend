@@ -19,6 +19,7 @@ import online.longlian.app.pojo.bo.project.ProjectMemberKeysetParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectMemberKeysetResultBO;
 import online.longlian.app.pojo.bo.project.ProjectMemberListParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectMemberResultBO;
+import online.longlian.app.pojo.bo.project.ProjectTransferLeaderParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectMemberSubmissionStatBO;
 import online.longlian.app.pojo.bo.common.OrganizationMemberDetailsResultBO;
 import online.longlian.app.pojo.bo.project.ProjectAccessParamsBO;
@@ -66,6 +67,7 @@ import java.util.LinkedHashMap;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
@@ -108,6 +110,7 @@ public class ProjectService {
             ProjectMemberSubmissionStatBO stat = submissionStats.get(member.userId());
             return new ProjectMemberResultBO(member.userId(), member.nickname(),
                     avatarUrl, project.getCreatorId().equals(member.userId()),
+                    project.getLeaderId().equals(member.userId()),
                     stat == null ? null : stat.lastSubmittedAt(), stat == null ? 0 : stat.completedCount());
         }).toList();
         return new PageResultBO<>(results, (long) members.size());
@@ -249,6 +252,7 @@ public class ProjectService {
         }
 
         boolean isCreator = project.getCreatorId().equals(userId);
+        boolean isLeader = project.getLeaderId().equals(userId);
 
         boolean inWorkshop = projectWorkshopMapper.selectCount(
                 new LambdaQueryWrapper<ProjectWorkshop>()
@@ -275,8 +279,10 @@ public class ProjectService {
                 .claimedTaskCount(progress.getClaimedTaskCount())
                 .pendingTaskCount(progress.getPendingTaskCount())
                 .inWorkshop(inWorkshop)
+                .leaderId(project.getLeaderId())
                 .isCreator(isCreator)
-                .canManage(isPlanningManager(project.getCreatorId(), userId, orgId))
+                .isLeader(isLeader)
+                .canManage(isPlanningManager(project.getLeaderId(), userId, orgId))
                 .hasItems(hasItems)
                 .createdAt(project.getCreatedAt())
                 .updatedAt(project.getUpdatedAt())
@@ -302,6 +308,7 @@ public class ProjectService {
                 .status(ProjectStatus.IN_PROGRESS)
                 .resourceStatus(Status.ENABLED)
                 .creatorId(params.getCreatorId())
+                .leaderId(params.getCreatorId())
                 .createdAt(now)
                 .updatedAt(now)
                 .build();
@@ -356,7 +363,7 @@ public class ProjectService {
     @Transactional(rollbackFor = Exception.class)
     public void updateProject(ProjectUpdateParamsBO params) {
         Project project = getVisibleProject(params.getProjectId(), params.getOrgId());
-        requirePlanningManager(project.getCreatorId(), params.getUserId(), params.getOrgId(), "仅创建者可编辑企划");
+        requirePlanningManager(project.getLeaderId(), params.getUserId(), params.getOrgId(), "仅企划负责人可编辑企划");
         ProjectMetadataValidator.validate(params.getMetadata());
         if (params.getStatus() == ProjectStatus.ARCHIVED) {
             throw new AppException(ResultCode.PARAM_ERROR, "不允许将企划修改为已归档状态");
@@ -410,7 +417,7 @@ public class ProjectService {
     @Transactional(rollbackFor = Exception.class)
     public void removeFromWorkshop(ProjectWorkshopRemoveParamsBO params) {
         Project project = getVisibleProject(params.getProjectId(), params.getOrgId());
-        if (project.getCreatorId().equals(params.getUserId())) {
+        if (project.getLeaderId().equals(params.getUserId())) {
             throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "企划负责人不能退出企划");
         }
         // 先锁定成员关联，再当前读检查责任；接取/分配在同一事务中确认关联，避免退出漏掉并发接取。
@@ -430,7 +437,7 @@ public class ProjectService {
     @Transactional(rollbackFor = Exception.class)
     public void deleteProject(ProjectDeleteParamsBO params) {
         Project project = getVisibleProject(params.getProjectId(), params.getOrgId());
-        requirePlanningManager(project.getCreatorId(), params.getUserId(), params.getOrgId(), "仅企划负责人可删除企划");
+        requirePlanningManager(project.getLeaderId(), params.getUserId(), params.getOrgId(), "仅企划负责人可删除企划");
         if (itemMapper.selectCount(new LambdaQueryWrapper<Item>()
                 .eq(Item::getProjectId, params.getProjectId())) > 0) {
             throw new AppException(ResultCode.PARAM_ERROR, "企划已存在项目，请提交删除申请");
@@ -441,8 +448,30 @@ public class ProjectService {
 
     public String requireCreatorProjectTitle(Long projectId, Long userId, Long orgId) {
         Project project = getVisibleProject(projectId, orgId);
-        requirePlanningManager(project.getCreatorId(), userId, orgId, "仅企划负责人可删除企划");
+        requirePlanningManager(project.getLeaderId(), userId, orgId, "仅企划负责人可删除企划");
         return project.getTitle();
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void transferLeader(ProjectTransferLeaderParamsBO params) {
+        Project project = planningAccessPolicy.lockManagedProject(
+                params.getProjectId(), params.getOperatorId(), params.getOrgId(),
+                "仅企划负责人或组织管理员可转移企划负责人");
+        if (Objects.equals(project.getLeaderId(), params.getNewLeaderId())) {
+            throw new AppException(ResultCode.PARAM_ERROR, "该成员已是当前企划负责人");
+        }
+        organizationMembershipService.requireAssignableMember(params.getNewLeaderId(), params.getOrgId());
+        LocalDateTime now = LocalDateTime.now(clock);
+        projectMapper.update(null,
+                new LambdaUpdateWrapper<Project>()
+                        .eq(Project::getId, params.getProjectId())
+                        .set(Project::getLeaderId, params.getNewLeaderId())
+                        .set(Project::getUpdatedAt, now));
+        projectProgressHandler.addToWorkshop(ProjectWorkshopAddParamsBO.builder()
+                .projectId(params.getProjectId())
+                .userId(params.getNewLeaderId())
+                .orgId(params.getOrgId())
+                .build());
     }
 
     public boolean isPlanningManager(Long creatorId, Long userId, Long orgId) {
@@ -456,11 +485,12 @@ public class ProjectService {
     @Transactional(propagation = Propagation.MANDATORY)
     public ProjectAccessResultBO lockEnabledProject(ProjectAccessParamsBO params) {
         Project project = planningAccessPolicy.lockEnabledProject(params.getProjectId(), params.getOrgId());
-        return new ProjectAccessResultBO(project.getCreatorId());
+        return new ProjectAccessResultBO(project.getCreatorId(), project.getLeaderId());
     }
 
     public ProjectAccessResultBO requireVisibleProject(ProjectAccessParamsBO params) {
-        return new ProjectAccessResultBO(getVisibleProject(params.getProjectId(), params.getOrgId()).getCreatorId());
+        Project project = getVisibleProject(params.getProjectId(), params.getOrgId());
+        return new ProjectAccessResultBO(project.getCreatorId(), project.getLeaderId());
     }
 
     @Transactional(rollbackFor = Exception.class)

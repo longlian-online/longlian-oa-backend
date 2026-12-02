@@ -180,8 +180,8 @@ class TaskInstanceMutationSupport {
         }
         if (!afterNodes.isEmpty() && afterNodes.stream().allMatch(node -> Boolean.TRUE.equals(node.getCompleted()))
                 && !beforeNodes.stream().allMatch(node -> Boolean.TRUE.equals(node.getCompleted()))
-                && !Objects.equals(project.getCreatorId(), actorUserId)) {
-            notifications.add(new NotificationCreateBO(project.getCreatorId(), InboxNotificationKind.ITEM_COMPLETED,
+                && !Objects.equals(project.getLeaderId(), actorUserId)) {
+            notifications.add(new NotificationCreateBO(project.getLeaderId(), InboxNotificationKind.ITEM_COMPLETED,
                     instance.getItemId(), result.getSubmissionId(), result.getTriggeredAt()));
         }
         inboxNotificationService.createBatch(new NotificationBatchCreateParamsBO(project.getOrgId(), notifications));

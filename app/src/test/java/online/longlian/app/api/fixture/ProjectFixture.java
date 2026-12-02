@@ -22,15 +22,15 @@ public class ProjectFixture {
 
     public void createProject(long id, long orgId, long typeId, String title, long creatorId) {
         jdbcTemplate.update(
-                "INSERT INTO `project` (id, org_id, type_id, title, creator_id) VALUES (?, ?, ?, ?, ?)",
-                id, orgId, typeId, title, creatorId
+                "INSERT INTO `project` (id, org_id, type_id, title, creator_id, leader_id) VALUES (?, ?, ?, ?, ?, ?)",
+                id, orgId, typeId, title, creatorId, creatorId
         );
     }
 
     public void createDisabledProject(long id, long orgId, long typeId, String title, long creatorId) {
         jdbcTemplate.update(
-                "INSERT INTO `project` (id, org_id, type_id, title, creator_id, resource_status) VALUES (?, ?, ?, ?, ?, 0)",
-                id, orgId, typeId, title, creatorId
+                "INSERT INTO `project` (id, org_id, type_id, title, creator_id, leader_id, resource_status) VALUES (?, ?, ?, ?, ?, ?, 0)",
+                id, orgId, typeId, title, creatorId, creatorId
         );
     }
 

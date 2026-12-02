@@ -192,7 +192,7 @@ public class TaskOwnerReviewApiTest extends BaseApiTest {
     void shouldAllowAssigneeToAbandonWithoutReasonEvenWhenAlsoProjectCreator(boolean projectCreator) {
         Tokens tokens = createWorkflow();
         if (projectCreator) {
-            jdbcTemplate.update("UPDATE project SET creator_id = 2 WHERE id = 1");
+            jdbcTemplate.update("UPDATE project SET creator_id = 2, leader_id = 2 WHERE id = 1");
         }
         assertCode(authRequest(tokens.worker()).body(Map.of("expectedRevision", "0"))
                 .post(path("abandon")), ResultCode.SUCCESS);
@@ -847,7 +847,7 @@ public class TaskOwnerReviewApiTest extends BaseApiTest {
                 await(beforeLock);
                 jdbcTemplate.update(changedIdentity.equals("membership")
                         ? "UPDATE organization_member SET status = 0 WHERE id = 1"
-                        : "UPDATE project SET creator_id = 2 WHERE id = 1");
+                        : "UPDATE project SET creator_id = 2, leader_id = 2 WHERE id = 1");
                 disabled = snapshot();
             } finally {
                 resume.countDown();
@@ -1072,8 +1072,8 @@ public class TaskOwnerReviewApiTest extends BaseApiTest {
         jdbcTemplate.update("UPDATE organization_member SET submit_count = 4 WHERE id = 2");
         jdbcTemplate.update("INSERT INTO project_type (id, org_id, name, status, creator_id) VALUES (1, 1, '类型', 1, 1)");
         jdbcTemplate.update("INSERT INTO project "
-                + "(id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id) "
-                + "VALUES (1, 1, 1, '企划', 'owner-review', '{}', 0, '描述', 1, 1)");
+                + "(id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id, leader_id) "
+                + "VALUES (1, 1, 1, '企划', 'owner-review', '{}', 0, '描述', 1, 1, 1)");
         jdbcTemplate.update("INSERT INTO item (id, project_id, title, task_template_id, creator_id) "
                 + "VALUES (1, 1, '项目', 0, 1)");
         jdbcTemplate.update("INSERT INTO base_task (id, org_id, name, meta_schema, status, creator_id) "
@@ -1095,8 +1095,8 @@ public class TaskOwnerReviewApiTest extends BaseApiTest {
 
     private void createOtherProject() {
         jdbcTemplate.update("INSERT INTO project "
-                + "(id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id) "
-                + "VALUES (2, 1, 1, '另一企划', 'other-review', '{}', 0, '描述', 1, 1)");
+                + "(id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id, leader_id) "
+                + "VALUES (2, 1, 1, '另一企划', 'other-review', '{}', 0, '描述', 1, 1, 1)");
         jdbcTemplate.update("INSERT INTO item (id, project_id, title, task_template_id, creator_id) VALUES (2, 2, '另一项目', 0, 1)");
         jdbcTemplate.update("INSERT INTO item_task_flow (id, item_id, project_id, task_template_id, name) VALUES (2, 2, 2, 1, '另一任务流')");
         jdbcTemplate.update("INSERT INTO item_task_node "

@@ -51,7 +51,7 @@ public class ProjectApiTest extends BaseApiTest {
         jdbcTemplate.update("UPDATE organization_member SET last_submitted_at = ? WHERE id = 3",
                 java.sql.Timestamp.valueOf("2026-09-01 08:00:00"));
         jdbcTemplate.update("INSERT INTO project_type (id, org_id, name, creator_id) VALUES (1, 1, '漫画', 1)");
-        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, creator_id) VALUES (1, 1, 1, '当前组织企划', 2)");
+        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, creator_id, leader_id) VALUES (1, 1, 1, '当前组织企划', 2, 2)");
         String token = loginAs("viewer", "123456");
 
         Response response = authRequest(token).get("/app/projects");
@@ -66,7 +66,7 @@ public class ProjectApiTest extends BaseApiTest {
     void shouldLeaveOwnerSubmissionBlankWhenMemberOrUserIsUnavailable() {
         createUserWithOrganization(1L, "viewer", "123456", "viewer@example.com", 1L, 1L, "ORG_USER");
         jdbcTemplate.update("INSERT INTO project_type (id, org_id, name, creator_id) VALUES (1, 1, '漫画', 1)");
-        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, creator_id) VALUES (1, 1, 1, '无负责人资料企划', 9)");
+        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, creator_id, leader_id) VALUES (1, 1, 1, '无负责人资料企划', 9, 9)");
         String token = loginAs("viewer", "123456");
 
         Response response = authRequest(token).get("/app/projects");
@@ -84,8 +84,8 @@ public class ProjectApiTest extends BaseApiTest {
         jdbcTemplate.update("UPDATE resource SET biz_type = 'cover', storage_key = 'cover/1.png', biz_id = 1 WHERE id = 1");
         jdbcTemplate.update("UPDATE `user` SET avatar_file_id = 2 WHERE id = 1");
         jdbcTemplate.update("INSERT INTO project_type (id, org_id, name, creator_id) VALUES (1, 1, '漫画', 1)");
-        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, cover_file_id, creator_id) " +
-                "VALUES (1, 1, 1, '有封面企划', 1, 1), (2, 1, 1, '无封面企划', 0, 1)");
+        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, cover_file_id, creator_id, leader_id) " +
+                "VALUES (1, 1, 1, '有封面企划', 1, 1, 1), (2, 1, 1, '无封面企划', 0, 1, 1)");
         String token = loginAs("orgadmin", "123456");
 
         Response list = authRequest(token).get("/app/projects");
@@ -117,9 +117,9 @@ public class ProjectApiTest extends BaseApiTest {
                 1L, 1L, "测试类型", 1, 1L
         );
         jdbcTemplate.update(
-                "INSERT INTO `project` (id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id, created_at, updated_at) " +
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())",
-                1L, 1L, 1L, "测试企划", "alias", "{\"tags\":[]}", 0L, "测试描述", 1, 1L
+                "INSERT INTO `project` (id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id, leader_id, created_at, updated_at) " +
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())",
+                1L, 1L, 1L, "测试企划", "alias", "{\"tags\":[]}", 0L, "测试描述", 1, 1L, 1L
         );
 
         Response response = authRequest(token)
@@ -559,9 +559,9 @@ public class ProjectApiTest extends BaseApiTest {
                         "VALUES (?, ?, ?, ?, ?, NOW(), NOW())",
                 2L, 1L, "小说", 1, 1L);
         jdbcTemplate.update(
-                "INSERT INTO `project` (id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id, created_at, updated_at) " +
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())",
-                1L, 1L, 1L, "测试企划", "alias", "{\"tags\":[]}", 0L, "测试描述", 1, 1L);
+                "INSERT INTO `project` (id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id, leader_id, created_at, updated_at) " +
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())",
+                1L, 1L, 1L, "测试企划", "alias", "{\"tags\":[]}", 0L, "测试描述", 1, 1L, 1L);
 
         authRequest(token)
                 .body(Map.of(
@@ -750,9 +750,9 @@ public class ProjectApiTest extends BaseApiTest {
         );
 
         jdbcTemplate.update(
-                "INSERT INTO `project` (id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id, created_at, updated_at) " +
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())",
-                1L, 1L, 1L, "测试企划", "alias", "{\"tags\":[]}", 0L, "测试描述", 1, 1L
+                "INSERT INTO `project` (id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id, leader_id, created_at, updated_at) " +
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())",
+                1L, 1L, 1L, "测试企划", "alias", "{\"tags\":[]}", 0L, "测试描述", 1, 1L, 1L
         );
 
         Response response = authRequest(token)
@@ -782,9 +782,9 @@ public class ProjectApiTest extends BaseApiTest {
         );
 
         jdbcTemplate.update(
-                "INSERT INTO `project` (id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id, created_at, updated_at) " +
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())",
-                1L, 1L, 1L, "测试企划", "alias", "{\"tags\":[]}", 0L, "测试描述", 1, 1L
+                "INSERT INTO `project` (id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id, leader_id, created_at, updated_at) " +
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())",
+                1L, 1L, 1L, "测试企划", "alias", "{\"tags\":[]}", 0L, "测试描述", 1, 1L, 1L
         );
 
         jdbcTemplate.update(
@@ -817,9 +817,9 @@ public class ProjectApiTest extends BaseApiTest {
         );
 
         jdbcTemplate.update(
-                "INSERT INTO `project` (id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id, created_at, updated_at) " +
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())",
-                1L, 1L, 1L, "测试企划", "alias", "{\"tags\":[]}", 0L, "测试描述", 1, 1L
+                "INSERT INTO `project` (id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id, leader_id, created_at, updated_at) " +
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())",
+                1L, 1L, 1L, "测试企划", "alias", "{\"tags\":[]}", 0L, "测试描述", 1, 1L, 1L
         );
 
         jdbcTemplate.update(
@@ -1407,12 +1407,100 @@ public class ProjectApiTest extends BaseApiTest {
                 "SELECT COUNT(*) FROM `project` WHERE id = 1 AND deleted_at IS NULL", Integer.class)).isEqualTo(1);
     }
 
+    @Test
+    void shouldTransferProjectLeaderAndUpdateWorkshopAndPermissions() {
+        createUserWithOrganization(1L, "creator", "123456", "creator@example.com", 1L, 1L, "ORG_USER");
+        createTestUser(2L, "newlead", "123456", "newlead@example.com");
+        createOrganizationMember(2L, 1L, 2L, "ORG_USER");
+        createTestUser(3L, "outsider", "123456", "outsider@example.com");
+        createOrganizationMember(3L, 1L, 3L, "ORG_USER");
+        insertProject(1L, 1L, "待转移企划");
+        jdbcTemplate.update("INSERT INTO project_workshop (id, project_id, user_id) VALUES (1, 1, 1)");
+
+        String creatorToken = loginAs("creator", "123456");
+        String newLeadToken = loginAs("newlead", "123456");
+        String outsiderToken = loginAs("outsider", "123456");
+
+        // 非负责人且非管理员不可转移
+        authRequest(outsiderToken)
+                .body(Map.of("leaderId", "2"))
+                .put("/app/projects/1/leader")
+                .then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.UNAUTHORIZED_OPERATION.getCode()));
+
+        // 原负责人转移给组员 2
+        authRequest(creatorToken)
+                .body(Map.of("leaderId", "2"))
+                .put("/app/projects/1/leader")
+                .then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
+
+        // 新负责人详情页：isLeader=true, canManage=true, isCreator=false, inWorkshop=true
+        authRequest(newLeadToken)
+                .get("/app/projects/1")
+                .then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.leaderId", equalTo("2"))
+                .body("data.isLeader", equalTo(true))
+                .body("data.isCreator", equalTo(false))
+                .body("data.canManage", equalTo(true))
+                .body("data.inWorkshop", equalTo(true));
+
+        // 原创建者详情页：isCreator=true, isLeader=false, canManage=false
+        authRequest(creatorToken)
+                .get("/app/projects/1")
+                .then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.leaderId", equalTo("2"))
+                .body("data.isCreator", equalTo(true))
+                .body("data.isLeader", equalTo(false))
+                .body("data.canManage", equalTo(false));
+
+        // 新负责人不能退出工坊；原创建者可以退出工坊
+        authRequest(newLeadToken)
+                .delete("/app/projects/1/workshop")
+                .then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.UNAUTHORIZED_OPERATION.getCode()));
+
+        authRequest(creatorToken)
+                .delete("/app/projects/1/workshop")
+                .then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
+
+        // 工坊「我负责的」筛选只返回给新负责人
+        authRequest(newLeadToken)
+                .body(Map.of("isMyCreated", true))
+                .post("/app/workshop/list")
+                .then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.list.size()", equalTo(1))
+                .body("data.list[0].id", equalTo("1"));
+
+        // 组织管理员可以将负责人再转给成员 3
+        createTestUser(4L, "orgadmin", "123456", "orgadmin@example.com");
+        createOrganizationMember(4L, 1L, 4L, "ORG_ADMIN");
+        String adminToken = loginAs("orgadmin", "123456");
+        authRequest(adminToken)
+                .body(Map.of("leaderId", "3"))
+                .put("/app/projects/1/leader")
+                .then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
+    }
+
     private String createDisabledProjectAndLogin() {
         createUserWithOrganization(1L, "orgadmin", "123456", "orgadmin@example.com", 1L, 1L, "ORG_ADMIN");
         jdbcTemplate.update(
-                "INSERT INTO `project` (id, org_id, type_id, title, status, resource_status, creator_id) " +
-                        "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                1L, 1L, 1L, "禁用企划", 1, 0, 1L);
+                "INSERT INTO `project` (id, org_id, type_id, title, status, resource_status, creator_id, leader_id) " +
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                1L, 1L, 1L, "禁用企划", 1, 0, 1L, 1L);
         return loginAs("orgadmin", "123456");
     }
 
@@ -1421,9 +1509,9 @@ public class ProjectApiTest extends BaseApiTest {
                 "INSERT INTO `project_type` (id, org_id, name, status, creator_id) VALUES (?, ?, ?, ?, ?)",
                 1L, 1L, "漫画", 1, creatorId);
         jdbcTemplate.update(
-                "INSERT INTO `project` (id, org_id, type_id, title, status, resource_status, creator_id) " +
-                        "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                projectId, 1L, 1L, title, 1, 1, creatorId);
+                "INSERT INTO `project` (id, org_id, type_id, title, status, resource_status, creator_id, leader_id) " +
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                projectId, 1L, 1L, title, 1, 1, creatorId, creatorId);
     }
 
 }

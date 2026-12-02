@@ -57,19 +57,19 @@ class WorkshopAssembler {
                 ? Collections.emptyMap()
                 : ImageResizePreset.THUMBNAIL.apply(resourceService.getResourceReadUrls(thumbnailFileIds));
 
-        List<Long> creatorIds = projects.stream().map(Project::getCreatorId).distinct().toList();
-        Map<Long, UserSummaryBO> userMap = userSummaryResolver.resolveByIds(creatorIds);
+        List<Long> leaderIds = projects.stream().map(Project::getLeaderId).distinct().toList();
+        Map<Long, UserSummaryBO> userMap = userSummaryResolver.resolveByIds(leaderIds);
 
         return projects.stream()
                 .map(project -> {
-                    UserSummaryBO creator = userMap.get(project.getCreatorId());
+                    UserSummaryBO leader = userMap.get(project.getLeaderId());
                     WorkshopProjectInfoResultBO projectInfoResultBO = new WorkshopProjectInfoResultBO();
                     projectInfoResultBO.setId(project.getId());
                     projectInfoResultBO.setTitle(project.getTitle());
                     projectInfoResultBO.setCoverUrl(coverUrlMap.get(project.getCoverFileId()));
                     projectInfoResultBO.setThumbnailUrl(thumbnailUrlMap.get(project.getThumbnailFileId()));
-                    if (creator != null) {
-                        projectInfoResultBO.setCreatorAvatarUrl(creator.avatarUrl());
+                    if (leader != null) {
+                        projectInfoResultBO.setCreatorAvatarUrl(leader.avatarUrl());
                     }
                     ProjectLatestSubmissionBO latestSubmission = latestSubmissionMap.get(project.getId());
                     if (latestSubmission != null) {

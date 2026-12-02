@@ -366,7 +366,7 @@ public class ItemService {
                 || project.getResourceStatus() != Status.ENABLED) {
             throw new AppException(ResultCode.DATA_NOT_EXIT);
         }
-        rejectUnlessManager(project.getCreatorId(), userId, orgId);
+        rejectUnlessManager(project.getLeaderId(), userId, orgId);
     }
 
     private Item insertItem(ItemCreateParamsBO params, LocalDateTime now) {
@@ -419,9 +419,9 @@ public class ItemService {
     }
 
     private void lockProjectCreator(Long projectId, Long userId, Long orgId) {
-        Long creatorId = projectService.lockEnabledProject(new ProjectAccessParamsBO(projectId, orgId))
-                .getCreatorId();
-        rejectUnlessManager(creatorId, userId, orgId);
+        Long leaderId = projectService.lockEnabledProject(new ProjectAccessParamsBO(projectId, orgId))
+                .effectiveLeaderId();
+        rejectUnlessManager(leaderId, userId, orgId);
     }
 
     private void rejectUnlessManager(Long creatorId, Long userId, Long orgId) {

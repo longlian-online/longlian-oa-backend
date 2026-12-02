@@ -52,7 +52,7 @@ class NotificationApiTest extends BaseApiTest {
         createOrganizationMember(5,2,1,"ORG_USER");
         createOrganizationMember(6,2,4,"ORG_USER");
         jdbcTemplate.update("INSERT INTO project_type(id,org_id,name,creator_id) VALUES(1,1,'类型',1)");
-        jdbcTemplate.update("INSERT INTO project(id,org_id,type_id,title,creator_id) VALUES(10,1,1,'企划原名',1)");
+        jdbcTemplate.update("INSERT INTO project(id,org_id,type_id,title,creator_id,leader_id) VALUES(10,1,1,'企划原名',1,1)");
         jdbcTemplate.update("INSERT INTO item(id,project_id,title,task_template_id,creator_id) VALUES(100,10,'项目原名',0,2),(101,10,'未完成的其他项目',0,2)");
         jdbcTemplate.update("INSERT INTO item_task_flow(id,item_id,project_id,task_template_id,name) VALUES(1000,100,10,0,'流程')");
         slot(101,1101,1,1,2L);
@@ -123,7 +123,7 @@ class NotificationApiTest extends BaseApiTest {
 
     @Test
     void shouldOmitItemCompletionWhenCreatorSubmitsLastTask() {
-        jdbcTemplate.update("UPDATE project SET creator_id=3 WHERE id=10");
+        jdbcTemplate.update("UPDATE project SET creator_id=3, leader_id=3 WHERE id=10");
         success(submit(worker,101));success(submit(worker,102));
         success(submit(next,201));success(submit(other,202));
         success(authRequest(next,1).post("/app/task/instance/203/claim"));
@@ -279,7 +279,7 @@ class NotificationApiTest extends BaseApiTest {
 
     @Test
     void shouldOmitItemCompletionEmailWhenOwnerSubmitsLastTask() {
-        jdbcTemplate.update("UPDATE project SET creator_id=3 WHERE id=10");
+        jdbcTemplate.update("UPDATE project SET creator_id=3, leader_id=3 WHERE id=10");
         success(submit(worker,101));success(submit(worker,102));
         success(submit(next,201));success(submit(other,202));
         success(authRequest(next,1).post("/app/task/instance/203/claim"));

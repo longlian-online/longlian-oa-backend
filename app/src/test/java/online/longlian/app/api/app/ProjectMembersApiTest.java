@@ -39,7 +39,7 @@ class ProjectMembersApiTest extends BaseApiTest {
                 .body("data.list[1].nickname", equalTo("member2"))
                 .body("data.list[1].isCreator", equalTo(false));
         assertThat(response.jsonPath().getMap("data.list[0]").keySet())
-                .containsExactlyInAnyOrder("userId", "nickname", "avatarUrl", "isCreator", "completedCount");
+                .containsExactlyInAnyOrder("userId", "nickname", "avatarUrl", "isCreator", "isLeader", "completedCount");
         response.then()
                 .body("data.list[0].completedCount", equalTo(0))
                 .body("data.list[0].lastSubmittedAt", nullValue())
@@ -188,7 +188,7 @@ class ProjectMembersApiTest extends BaseApiTest {
     private String prepareProject() {
         createUserWithOrganization(1L, "creator", "123456", "creator@example.com", 1L, 1L, "ORG_USER");
         jdbcTemplate.update("INSERT INTO project_type (id, org_id, name, creator_id) VALUES (1, 1, '类型', 1)");
-        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, creator_id) VALUES (1, 1, 1, '企划', 1)");
+        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, creator_id, leader_id) VALUES (1, 1, 1, '企划', 1, 1)");
         return loginAs("creator", "123456");
     }
 
