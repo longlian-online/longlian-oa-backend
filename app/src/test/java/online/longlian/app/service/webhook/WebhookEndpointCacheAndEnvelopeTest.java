@@ -126,4 +126,49 @@ class WebhookEndpointCacheAndEnvelopeTest {
         assertThatThrownBy(() -> builder.buildEnvelopeJson(badJsonEvent))
                 .isInstanceOf(OutboxPermanentException.class);
     }
+
+    @Test
+    void shouldSignTaskSubmittedFormAttachmentReadUrls() throws Exception {
+        ResourceService resourceService = mock(ResourceService.class);
+        when(resourceService.signReadUrlWithTtl(55L, Duration.ofDays(7).toSeconds()))
+                .thenReturn(Optional.of(new ResourceReadUrlExpiryBO(
+                        "https://cdn.example.com/cover.png?sign=1",
+                        LocalDateTime.of(2026, 12, 8, 12, 0, 0))));
+        when(resourceService.signReadUrlWithTtl(88L, Duration.ofDays(7).toSeconds()))
+                .thenReturn(Optional.of(new ResourceReadUrlExpiryBO(
+                        "https://cdn.example.com/script.docx?sign=2",
+                        LocalDateTime.of(2026, 12, 8, 12, 30, 0))));
+
+        WebhookEnvelopeBuilder builder = new WebhookEnvelopeBuilder(resourceService, objectMapper);
+        DomainEvent event = DomainEvent.builder()
+                .id(9010L)
+                .orgId(10L)
+                .eventType("task.submitted")
+                .actorId(20L)
+                .actorNickname("alice")
+                .occurredAt(LocalDateTime.of(2026, 12, 1, 12, 30, 0))
+                .payload("""
+                        {
+                          "project":{"id":"1","coverFileId":"55"},
+                          "fields":[
+                            {"key":"note","label":"备注","type":"text","value":"完成"},
+                            {"key":"doc","label":"译文","type":"file","file":{"fileId":"88","fileName":"script.docx"}},
+                            {"key":"opt","label":"补充","type":"file","file":null}
+                          ]
+                        }
+                        """)
+                .build();
+
+        JsonNode root = objectMapper.readTree(builder.buildEnvelopeJson(event));
+        JsonNode fields = root.path("data").path("fields");
+        assertThat(fields).hasSize(3);
+        assertThat(fields.get(0).path("value").asText()).isEqualTo("完成");
+        assertThat(fields.get(1).path("file").path("fileId").asText()).isEqualTo("88");
+        assertThat(fields.get(1).path("file").path("fileName").asText()).isEqualTo("script.docx");
+        assertThat(fields.get(1).path("file").path("readUrl").asText())
+                .isEqualTo("https://cdn.example.com/script.docx?sign=2");
+        assertThat(fields.get(1).path("file").path("readUrlExpireAt").asText())
+                .isEqualTo("2026-12-08 12:30:00");
+        assertThat(fields.get(2).path("file").isNull()).isTrue();
+    }
 }

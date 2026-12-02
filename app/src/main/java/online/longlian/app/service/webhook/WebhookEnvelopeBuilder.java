@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -34,6 +35,7 @@ public class WebhookEnvelopeBuilder {
     public String buildEnvelopeJson(DomainEvent event) {
         Map<String, Object> data = parseJsonMap(event.getPayload());
         signProjectCoverIfPresent(data);
+        signSubmissionFilesIfPresent(data);
 
         Map<String, Object> envelope = new LinkedHashMap<>();
         envelope.put("eventId", "evt_" + event.getId());
@@ -70,17 +72,38 @@ public class WebhookEnvelopeBuilder {
     }
 
     private void applyCoverSignature(Map<String, Object> target) {
-        Object rawCoverFileId = target.remove("coverFileId");
-        Long coverFileId = parseLong(rawCoverFileId);
-        Optional<ResourceReadUrlExpiryBO> signed = coverFileId != null
-                ? resourceService.signReadUrlWithTtl(coverFileId, COVER_URL_TTL_SECONDS)
+        Long coverFileId = parseLong(target.remove("coverFileId"));
+        applySignedUrl(target, coverFileId, "coverUrl", "coverUrlExpireAt");
+    }
+
+    @SuppressWarnings("unchecked")
+    private void signSubmissionFilesIfPresent(Map<String, Object> data) {
+        Object fieldsObj = data.get("fields");
+        if (!(fieldsObj instanceof List<?> fields)) {
+            return;
+        }
+        for (Object item : fields) {
+            if (!(item instanceof Map<?, ?> fieldMap)) {
+                continue;
+            }
+            Object fileObj = fieldMap.get("file");
+            if (fileObj instanceof Map<?, ?> rawFile) {
+                Map<String, Object> fileTarget = (Map<String, Object>) rawFile;
+                applySignedUrl(fileTarget, parseLong(fileTarget.get("fileId")), "readUrl", "readUrlExpireAt");
+            }
+        }
+    }
+
+    private void applySignedUrl(Map<String, Object> target, Long fileId, String urlKey, String expireAtKey) {
+        Optional<ResourceReadUrlExpiryBO> signed = fileId != null
+                ? resourceService.signReadUrlWithTtl(fileId, COVER_URL_TTL_SECONDS)
                 : Optional.empty();
         if (signed.isPresent()) {
-            target.put("coverUrl", signed.get().readUrl());
-            target.put("coverUrlExpireAt", TIME_FORMATTER.format(signed.get().expireAt()));
+            target.put(urlKey, signed.get().readUrl());
+            target.put(expireAtKey, TIME_FORMATTER.format(signed.get().expireAt()));
         } else {
-            target.put("coverUrl", null);
-            target.put("coverUrlExpireAt", null);
+            target.put(urlKey, null);
+            target.put(expireAtKey, null);
         }
     }
 
