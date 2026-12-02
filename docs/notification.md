@@ -77,10 +77,11 @@
 
 ## 五、扩展指南：如何新增一类通知
 
-- **新增协作通知**（需进站内列表且可被用户关闭）：
-  1. 在 `InboxNotificationKind` 增加枚举值（`@ModelEnum`）。
-  2. 在 `NotificationSourceResolver`、`InboxEmailCopy`、`InboxEmailLink` 补充来源解析、文案与 `/go` 跳转参数（后续将按 [协作通知基础架构重构落地计划](collaboration-notification-refactor-plan.md) 收敛为 `CollaborationNotificationSpec` 单点注册，使前端无需改动）。
-  3. 同步更新前端 `NotificationVO`、`notificationPresentation`、`externalEntry` 及个人设置页 `NotificationPreferences`（待重构落地后该步骤可省略）。
+- **新增协作通知**（需进站内列表且可被用户关闭，详见 [协作通知基础架构重构落地计划](collaboration-notification-refactor-plan.md)）：
+  1. 在 `InboxNotificationKind` 增加枚举值（同步更新 `db/schema.sql` 中 `user_notification.kind` 的注释）。
+  2. 新增 `CollaborationNotificationSpec` 实现类并注册为 Spring Bean，集中声明 `kind`、`label`、`preferenceHint` 及来源解析出的 `message`、`targetPath`、`imageResourceIds` / `avatarFallback`（`CollaborationNotificationRegistry` 启动时校验枚举全覆盖）。
+  3. 在业务编排层（`usecase/` 或通过事务内事件解耦的监听侧，禁止 `service/` 直接新增对 `usecase/` 的依赖）调用 `InboxNotificationService.createBatch(...)` 写入站内通知并自动入队 `INBOX_EMAIL`。
+  4. 补充 Spec 来源解析、邮件投递及 API 集成测试；前端通过 `GET /app/notifications/collaboration-kinds`、通用 `NotificationVO` 与 `/go?target=...` 自动适配，无需手动修改前端代码。
 - **新增系统通知**（无需站内列表、强制发送邮件）：
   1. 在 `OutboxMessageType` 增加独立枚举值（或规划统一系统邮件类型）。
   2. 在业务 `service/` 事务成功节点发布领域/应用事件（不依赖 `usecase`）。
