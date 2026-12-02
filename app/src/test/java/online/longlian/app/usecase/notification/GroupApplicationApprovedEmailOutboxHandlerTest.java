@@ -73,6 +73,8 @@ class GroupApplicationApprovedEmailOutboxHandlerTest {
         assertThat(sent.content()).contains(HtmlUtils.htmlEscape("你加入「测试<汉化组>」的入组申请已通过，现在可以前往工作台开始协作。"));
         assertThat(sent.content()).doesNotContain("测试<汉化组>");
         assertThat(sent.content()).contains("href=\"https://oa.example/dashboard\"");
+        assertThat(sent.content()).contains(">系统通知</p>");
+        assertThat(sent.content()).doesNotContain(">协作通知</p>");
         assertThat(sent.content()).contains("本邮件由 " + HtmlUtils.htmlEscape(DISPLAY_NAME) + " 自动发送，请勿回复。");
     }
 
