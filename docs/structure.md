@@ -70,6 +70,7 @@ usecase/
 ├── workshop/         # 个人工坊聚合视图与企划加入/退出编排（ProjectWorkshopService、WorkshopAssembler 等）
 ├── deletion/         # 企划/项目删除申请与审核编排（DeletionRequestService）
 └── notification/     # 站内通知、来源解析、审核通知发布与邮件 Outbox 投递编排
+    └── spec/         # 各协作通知类型的策略实现（CollaborationNotificationSpec）与公共查询支持
 ```
 
 ### Service 层（`service/`）
