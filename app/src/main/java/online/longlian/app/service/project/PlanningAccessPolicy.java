@@ -15,7 +15,7 @@ import java.util.Objects;
 
 /**
  * 企划可见性与管理权统一判定组件。
- * 管理权定义为：企划创建者，或本组织启用中的组织所有者、组织管理员。
+ * 管理权定义为：企划负责人，或本组织启用中的组织所有者、组织管理员。
  */
 @Component
 @RequiredArgsConstructor
@@ -24,15 +24,15 @@ public class PlanningAccessPolicy {
     private final ProjectMapper projectMapper;
     private final OrganizationMembershipService organizationMembershipService;
 
-    public boolean isManager(Long creatorId, Long userId, Long orgId) {
-        if (creatorId != null && Objects.equals(creatorId, userId)) {
+    public boolean isManager(Long leaderId, Long userId, Long orgId) {
+        if (leaderId != null && Objects.equals(leaderId, userId)) {
             return true;
         }
         return organizationMembershipService.isEnabledAdministrator(userId, orgId);
     }
 
     public boolean isManager(Project project, Long userId) {
-        return isManager(project.getCreatorId(), userId, project.getOrgId());
+        return isManager(project.getLeaderId(), userId, project.getOrgId());
     }
 
     public void requireManager(Long creatorId, Long userId, Long orgId) {
@@ -69,14 +69,14 @@ public class PlanningAccessPolicy {
     @Transactional(propagation = Propagation.MANDATORY)
     public Project lockManagedProject(Long projectId, Long userId, Long orgId) {
         Project project = lockEnabledProject(projectId, orgId);
-        requireManager(project.getCreatorId(), userId, orgId);
+        requireManager(project.getLeaderId(), userId, orgId);
         return project;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public Project lockManagedProject(Long projectId, Long userId, Long orgId, String deniedMessage) {
         Project project = lockEnabledProject(projectId, orgId);
-        requireManager(project.getCreatorId(), userId, orgId, deniedMessage);
+        requireManager(project.getLeaderId(), userId, orgId, deniedMessage);
         return project;
     }
 }

@@ -577,8 +577,8 @@ class ProjectSearchApiTest extends BaseApiTest {
     }
 
     private void createProject(long id, String title, String alias, String metadata) {
-        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, alias, metadata, creator_id, created_at, updated_at) "
-                        + "VALUES (?, 1, 1, ?, ?, ?, 1, '2026-01-01', '2026-01-01')",
+        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, alias, metadata, creator_id, leader_id, created_at, updated_at) "
+                        + "VALUES (?, 1, 1, ?, ?, ?, 1, 1, '2026-01-01', '2026-01-01')",
                 id, title, alias, metadata);
     }
 }

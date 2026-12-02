@@ -27,7 +27,9 @@ public class ProjectDetailResultBO {
     private Integer claimedTaskCount;
     private Integer pendingTaskCount;
     private Boolean inWorkshop;
+    private Long leaderId;
     private Boolean isCreator;
+    private Boolean isLeader;
     private Boolean canManage;
     private Boolean hasItems;
     private LocalDateTime createdAt;

@@ -19,6 +19,7 @@ import online.longlian.app.pojo.bo.project.ProjectProgressBO;
 import online.longlian.app.pojo.bo.project.ProjectUpdateParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectListParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectListResultBO;
+import online.longlian.app.pojo.bo.project.ProjectTransferLeaderParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectSearchParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectSearchResultBO;
 import online.longlian.app.pojo.bo.common.PageParamsBO;
@@ -167,7 +168,7 @@ class ProjectServiceTest {
     @Test
     void shouldRejectInvalidMetadataOnUpdate() {
         when(projectMapper.selectById(100L)).thenReturn(Project.builder()
-                .id(100L).orgId(1L).creatorId(2L).resourceStatus(Status.ENABLED).build());
+                .id(100L).orgId(1L).creatorId(2L).leaderId(2L).resourceStatus(Status.ENABLED).build());
         assertThatThrownBy(() -> service.updateProject(ProjectUpdateParamsBO.builder()
                 .projectId(100L).orgId(1L).userId(2L)
                 .metadata("{\"tags\":[{\"key\":\"作者\",\"value\":\"山田\",\"extra\":true}]}").build()))
@@ -234,7 +235,7 @@ class ProjectServiceTest {
         when(projectMapper.selectById(100L)).thenReturn(Project.builder()
                 .id(100L)
                 .orgId(1L)
-                .creatorId(3L)
+                .creatorId(3L).leaderId(3L)
                 .resourceStatus(Status.ENABLED)
                 .build());
 
@@ -251,7 +252,7 @@ class ProjectServiceTest {
     @Test
     void updateProject_withoutCoverFileId_preservesCoverAndBinding() {
         when(projectMapper.selectById(100L)).thenReturn(Project.builder()
-                .id(100L).orgId(1L).creatorId(2L)
+                .id(100L).orgId(1L).creatorId(2L).leaderId(2L)
                 .coverFileId(20L).resourceStatus(Status.ENABLED).build());
 
         service.updateProject(ProjectUpdateParamsBO.builder()
@@ -273,7 +274,7 @@ class ProjectServiceTest {
     @Test
     void updateProject_withTypeId_updatesType() {
         when(projectMapper.selectById(100L)).thenReturn(Project.builder()
-                .id(100L).orgId(1L).creatorId(2L).typeId(10L).resourceStatus(Status.ENABLED).build());
+                .id(100L).orgId(1L).creatorId(2L).leaderId(2L).typeId(10L).resourceStatus(Status.ENABLED).build());
         when(projectTypeMapper.selectById(11L)).thenReturn(ProjectType.builder()
                 .id(11L).orgId(1L).status(Status.ENABLED).build());
 
@@ -293,7 +294,7 @@ class ProjectServiceTest {
     @Test
     void updateProject_disabledType_throwsParameterError() {
         when(projectMapper.selectById(100L)).thenReturn(Project.builder()
-                .id(100L).orgId(1L).creatorId(2L).typeId(10L).resourceStatus(Status.ENABLED).build());
+                .id(100L).orgId(1L).creatorId(2L).leaderId(2L).typeId(10L).resourceStatus(Status.ENABLED).build());
         when(projectTypeMapper.selectById(11L)).thenReturn(ProjectType.builder()
                 .id(11L).orgId(1L).status(Status.DISABLED).build());
 
@@ -310,7 +311,7 @@ class ProjectServiceTest {
     @Test
     void updateProject_otherOrganizationType_throwsParameterError() {
         when(projectMapper.selectById(100L)).thenReturn(Project.builder()
-                .id(100L).orgId(1L).creatorId(2L).typeId(10L).resourceStatus(Status.ENABLED).build());
+                .id(100L).orgId(1L).creatorId(2L).leaderId(2L).typeId(10L).resourceStatus(Status.ENABLED).build());
         when(projectTypeMapper.selectById(11L)).thenReturn(ProjectType.builder()
                 .id(11L).orgId(2L).status(Status.ENABLED).build());
 
@@ -327,7 +328,7 @@ class ProjectServiceTest {
     @Test
     void updateProject_missingType_throwsParameterError() {
         when(projectMapper.selectById(100L)).thenReturn(Project.builder()
-                .id(100L).orgId(1L).creatorId(2L).typeId(10L).resourceStatus(Status.ENABLED).build());
+                .id(100L).orgId(1L).creatorId(2L).leaderId(2L).typeId(10L).resourceStatus(Status.ENABLED).build());
         when(projectTypeMapper.selectById(11L)).thenReturn(null);
 
         assertThatThrownBy(() -> service.updateProject(ProjectUpdateParamsBO.builder()
@@ -343,7 +344,7 @@ class ProjectServiceTest {
     @Test
     void updateProject_withCoverFileId_replacesCoverAndBinding() {
         when(projectMapper.selectById(100L)).thenReturn(Project.builder()
-                .id(100L).orgId(1L).creatorId(2L)
+                .id(100L).orgId(1L).creatorId(2L).leaderId(2L)
                 .coverFileId(20L).resourceStatus(Status.ENABLED).build());
 
         service.updateProject(ProjectUpdateParamsBO.builder()
@@ -365,7 +366,7 @@ class ProjectServiceTest {
     @Test
     void updateProject_sameCoverAndThumbnailDoNotBindAgain() {
         when(projectMapper.selectById(100L)).thenReturn(Project.builder()
-                .id(100L).orgId(1L).creatorId(2L)
+                .id(100L).orgId(1L).creatorId(2L).leaderId(2L)
                 .coverFileId(20L).thumbnailFileId(30L).resourceStatus(Status.ENABLED).build());
 
         service.updateProject(ProjectUpdateParamsBO.builder()
@@ -414,7 +415,7 @@ class ProjectServiceTest {
     @Test
     void updateProject_withThumbnail_replacesThumbnailWithoutCover() {
         when(projectMapper.selectById(100L)).thenReturn(Project.builder()
-                .id(100L).orgId(1L).creatorId(2L)
+                .id(100L).orgId(1L).creatorId(2L).leaderId(2L)
                 .coverFileId(20L).thumbnailFileId(30L).resourceStatus(Status.ENABLED).build());
 
         service.updateProject(ProjectUpdateParamsBO.builder()
@@ -438,7 +439,7 @@ class ProjectServiceTest {
     @Test
     void getProjectDetail_returnsThumbnailUrl() {
         when(projectMapper.selectById(100L)).thenReturn(Project.builder()
-                .id(100L).orgId(1L).creatorId(2L).title("测试企划")
+                .id(100L).orgId(1L).creatorId(2L).leaderId(2L).title("测试企划")
                 .coverFileId(20L).thumbnailFileId(21L).resourceStatus(Status.ENABLED).build());
         when(resourceService.getResourceReadUrl(20L)).thenReturn("https://cdn/cover.png");
         when(resourceService.getResourceReadUrl(21L)).thenReturn("https://cdn/thumb.png");
@@ -488,7 +489,7 @@ class ProjectServiceTest {
         when(projectMapper.selectById(100L)).thenReturn(Project.builder()
                 .id(100L)
                 .orgId(1L)
-                .creatorId(2L)
+                .creatorId(2L).leaderId(2L)
                 .resourceStatus(Status.ENABLED)
                 .build());
 
@@ -507,7 +508,7 @@ class ProjectServiceTest {
     @Test
     void shouldRejectLeavingWithClaimedTasks() {
         when(projectMapper.selectById(100L)).thenReturn(Project.builder()
-                .id(100L).orgId(1L).creatorId(1L).resourceStatus(Status.ENABLED).build());
+                .id(100L).orgId(1L).creatorId(1L).leaderId(1L).resourceStatus(Status.ENABLED).build());
         when(claimedTaskLoadService.hasClaimedTasksInProject(any())).thenReturn(true);
 
         assertThatThrownBy(() -> service.removeFromWorkshop(ProjectWorkshopRemoveParamsBO.builder()
@@ -520,7 +521,7 @@ class ProjectServiceTest {
     @Test
     void shouldAllowLeavingWithoutClaimedTasks() {
         when(projectMapper.selectById(100L)).thenReturn(Project.builder()
-                .id(100L).orgId(1L).creatorId(1L).resourceStatus(Status.ENABLED).build());
+                .id(100L).orgId(1L).creatorId(1L).leaderId(1L).resourceStatus(Status.ENABLED).build());
 
         service.removeFromWorkshop(ProjectWorkshopRemoveParamsBO.builder()
                 .projectId(100L).userId(2L).orgId(1L).build());
@@ -550,7 +551,7 @@ class ProjectServiceTest {
         when(projectMapper.selectById(100L)).thenReturn(Project.builder()
                 .id(100L)
                 .orgId(1L)
-                .creatorId(2L)
+                .creatorId(2L).leaderId(2L)
                 .title("测试企划")
                 .resourceStatus(Status.ENABLED)
                 .createdAt(createdAt)
@@ -617,7 +618,7 @@ class ProjectServiceTest {
         return Project.builder()
                 .id(100L)
                 .orgId(1L)
-                .creatorId(2L)
+                .creatorId(2L).leaderId(2L)
                 .resourceStatus(Status.DISABLED)
                 .build();
     }
@@ -846,11 +847,107 @@ class ProjectServiceTest {
                         error -> assertThat(error.getCode()).isEqualTo(ResultCode.DATA_NOT_EXIT.getCode()));
     }
 
+    @Test
+    void transferLeader_byCurrentLeader_updatesLeaderAndAddsToWorkshop() {
+        when(projectMapper.selectByIdForUpdate(100L)).thenReturn(enabledProject(2L));
+
+        service.transferLeader(ProjectTransferLeaderParamsBO.builder()
+                .projectId(100L).orgId(1L).operatorId(2L).newLeaderId(5L).build());
+
+        verify(organizationMembershipService).requireAssignableMember(5L, 1L);
+        verify(projectMapper).update(any(), any(LambdaUpdateWrapper.class));
+        ArgumentCaptor<ProjectWorkshopAddParamsBO> workshopCaptor =
+                ArgumentCaptor.forClass(ProjectWorkshopAddParamsBO.class);
+        verify(projectProgressHandler).addToWorkshop(workshopCaptor.capture());
+        assertThat(workshopCaptor.getValue().getProjectId()).isEqualTo(100L);
+        assertThat(workshopCaptor.getValue().getUserId()).isEqualTo(5L);
+        assertThat(workshopCaptor.getValue().getOrgId()).isEqualTo(1L);
+    }
+
+    @Test
+    void transferLeader_byOrgAdmin_updatesLeaderAndAddsToWorkshop() {
+        when(projectMapper.selectByIdForUpdate(100L)).thenReturn(enabledProject(2L));
+        when(organizationMembershipService.isEnabledAdministrator(9L, 1L)).thenReturn(true);
+
+        service.transferLeader(ProjectTransferLeaderParamsBO.builder()
+                .projectId(100L).orgId(1L).operatorId(9L).newLeaderId(5L).build());
+
+        verify(organizationMembershipService).requireAssignableMember(5L, 1L);
+        verify(projectMapper).update(any(), any(LambdaUpdateWrapper.class));
+        verify(projectProgressHandler).addToWorkshop(any());
+    }
+
+    @Test
+    void transferLeader_sameLeader_throwsParamError() {
+        when(projectMapper.selectByIdForUpdate(100L)).thenReturn(enabledProject(2L));
+
+        assertThatThrownBy(() -> service.transferLeader(ProjectTransferLeaderParamsBO.builder()
+                .projectId(100L).orgId(1L).operatorId(2L).newLeaderId(2L).build()))
+                .isInstanceOfSatisfying(AppException.class, ex -> {
+                    assertThat(ex.getCode()).isEqualTo(ResultCode.PARAM_ERROR.getCode());
+                    assertThat(ex.getMsg()).contains("已是当前企划负责人");
+                });
+
+        verify(projectMapper, never()).update(any(), any());
+        verify(projectProgressHandler, never()).addToWorkshop(any());
+    }
+
+    @Test
+    void transferLeader_nonManager_throwsUnauthorized() {
+        when(projectMapper.selectByIdForUpdate(100L)).thenReturn(enabledProject(2L));
+
+        assertThatThrownBy(() -> service.transferLeader(ProjectTransferLeaderParamsBO.builder()
+                .projectId(100L).orgId(1L).operatorId(3L).newLeaderId(5L).build()))
+                .isInstanceOfSatisfying(AppException.class,
+                        ex -> assertThat(ex.getCode()).isEqualTo(ResultCode.UNAUTHORIZED_OPERATION.getCode()));
+
+        verify(projectMapper, never()).update(any(), any());
+    }
+
+    @Test
+    void getProjectDetail_whenTransferred_distinguishesCreatorAndLeader() {
+        Project project = Project.builder()
+                .id(100L).orgId(1L).creatorId(2L).leaderId(5L).resourceStatus(Status.ENABLED).build();
+        when(projectMapper.selectById(100L)).thenReturn(project);
+        when(projectProgressHandler.computeProgress(100L)).thenReturn(ProjectProgressBO.builder()
+                .progressPercent(0).claimedTaskCount(0).pendingTaskCount(0).build());
+        when(projectWorkshopMapper.selectCount(any())).thenReturn(1L);
+
+        ProjectDetailResultBO creatorView = service.getProjectDetail(100L, 2L, 1L);
+        assertThat(creatorView.getLeaderId()).isEqualTo(5L);
+        assertThat(creatorView.getIsCreator()).isTrue();
+        assertThat(creatorView.getIsLeader()).isFalse();
+        assertThat(creatorView.getCanManage()).isFalse();
+
+        ProjectDetailResultBO leaderView = service.getProjectDetail(100L, 5L, 1L);
+        assertThat(leaderView.getLeaderId()).isEqualTo(5L);
+        assertThat(leaderView.getIsCreator()).isFalse();
+        assertThat(leaderView.getIsLeader()).isTrue();
+        assertThat(leaderView.getCanManage()).isTrue();
+    }
+
+    @Test
+    void removeFromWorkshop_whenTransferred_blocksNewLeaderAndAllowsOldCreator() {
+        Project project = Project.builder()
+                .id(100L).orgId(1L).creatorId(2L).leaderId(5L).resourceStatus(Status.ENABLED).build();
+        when(projectMapper.selectById(100L)).thenReturn(project);
+
+        assertThatThrownBy(() -> service.removeFromWorkshop(ProjectWorkshopRemoveParamsBO.builder()
+                .projectId(100L).orgId(1L).userId(5L).build()))
+                .isInstanceOfSatisfying(AppException.class,
+                        ex -> assertThat(ex.getCode()).isEqualTo(ResultCode.UNAUTHORIZED_OPERATION.getCode()));
+
+        when(claimedTaskLoadService.hasClaimedTasksInProject(any())).thenReturn(false);
+        service.removeFromWorkshop(ProjectWorkshopRemoveParamsBO.builder()
+                .projectId(100L).orgId(1L).userId(2L).build());
+        verify(projectWorkshopMapper).update(any(), any());
+    }
+
     private Project enabledProject(Long creatorId) {
         return Project.builder()
                 .id(100L)
                 .orgId(1L)
-                .creatorId(creatorId)
+                .creatorId(creatorId).leaderId(creatorId)
                 .resourceStatus(Status.ENABLED)
                 .build();
     }
