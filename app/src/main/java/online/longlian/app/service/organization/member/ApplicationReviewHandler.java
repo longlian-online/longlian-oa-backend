@@ -17,6 +17,7 @@ import online.longlian.app.pojo.entity.User;
 import online.longlian.common.enumeration.ApplicationStatus;
 import online.longlian.common.enumeration.ApplicationType;
 import online.longlian.common.enumeration.Status;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
@@ -32,6 +33,7 @@ class ApplicationReviewHandler {
     private final OrganizationMemberMapper organizationMemberMapper;
     private final GroupApplicationMapper groupApplicationMapper;
     private final OrganizationJoinOtpMapper organizationJoinOtpMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
     private void validatePendingApplication(GroupApplication application, Long orgId) {
         if (application == null || !orgId.equals(application.getOrgId())) {
@@ -130,6 +132,11 @@ class ApplicationReviewHandler {
 
         updateApplicationStatus(application, applicationStatus, reviewerId,
                 reviewRemark, approvedUserId, now);
+
+        if (applicationStatus == ApplicationStatus.APPROVED) {
+            eventPublisher.publishEvent(new GroupApplicationApprovedEvent(
+                    application.getId(), orgId, approvedUserId, now));
+        }
     }
 
     private void backfillOrganizationJoinOtp(GroupApplication application, Long userId, Long orgMemberId) {

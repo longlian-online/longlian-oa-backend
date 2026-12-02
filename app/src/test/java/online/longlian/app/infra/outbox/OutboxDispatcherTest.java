@@ -41,6 +41,7 @@ class OutboxDispatcherTest {
     OutboxMessageMapper mapper;
     OutboxHandler handler;
     OutboxHandler webhookHandler;
+    OutboxHandler approvedEmailHandler;
 
     @BeforeAll
     static void initTable() {
@@ -54,6 +55,8 @@ class OutboxDispatcherTest {
         when(handler.type()).thenReturn(OutboxMessageType.INBOX_EMAIL);
         webhookHandler = mock(OutboxHandler.class);
         when(webhookHandler.type()).thenReturn(OutboxMessageType.ORG_WEBHOOK);
+        approvedEmailHandler = mock(OutboxHandler.class);
+        when(approvedEmailHandler.type()).thenReturn(OutboxMessageType.GROUP_APPLICATION_APPROVED_EMAIL);
     }
 
     @Test
@@ -301,7 +304,7 @@ class OutboxDispatcherTest {
     }
 
     private OutboxDispatcher dispatcher() {
-        return new OutboxDispatcher(List.of(handler, webhookHandler), mapper, transactionManager());
+        return new OutboxDispatcher(List.of(handler, webhookHandler, approvedEmailHandler), mapper, transactionManager());
     }
 
     private void stubPage(List<OutboxMessage> records) {
