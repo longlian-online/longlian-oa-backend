@@ -64,7 +64,7 @@ Result<T>  // code=0 成功, 非0 异常; msg 提示; data 业务数据
 - Controller 的业务方法只返回 VO、分页对象或 `void`，由 `ResultResponseBodyAdvice` 自动包装为 `Result<T>`。
 - 需要覆盖默认成功提示时使用 `@ResponseMessage`；文件下载等原始响应使用 `@NotWrap`。
 - Controller 禁止手动返回 `Result.success(...)`，异常处理器返回的 `Result` 保留原样，避免重复包装。
-- HTTP JSON 响应与内部 JSON 读写统一使用 Spring Boot 原生 Jackson（`JacksonConfig`），时间格式使用 `yyyy-MM-dd HH:mm:ss`；POJO/Record 默认省略 `null` 字段（需显式输出 `null` 键的契约类使用 `@JsonInclude(JsonInclude.Include.ALWAYS)`），`@JsonLongIdString` 标注的 Long ID 序列化为字符串；`WebMvcConfig` 将 `MappingJackson2HttpMessageConverter` 置于 `StringHttpMessageConverter` 之前以支持原始 `String` 返回值包装。
+- HTTP JSON 响应与内部 JSON 读写统一使用 Spring Boot 原生 Jackson（`JacksonConfig`），时间格式使用 `yyyy-MM-dd HH:mm:ss`；POJO/Record 默认省略 `null` 字段（需显式输出 `null` 键的契约类使用 `@JsonInclude(JsonInclude.Include.ALWAYS)`），`@JsonLongIdString` 标注的 Long ID 序列化为字符串；`ResultResponseBodyAdvice` 在命中 `StringHttpMessageConverter` 时将包装后的 `Result` 序列化为 JSON 并声明 `application/json`，保留 Spring Boot 默认转换器顺序。
 
 ## 已有基础设施（可直接复用）
 

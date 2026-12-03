@@ -31,9 +31,10 @@ class SystemControllerTest {
         buildProperties.setProperty("version", properties.getProperty("build.version"));
         buildProperties.setProperty("time", properties.getProperty("build.time"));
         var service = new SystemInfoService(new BuildProperties(buildProperties), "测试 <OA> & 团队");
-        var converter = new MappingJackson2HttpMessageConverter(JacksonConfig.createObjectMapper());
+        var objectMapper = JacksonConfig.createObjectMapper();
+        var converter = new MappingJackson2HttpMessageConverter(objectMapper);
         MockMvc mvc = MockMvcBuilders.standaloneSetup(new SystemController(service))
-                .setControllerAdvice(new ResultResponseBodyAdvice(new ApiResultMetrics(OpenTelemetry.noop())))
+                .setControllerAdvice(new ResultResponseBodyAdvice(new ApiResultMetrics(OpenTelemetry.noop()), objectMapper))
                 .setMessageConverters(converter)
                 .build();
 

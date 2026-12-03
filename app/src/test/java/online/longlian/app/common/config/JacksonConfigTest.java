@@ -8,12 +8,17 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import online.longlian.app.common.annotation.JsonLongIdString;
+import online.longlian.app.common.constants.OpenApiConstants;
 import online.longlian.app.common.handler.ResultResponseBodyAdvice;
 import online.longlian.app.common.metrics.ApiResultMetrics;
 import online.longlian.app.common.result.Result;
 import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.common.security.CurrentUserContext;
+import online.longlian.app.common.security.OpenApiPrincipal;
 import online.longlian.app.controller.admin.AdminController;
+import online.longlian.app.controller.open.OpenTaskCommandController;
+import online.longlian.app.controller.open.OpenTaskCommandService;
+import online.longlian.app.infra.idempotency.OpenWriteCommandService;
 import online.longlian.app.pojo.vo.app.NotificationSourceVO;
 import online.longlian.app.pojo.vo.app.NotificationTaskSlotVO;
 import online.longlian.app.pojo.vo.app.NotificationVO;
@@ -25,17 +30,24 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.core.MethodParameter;
 import org.springframework.http.MediaType;
+import org.springframework.http.converter.ByteArrayHttpMessageConverter;
 import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.http.converter.StringHttpMessageConverter;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.mock.http.MockHttpInputMessage;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.support.WebDataBinderFactory;
+import org.springframework.web.context.request.NativeWebRequest;
+import org.springframework.web.method.support.HandlerMethodArgumentResolver;
+import org.springframework.web.method.support.ModelAndViewContainer;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -48,6 +60,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -231,29 +244,93 @@ class JacksonConfigTest {
     }
 
     @Test
-    void shouldWrapPlainStringControllerReturnValueWhenJacksonPrecedesStringConverter() throws Exception {
+    void shouldWrapPlainStringAndNullableObjectControllerReturnsWithDefaultConverterOrder() throws Exception {
         AdminManagementService adminService = mock(AdminManagementService.class);
         CurrentUserContext currentUserContext = mock(CurrentUserContext.class);
         when(currentUserContext.getAdminId()).thenReturn(1L);
         when(adminService.create(any(), eq(1L))).thenReturn(9007199254740993L);
 
-        List<HttpMessageConverter<?>> converters = new ArrayList<>(List.of(
-                new StringHttpMessageConverter(),
-                new MappingJackson2HttpMessageConverter(objectMapper)
-        ));
-        new WebMvcConfig(null, null, null).extendMessageConverters(converters);
-        MockMvc mvc = MockMvcBuilders.standaloneSetup(new AdminController(adminService, currentUserContext))
-                .setControllerAdvice(new ResultResponseBodyAdvice(new ApiResultMetrics(OpenTelemetry.noop())))
-                .setMessageConverters(converters.toArray(HttpMessageConverter[]::new))
+        OpenWriteCommandService openWriteCommandService = mock(OpenWriteCommandService.class);
+        OpenTaskCommandService openTaskCommandService = mock(OpenTaskCommandService.class);
+        when(openWriteCommandService.execute(any(), any())).thenReturn(null);
+
+        MappingJackson2HttpMessageConverter jacksonConverter = new MappingJackson2HttpMessageConverter(objectMapper);
+        assertThat(jacksonConverter.canWrite(Object.class, MediaType.APPLICATION_JSON)).isTrue();
+        assertThat(objectMapper.writeValueAsString(new Object())).isEqualTo("{}");
+
+        HttpMessageConverter<?>[] defaultOrderConverters = new HttpMessageConverter<?>[]{
+                new ByteArrayHttpMessageConverter(),
+                new StringHttpMessageConverter(StandardCharsets.UTF_8),
+                jacksonConverter
+        };
+        HandlerMethodArgumentResolver openPrincipalResolver = new HandlerMethodArgumentResolver() {
+            @Override
+            public boolean supportsParameter(MethodParameter parameter) {
+                return OpenApiPrincipal.class.isAssignableFrom(parameter.getParameterType());
+            }
+
+            @Override
+            public Object resolveArgument(MethodParameter parameter, ModelAndViewContainer mavContainer,
+                                          NativeWebRequest webRequest, WebDataBinderFactory binderFactory) {
+                return new OpenApiPrincipal(1L, 10L, 100L);
+            }
+        };
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(
+                        new AdminController(adminService, currentUserContext),
+                        new OpenTaskCommandController(openWriteCommandService, openTaskCommandService))
+                .setCustomArgumentResolvers(openPrincipalResolver)
+                .setControllerAdvice(new ResultResponseBodyAdvice(
+                        new ApiResultMetrics(OpenTelemetry.noop()), objectMapper))
+                .setMessageConverters(defaultOrderConverters)
                 .build();
 
+        // 1. 返回 String 的接口在默认转换器顺序（StringHttpMessageConverter 在前）下返回 JSON Result 且 Content-Type 为 application/json
         mvc.perform(post("/admin/admins/")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"admin01\",\"password\":\"Abc12345\"}"))
                 .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.code").value(ResultCode.SUCCESS.getCode()))
                 .andExpect(jsonPath("$.msg").value("创建成功"))
                 .andExpect(jsonPath("$.data").value("9007199254740993"));
+
+        mvc.perform(post("/admin/admins/")
+                        .accept(MediaType.APPLICATION_JSON)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"admin01\",\"password\":\"Abc12345\"}"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value(ResultCode.SUCCESS.getCode()))
+                .andExpect(jsonPath("$.msg").value("创建成功"))
+                .andExpect(jsonPath("$.data").value("9007199254740993"));
+
+        // 2. 声明返回 Object 且运行时返回 null 的接口（如开放面 abandon）同样进入 ResultResponseBodyAdvice 并输出 data:null
+        String abandonBody = mvc.perform(post("/open/v1/tasks/1/abandon")
+                        .header(OpenApiConstants.IDEMPOTENCY_KEY_HEADER, "idem-1")
+                        .requestAttr(OpenApiConstants.BODY_HASH_ATTRIBUTE, "hash-1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"expectedRevision\":1}"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andReturn()
+                .getResponse()
+                .getContentAsString(StandardCharsets.UTF_8);
+        JsonNode abandonJson = objectMapper.readTree(abandonBody);
+        assertThat(abandonJson.get("code").asInt()).isEqualTo(ResultCode.SUCCESS.getCode());
+        assertThat(abandonJson.get("msg").asText()).isEqualTo(ResultCode.SUCCESS.getMsg());
+        assertThat(abandonJson.has("data")).isTrue();
+        assertThat(abandonJson.get("data").isNull()).isTrue();
+
+        // 3. 默认顺序下 StringHttpMessageConverter 在 Jackson 之前，保证 MCP 等按 String.class 读取 application/json 请求体成功
+        String rawRpc = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"}";
+        MockHttpInputMessage rpcInput = new MockHttpInputMessage(rawRpc.getBytes(StandardCharsets.UTF_8));
+        rpcInput.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        HttpMessageConverter<?> firstStringReader = Arrays.stream(defaultOrderConverters)
+                .filter(c -> c.canRead(String.class, MediaType.APPLICATION_JSON))
+                .findFirst()
+                .orElseThrow();
+        assertThat(firstStringReader).isInstanceOf(StringHttpMessageConverter.class);
+        assertThat(((StringHttpMessageConverter) firstStringReader).read(String.class, rpcInput)).isEqualTo(rawRpc);
     }
 
     @Data

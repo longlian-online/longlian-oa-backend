@@ -107,6 +107,7 @@ public class JacksonConfig {
 
         builder.featuresToDisable(
                 SerializationFeature.WRITE_DATES_AS_TIMESTAMPS,
+                SerializationFeature.FAIL_ON_EMPTY_BEANS,
                 DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES
         );
         builder.serializers(new LocalDateTimeSerializer(LOCAL_DATE_TIME_FORMATTER));
