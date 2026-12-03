@@ -1,58 +1,68 @@
 package online.longlian.app.infra.storage;
 
 import com.qcloud.cos.COSClient;
-import com.qcloud.cos.exception.CosServiceException;
 import com.qcloud.cos.ClientConfig;
 import com.qcloud.cos.auth.BasicCOSCredentials;
 import com.qcloud.cos.auth.COSCredentials;
+import com.qcloud.cos.exception.CosServiceException;
 import com.qcloud.cos.http.HttpMethodName;
 import com.qcloud.cos.model.GeneratePresignedUrlRequest;
 import com.qcloud.cos.model.ResponseHeaderOverrides;
 import com.qcloud.cos.region.Region;
 import lombok.extern.slf4j.Slf4j;
-import online.longlian.app.common.properties.StorageProperties;
 import online.longlian.app.common.exception.AppException;
+import online.longlian.app.common.properties.StorageProperties;
 import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.pojo.bo.common.PresignedUploadUrlParamsBO;
 import online.longlian.app.pojo.bo.common.PresignedUploadUrlResultBO;
 import online.longlian.app.pojo.bo.common.ResourceProbeParamsBO;
 import online.longlian.common.enumeration.StorageType;
 import org.springframework.beans.factory.DisposableBean;
-import org.springframework.stereotype.Service;
 
 import java.net.URL;
-import java.util.*;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+import java.util.OptionalLong;
 import java.util.stream.Collectors;
 
+/**
+ * 腾讯云 COS 协议的对象存储实现，由 {@link CloudStorageConfiguration} 按配置按需注册，
+ * 同时承接 {@link StorageType#COS} 与历史兼容的 {@link StorageType#OSS}。
+ */
 @Slf4j
-@Service
 class CosStorageService implements StorageService, DisposableBean {
 
-
-    private final COSClient cosClient;
-    private final StorageProperties.CosConfig cosConfig;
+    private final StorageType storageType;
+    private final String bucket;
     private final long presignedUrlTtlMillis;
+    private final COSClient cosClient;
 
-    public CosStorageService(StorageProperties storageProperties) {
-        cosConfig = storageProperties.getCos();
-        presignedUrlTtlMillis = Math.multiplyExact(storageProperties.getPresignedUrlTtlSeconds(), 1000L);
-        COSCredentials cred = new BasicCOSCredentials(cosConfig.getSecretId(), cosConfig.getSecretKey());
-        ClientConfig clientConfig = new ClientConfig(new Region(cosConfig.getRegion()));
-        this.cosClient = new COSClient(cred, clientConfig);
+    CosStorageService(StorageType storageType, StorageProperties.CosConfig config, long presignedUrlTtlSeconds) {
+        this(storageType, config.getBucket(), presignedUrlTtlSeconds, createClient(config));
+    }
+
+    CosStorageService(StorageType storageType, String bucket, long presignedUrlTtlSeconds, COSClient cosClient) {
+        this.storageType = storageType;
+        this.bucket = bucket;
+        this.presignedUrlTtlMillis = Math.multiplyExact(presignedUrlTtlSeconds, 1000L);
+        this.cosClient = cosClient;
+    }
+
+    private static COSClient createClient(StorageProperties.CosConfig config) {
+        COSCredentials cred = new BasicCOSCredentials(config.getSecretId(), config.getSecretKey());
+        ClientConfig clientConfig = new ClientConfig(new Region(config.getRegion()));
+        return new COSClient(cred, clientConfig);
     }
 
     @Override
     public StorageType getStorageType() {
-        return StorageType.COS;
+        return storageType;
     }
 
     private String getPresignUrl(String key, HttpMethodName method, String contentDisposition) {
         Date expiration = new Date(System.currentTimeMillis() + presignedUrlTtlMillis);
-        GeneratePresignedUrlRequest request = new GeneratePresignedUrlRequest(
-                cosConfig.getBucket(),
-                key,
-                method
-        );
+        GeneratePresignedUrlRequest request = new GeneratePresignedUrlRequest(bucket, key, method);
         request.setExpiration(expiration);
         if (contentDisposition != null) {
             // content-disposition 属于 COS 默认必签头：签名后前端上传必须逐字携带该头，
@@ -70,7 +80,6 @@ class CosStorageService implements StorageService, DisposableBean {
                 params.getKey(), params.getContentDisposition());
     }
 
-
     @Override
     public String getResourceReadUrl(String key) {
         return getPresignUrl(key, HttpMethodName.GET, null);
@@ -79,8 +88,7 @@ class CosStorageService implements StorageService, DisposableBean {
     @Override
     public String getResourceReadUrl(String key, long ttlSeconds) {
         Date expiration = new Date(System.currentTimeMillis() + Math.multiplyExact(ttlSeconds, 1000L));
-        GeneratePresignedUrlRequest request = new GeneratePresignedUrlRequest(
-                cosConfig.getBucket(), key, HttpMethodName.GET);
+        GeneratePresignedUrlRequest request = new GeneratePresignedUrlRequest(bucket, key, HttpMethodName.GET);
         request.setExpiration(expiration);
         return cosClient.generatePresignedUrl(request).toString();
     }
@@ -92,8 +100,7 @@ class CosStorageService implements StorageService, DisposableBean {
             return getPresignUrl(key, HttpMethodName.GET, null);
         }
         Date expiration = new Date(System.currentTimeMillis() + presignedUrlTtlMillis);
-        GeneratePresignedUrlRequest request = new GeneratePresignedUrlRequest(
-                cosConfig.getBucket(), key, HttpMethodName.GET);
+        GeneratePresignedUrlRequest request = new GeneratePresignedUrlRequest(bucket, key, HttpMethodName.GET);
         request.setExpiration(expiration);
         request.setResponseHeaders(new ResponseHeaderOverrides().withContentDisposition(fileName));
         return cosClient.generatePresignedUrl(request).toString();
@@ -107,7 +114,7 @@ class CosStorageService implements StorageService, DisposableBean {
     @Override
     public void probe(ResourceProbeParamsBO params) {
         try {
-            if (cosClient.getObjectMetadata(cosConfig.getBucket(), params.storageKey()).getContentLength()
+            if (cosClient.getObjectMetadata(bucket, params.storageKey()).getContentLength()
                     != params.expectedSize()) {
                 throw incompleteFile();
             }
@@ -120,13 +127,13 @@ class CosStorageService implements StorageService, DisposableBean {
 
     @Override
     public void delete(String key) {
-        cosClient.deleteObject(cosConfig.getBucket(), key);
+        cosClient.deleteObject(bucket, key);
     }
 
     @Override
     public OptionalLong findContentLength(String key) {
         try {
-            return OptionalLong.of(cosClient.getObjectMetadata(cosConfig.getBucket(), key).getContentLength());
+            return OptionalLong.of(cosClient.getObjectMetadata(bucket, key).getContentLength());
         } catch (CosServiceException exception) {
             if (exception.getStatusCode() == 404) {
                 return OptionalLong.empty();
@@ -142,6 +149,6 @@ class CosStorageService implements StorageService, DisposableBean {
     @Override
     public void destroy() {
         this.cosClient.shutdown();
-        log.info("COS 客户端已关闭");
+        log.info("{} 客户端已关闭", storageType);
     }
 }

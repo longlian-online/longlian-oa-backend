@@ -1,8 +1,11 @@
 package online.longlian.app.common.properties;
 
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
 import online.longlian.common.enumeration.StorageType;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.util.StringUtils;
 
 import java.time.Duration;
 
@@ -36,12 +39,10 @@ public class StorageProperties {
     }
 
     @Data
-    public static class OssConfig {
+    @EqualsAndHashCode(callSuper = true)
+    @ToString(callSuper = true)
+    public static class OssConfig extends CosConfig {
         private String baseUrl;
-        private String bucket;
-        private String secretId;
-        private String region;
-        private String secretKey;
     }
 
     @Data
@@ -50,5 +51,12 @@ public class StorageProperties {
         private String secretId;
         private String region;
         private String secretKey;
+
+        public boolean isConfigured() {
+            return StringUtils.hasText(bucket)
+                    && StringUtils.hasText(region)
+                    && StringUtils.hasText(secretId)
+                    && StringUtils.hasText(secretKey);
+        }
     }
 }

@@ -4,19 +4,17 @@ import com.qcloud.cos.COSClient;
 import com.qcloud.cos.model.GeneratePresignedUrlRequest;
 import com.qcloud.cos.model.ObjectMetadata;
 import online.longlian.app.common.exception.AppException;
-import online.longlian.app.common.properties.StorageProperties;
 import online.longlian.app.pojo.bo.common.PresignedUploadUrlParamsBO;
 import online.longlian.app.pojo.bo.common.ResourceProbeParamsBO;
+import online.longlian.common.enumeration.StorageType;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.DisposableBean;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import java.net.URL;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
-
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -30,6 +28,7 @@ class CloudStorageServiceProbeTest {
 
     private static final ResourceProbeParamsBO PROBE = new ResourceProbeParamsBO("resource.png", 3L, "image/png");
     private static final long PRESIGNED_URL_TTL_SECONDS = 120;
+
     @Test
     void shouldGenerateCloudUploadAndReadUrls() throws Exception {
         URL signedUrl = new URL("https://cos.example/resource.png");
@@ -147,7 +146,6 @@ class CloudStorageServiceProbeTest {
         }
     }
 
-
     @Test
     void shouldAcceptCloudObjectsWithExpectedSize() {
         for (CloudStorage cloud : cloudStorageServices()) {
@@ -185,41 +183,18 @@ class CloudStorageServiceProbeTest {
     }
 
     private List<CloudStorage> cloudStorageServices() {
-        StorageProperties properties = new StorageProperties();
-        properties.setPresignedUrlTtlSeconds(PRESIGNED_URL_TTL_SECONDS);
-
-        StorageProperties.CosConfig cosConfig = storageConfig(new StorageProperties.CosConfig());
-        properties.setCos(cosConfig);
-        CosStorageService cosStorage = new CosStorageService(properties);
         COSClient cosClient = mock(COSClient.class);
-        ReflectionTestUtils.setField(cosStorage, "cosClient", cosClient);
+        CosStorageService cosStorage = new CosStorageService(
+                StorageType.COS, "cos-bucket", PRESIGNED_URL_TTL_SECONDS, cosClient);
 
-        StorageProperties.OssConfig ossConfig = storageConfig(new StorageProperties.OssConfig());
-        properties.setOss(ossConfig);
-        OssStorageService ossStorage = new OssStorageService(properties);
         COSClient ossClient = mock(COSClient.class);
-        ReflectionTestUtils.setField(ossStorage, "cosClient", ossClient);
+        CosStorageService ossStorage = new CosStorageService(
+                StorageType.OSS, "oss-bucket", PRESIGNED_URL_TTL_SECONDS, ossClient);
 
         return List.of(
-                new CloudStorage(cosStorage, cosClient, cosConfig.getBucket()),
-                new CloudStorage(ossStorage, ossClient, ossConfig.getBucket())
+                new CloudStorage(cosStorage, cosClient, "cos-bucket"),
+                new CloudStorage(ossStorage, ossClient, "oss-bucket")
         );
-    }
-
-    private <T extends StorageProperties.CosConfig> T storageConfig(T config) {
-        config.setBucket("cos-bucket");
-        config.setRegion("ap-guangzhou");
-        config.setSecretId("test-secret-id");
-        config.setSecretKey("test-secret-key");
-        return config;
-    }
-
-    private StorageProperties.OssConfig storageConfig(StorageProperties.OssConfig config) {
-        config.setBucket("oss-bucket");
-        config.setRegion("ap-guangzhou");
-        config.setSecretId("test-secret-id");
-        config.setSecretKey("test-secret-key");
-        return config;
     }
 
     private record CloudStorage(StorageService storage, COSClient client, String bucket) {

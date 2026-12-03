@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import online.longlian.app.common.properties.StorageProperties;
 import online.longlian.app.mapper.ResourceMapper;
 import online.longlian.app.pojo.entity.Resource;
+import online.longlian.common.enumeration.StorageType;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.Test;
 
@@ -18,7 +19,7 @@ import static org.mockito.Mockito.when;
 class StoragePresignedTtlTest {
 
     @Test
-    void shouldSupportCustomTtlOnCosOssAndDefaultStorageService() throws Exception {
+    void shouldSupportCustomTtlOnCosOssAndDefaultStorageService() {
         StorageProperties props = new StorageProperties();
         props.setPresignedUrlTtlSeconds(3600L);
         props.setCos(new StorageProperties.CosConfig());
@@ -33,7 +34,8 @@ class StoragePresignedTtlTest {
         props.getOss().setRegion("ap-shanghai");
         props.getOss().setBucket("oss-bucket-1250000000");
 
-        CosStorageService cosService = new CosStorageService(props);
+        CosStorageService cosService = new CosStorageService(
+                StorageType.COS, props.getCos(), props.getPresignedUrlTtlSeconds());
         try {
             assertThat(cosService.getResourceReadUrl("k/a.png", 604800L))
                     .contains("cos-bucket-1250000000")
@@ -42,7 +44,8 @@ class StoragePresignedTtlTest {
             cosService.destroy();
         }
 
-        OssStorageService ossService = new OssStorageService(props);
+        CosStorageService ossService = new CosStorageService(
+                StorageType.OSS, props.getOss(), props.getPresignedUrlTtlSeconds());
         try {
             assertThat(ossService.getResourceReadUrl("k/a.png", 604800L))
                     .contains("oss-bucket-1250000000")
