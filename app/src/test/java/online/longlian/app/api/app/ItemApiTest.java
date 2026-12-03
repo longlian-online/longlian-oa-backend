@@ -73,7 +73,7 @@ public class ItemApiTest extends BaseApiTest {
                         "VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), NOW())",
                 1L, 1L, "模板", "描述", 1, 1, 1L
         );
-        jdbcTemplate.update("INSERT INTO base_task (id, org_id, name, meta_schema, status, creator_id) VALUES (1, 1, '翻译', '[]', 1, 1)");
+        jdbcTemplate.update("INSERT INTO base_task (id, org_id, name, icon, meta_schema, status, creator_id) VALUES (1, 1, '翻译', 'Camera', '[]', 1, 1)");
 
         Response response = authRequest(token)
                 .body(Map.of(
@@ -89,6 +89,14 @@ public class ItemApiTest extends BaseApiTest {
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()));
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT status FROM item WHERE title = '测试项目'", Integer.class)).isEqualTo(1);
+
+        authRequest(token)
+                .queryParam("pageNum", 1)
+                .queryParam("pageSize", 10)
+                .get("/app/projects/1/items")
+                .then()
+                .statusCode(200)
+                .body("data.list[0].nodes[0].baseTaskIcon", equalTo("Camera"));
     }
 
     /** 批量查询保留重复节点与禁用任务快照，部分任务缺失时拒绝新建项目。 */

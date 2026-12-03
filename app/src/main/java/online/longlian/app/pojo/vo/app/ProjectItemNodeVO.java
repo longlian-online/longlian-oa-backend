@@ -17,6 +17,9 @@ public class ProjectItemNodeVO {
     @Schema(description = "节点名称")
     private String name;
 
+    @Schema(description = "原子任务图标名称")
+    private String baseTaskIcon;
+
     @Schema(description = "节点顺序（相同值表示并行组）")
     private Integer sort;
 

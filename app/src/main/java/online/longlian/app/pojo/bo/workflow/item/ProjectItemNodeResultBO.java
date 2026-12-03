@@ -14,6 +14,8 @@ public class ProjectItemNodeResultBO {
 
     private String name;
 
+    private String baseTaskIcon;
+
     private Integer sort;
 
     private Integer parallelSort;
