@@ -8,7 +8,7 @@
 - **认证**: Spring Security + JWT (jjwt 0.11.5)
 - **构建**: Maven 多模块 (app, generator)
 - **缓存**: Redis 缓存
-- **连接池**: Druid
+- **连接池**: HikariCP
 - **文件存储**: 腾讯云 COS (OSS) + 本地存储
 - **邮件**: Spring Mail
 - **API 文档**: Springdoc OpenAPI (Swagger)
