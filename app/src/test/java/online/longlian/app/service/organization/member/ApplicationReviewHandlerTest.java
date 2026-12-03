@@ -14,6 +14,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
 
 import java.time.LocalDateTime;
@@ -29,6 +30,7 @@ class ApplicationReviewHandlerTest {
     @Mock private OrganizationMemberMapper members;
     @Mock private GroupApplicationMapper applications;
     @Mock private OrganizationJoinOtpMapper otps;
+    @Mock private ApplicationEventPublisher eventPublisher;
     private final LocalDateTime reviewedAt = LocalDateTime.of(2026, 1, 1, 0, 0);
     private ApplicationReviewHandler handler;
 
@@ -37,7 +39,7 @@ class ApplicationReviewHandlerTest {
         for (Class<?> entity : List.of(User.class, OrganizationMember.class, GroupApplication.class, OrganizationJoinOtp.class)) {
             TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), entity);
         }
-        handler = new ApplicationReviewHandler(users, members, applications, otps);
+        handler = new ApplicationReviewHandler(users, members, applications, otps, eventPublisher);
     }
 
     /** 注册审批创建正式账号和成员，并使用统一的审核时间。 */
@@ -69,6 +71,7 @@ class ApplicationReviewHandlerTest {
         assertThat(member.getValue().getJoinedAt()).isEqualTo(reviewedAt);
         assertThat(member.getValue().getCreatedAt()).isEqualTo(reviewedAt);
         assertThat(member.getValue().getUpdatedAt()).isEqualTo(reviewedAt);
+        verify(eventPublisher).publishEvent(new GroupApplicationApprovedEvent(1L, 10L, 5L, reviewedAt));
     }
 
     /** 身份唯一键冲突不得继续创建成员或更新申请。 */
@@ -198,7 +201,22 @@ class ApplicationReviewHandlerTest {
         application.setApplicationType(null);
         assertThatThrownBy(() -> approve(application)).isInstanceOf(AppException.class)
                 .extracting("code").isEqualTo(ResultCode.OPERATION_FAIL.getCode());
-        verifyNoInteractions(users, members, applications, otps);
+        verifyNoInteractions(users, members, applications, otps, eventPublisher);
+    }
+
+    /** 已有用户申请通过时发布入组通过事件；拒绝申请时不发布事件。 */
+    @Test
+    void shouldPublishApprovedEventOnlyWhenApproved() {
+        User existing = User.builder().id(5L).status(Status.ENABLED).build();
+        when(users.selectById(5L)).thenReturn(existing);
+        when(applications.update(isNull(), any())).thenReturn(1);
+
+        approve(existingUserApplication());
+        verify(eventPublisher).publishEvent(new GroupApplicationApprovedEvent(1L, 10L, 5L, reviewedAt));
+
+        reset(eventPublisher);
+        handler.review(registration(), 10L, ApplicationStatus.REJECTED, 2L, "拒绝", reviewedAt);
+        verifyNoInteractions(eventPublisher);
     }
 
     private GroupApplication existingUserApplication() {

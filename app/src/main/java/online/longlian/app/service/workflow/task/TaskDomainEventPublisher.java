@@ -77,6 +77,7 @@ class TaskDomainEventPublisher {
                 result.getTriggeredAt(), payload -> {
                     payload.put("submissionId", result.getSubmissionId() != null ? Long.toString(result.getSubmissionId()) : null);
                     payload.put("isProxySubmit", isProxySubmit);
+                    payload.put("fields", result.getFormFields() != null ? result.getFormFields() : List.of());
                 });
     }
 

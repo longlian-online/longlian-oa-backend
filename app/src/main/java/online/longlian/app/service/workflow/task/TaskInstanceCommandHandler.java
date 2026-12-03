@@ -11,6 +11,8 @@ import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.mapper.ItemTaskNodeMapper;
 import online.longlian.app.mapper.TaskInstanceMapper;
 import online.longlian.app.mapper.TaskSubmissionMapper;
+import online.longlian.app.pojo.bo.common.ActivatedResourceResultBO;
+import online.longlian.app.pojo.bo.common.TaskFormFieldBO;
 import online.longlian.app.pojo.bo.common.TaskFormValuesResultBO;
 import online.longlian.app.pojo.bo.workflow.task.ItemStageNodeStatusBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskInstanceSubmitResultBO;
@@ -175,15 +177,17 @@ class TaskInstanceCommandHandler {
         if (instance.getDraftMetadata() == null || instance.getDraftMetadata().isBlank()) {
             throw new AppException(ResultCode.OPERATION_FAIL, "没有可提交的暂存");
         }
+        List<TaskFormFieldBO> fields = taskFormService.parseFields(node.getMetaSchema());
         TaskFormValuesResultBO validated = taskFormService.validateValues(
-                taskFormService.parseFields(node.getMetaSchema()),
+                fields,
                 com.alibaba.fastjson2.JSON.parseObject(instance.getDraftMetadata()));
         LocalDateTime now = LocalDateTime.now(clock);
         markSubmitted(instance, userId, now, now, TaskInstanceStatus.CLAIMED, false);
         TaskSubmission submission = insertSubmission(instance, userId, validated.serialize(), now, now);
         clearDraft(instance);
         memberSubmissionStatisticsService.incrementSubmitCount(userId, instance.getProjectId());
-        return new TaskInstanceSubmitResultBO(submission.getId(), now, beforeNodes);
+        return new TaskInstanceSubmitResultBO(submission.getId(), now, beforeNodes,
+                buildSubmittedFormFields(fields, validated, instance.getId(), orgId));
     }
 
     public void discardDraft(TaskInstance instance) {
@@ -271,8 +275,8 @@ class TaskInstanceCommandHandler {
                                                           Map<String, Object> values, LocalDateTime submittedAt,
                                                           LocalDateTime updatedAt, TaskInstanceStatus requiredStatus,
                                                           boolean claimAndAssign) {
-        TaskFormValuesResultBO validated = taskFormService.validateValues(
-                taskFormService.parseFields(node.getMetaSchema()), values);
+        List<TaskFormFieldBO> fields = taskFormService.parseFields(node.getMetaSchema());
+        TaskFormValuesResultBO validated = taskFormService.validateValues(fields, values);
         resourceService.bindBizResources(ResourceBindBatchParamsBO.builder()
                 .resourceIds(validated.resourceIds())
                 .bizType("task_submit")
@@ -290,7 +294,47 @@ class TaskInstanceCommandHandler {
             memberSubmissionStatisticsService.incrementSubmitCount(submitterId, instance.getProjectId());
         }
         return new TaskInstanceSubmitResultBO(submission.getId(),
-                claimAndAssign ? updatedAt : submission.getCreatedAt(), beforeNodes);
+                claimAndAssign ? updatedAt : submission.getCreatedAt(), beforeNodes,
+                buildSubmittedFormFields(fields, validated, instance.getId(), orgId));
+    }
+
+    private List<Map<String, Object>> buildSubmittedFormFields(List<TaskFormFieldBO> fields,
+                                                               TaskFormValuesResultBO validated,
+                                                               Long taskId,
+                                                               Long orgId) {
+        if (fields.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, ActivatedResourceResultBO> resources = validated.resourceIds().isEmpty()
+                ? Map.of()
+                : resourceService.findActivated("task_submit", taskId, orgId, validated.resourceIds());
+        List<Map<String, Object>> result = new ArrayList<>(fields.size());
+        for (TaskFormFieldBO field : fields) {
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("key", field.key());
+            entry.put("label", field.label());
+            entry.put("type", field.type());
+            Object value = validated.values().get(field.key());
+            if ("file".equals(field.type())) {
+                entry.put("file", buildSubmittedFileRef(value, resources));
+            } else {
+                entry.put("value", value);
+            }
+            result.add(entry);
+        }
+        return result;
+    }
+
+    private Map<String, Object> buildSubmittedFileRef(Object value, Map<Long, ActivatedResourceResultBO> resources) {
+        if (!(value instanceof Map<?, ?> fileMap) || !(fileMap.get("fileId") instanceof String fileIdStr)) {
+            return null;
+        }
+        Long fileId = taskFormService.parseFileId(fileIdStr);
+        ActivatedResourceResultBO resource = resources.get(fileId);
+        Map<String, Object> fileInfo = new LinkedHashMap<>();
+        fileInfo.put("fileId", fileIdStr);
+        fileInfo.put("fileName", resource != null ? resource.fileName() : null);
+        return fileInfo;
     }
 
     private TaskSubmission insertSubmission(TaskInstance instance, Long submitterId, String metadata,
