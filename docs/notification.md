@@ -188,8 +188,8 @@ stateDiagram-v2
     PROCESSING --> SENT : MailUtil.send() 成功
     PROCESSING --> SKIPPED : 抛出 OutboxSkipException（已关开关/无邮箱/来源不可用）
     PROCESSING --> FAILED : 抛出 OutboxPermanentException（Payload 损坏）
-    PROCESSING --> PENDING : 运行时异常按 OutboxRetryPolicy 退避重试（未超 7 天上限）
-    PROCESSING --> FAILED : 超过最大重试窗口
+    PROCESSING --> PENDING : 运行时异常按 OutboxRetryPolicy.DEFAULT 退避重试（最多 5 次）
+    PROCESSING --> FAILED : 达到 5 次上限仍失败
 ```
 
 ### 异常语义与去重索引
@@ -200,7 +200,7 @@ stateDiagram-v2
 - **异常处理约定**：
   - `OutboxSkipException` → 终态 `SKIPPED (5)`，不重试（如协作通知被用户关闭、收件人未绑定邮箱、来源资源已删除/停用）。
   - `OutboxPermanentException` → 终态 `FAILED (4)`，不重试（载荷 JSON 无法解析或缺失必要字段）。
-  - 其他 `RuntimeException`（如 SMTP 网络抖动）→ 按 `OutboxRetryPolicy`（7 天上限、最大间隔 6 小时）退避重试。
+  - 其他 `RuntimeException`（如 SMTP 网络抖动）→ 按 `OutboxRetryPolicy.DEFAULT`（最多尝试 5 次，退避间隔 `1m → 5m → 15m → 60m`）退避重试；超过上限转为 `FAILED (4)`。
 
 ---
 
