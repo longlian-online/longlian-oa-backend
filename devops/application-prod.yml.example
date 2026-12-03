@@ -27,8 +27,6 @@ longlian:
   inbox-notification-pixel-url: ""
   datasource:
     type: mariadb
-  cache:
-    type: redis
   captcha:
     # 可选：使用已有 FCaptcha 或单独启动 docker-compose.fcaptcha.yml 后再启用。
     enabled: false

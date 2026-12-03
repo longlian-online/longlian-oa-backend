@@ -15,8 +15,6 @@ longlian:
     enabled: false
   datasource:
     type: mariadb
-  cache:
-    type: redis
 
 server:
   shutdown: graceful

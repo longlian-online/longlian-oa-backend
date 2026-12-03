@@ -8,7 +8,7 @@
 # 副本数：
 #   - 默认 1（LOCAL 存储 + ReadWriteOnce PVC 只能挂一个节点）。
 #   - 多副本前先做存储改造（OSS/COS 或 RWX 卷，见 storage.yaml），
-#     再上调 replicas；缓存配置 longlian.cache.type=redis 已支持多实例。
+#     再上调 replicas；共享状态通过集群内 Redis 支持多实例。
 #
 # 探针：
 #   - /actuator/health 不在 SecurityConstants 免鉴权白名单内，会返回 401，

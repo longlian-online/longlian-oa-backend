@@ -24,8 +24,6 @@ longlian:
   inbox-notification-pixel-url: ""
   datasource:
     type: mariadb
-  cache:
-    type: redis
   captcha:
     enabled: false
     server-url: https://captcha.example.com
