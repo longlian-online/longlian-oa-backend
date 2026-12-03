@@ -103,28 +103,7 @@ public class TaskFormService {
             }
             List<TaskFormFieldBO> fields = new ArrayList<>(parsed.size());
             for (JsonNode entry : parsed) {
-                if (!entry.isObject() || !fieldNames(entry).equals(FIELD_KEYS)
-                        || !entry.get("key").isTextual()
-                        || !entry.get("label").isTextual()
-                        || !entry.get("type").isTextual()
-                        || !entry.get("required").isBoolean()
-                        || !entry.get("options").isArray()) {
-                    throw invalid("提交字段存储无效");
-                }
-                JsonNode options = entry.get("options");
-                List<String> strings = new ArrayList<>(options.size());
-                for (JsonNode option : options) {
-                    if (!option.isTextual()) {
-                        throw invalid("选项定义无效");
-                    }
-                    strings.add(option.asText());
-                }
-                fields.add(new TaskFormFieldBO(
-                        entry.get("key").asText(),
-                        entry.get("label").asText(),
-                        entry.get("type").asText(),
-                        entry.get("required").booleanValue(),
-                        strings));
+                fields.add(parseFieldEntry(entry));
             }
             return validateFields(fields);
         } catch (AppException exception) {
@@ -132,6 +111,43 @@ public class TaskFormService {
         } catch (JsonProcessingException | RuntimeException exception) {
             throw invalid("提交字段存储无效");
         }
+    }
+
+    private TaskFormFieldBO parseFieldEntry(JsonNode entry) {
+        if (!entry.isObject() || !fieldNames(entry).equals(FIELD_KEYS)) {
+            throw invalid("提交字段存储无效");
+        }
+        String key = requireTextField(entry, "key");
+        String label = requireTextField(entry, "label");
+        String type = requireTextField(entry, "type");
+        JsonNode required = entry.get("required");
+        if (!required.isBoolean()) {
+            throw invalid("提交字段存储无效");
+        }
+        List<String> options = parseFieldOptions(entry.get("options"));
+        return new TaskFormFieldBO(key, label, type, required.booleanValue(), options);
+    }
+
+    private String requireTextField(JsonNode entry, String fieldName) {
+        JsonNode value = entry.get(fieldName);
+        if (!value.isTextual()) {
+            throw invalid("提交字段存储无效");
+        }
+        return value.asText();
+    }
+
+    private List<String> parseFieldOptions(JsonNode options) {
+        if (!options.isArray()) {
+            throw invalid("提交字段存储无效");
+        }
+        List<String> strings = new ArrayList<>(options.size());
+        for (JsonNode option : options) {
+            if (!option.isTextual()) {
+                throw invalid("选项定义无效");
+            }
+            strings.add(option.asText());
+        }
+        return strings;
     }
 
     private static Set<String> fieldNames(JsonNode node) {

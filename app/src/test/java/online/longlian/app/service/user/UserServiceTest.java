@@ -187,6 +187,13 @@ class UserServiceTest {
         service.patchConfig(new UserConfigParamsBO(1L, patch));
         verify(userMapper).patchConfig(1L, "{\"theme\":null}");
 
+        when(userMapper.replaceConfig(1L, "{\"theme\":\"light\"}")).thenReturn(1);
+        service.replaceConfig(new UserConfigParamsBO(1L, Map.of("theme", "light")));
+        verify(userMapper).replaceConfig(1L, "{\"theme\":\"light\"}");
+
+        when(userMapper.selectById(99L)).thenReturn(null);
+        assertThat(service.getEmailNotificationRecipient(99L)).isNull();
+
         com.fasterxml.jackson.databind.ObjectMapper failingMapper = mock(com.fasterxml.jackson.databind.ObjectMapper.class);
         when(failingMapper.writeValueAsString(any()))
                 .thenThrow(new com.fasterxml.jackson.core.JsonProcessingException("broken") { });
@@ -607,6 +614,36 @@ class UserServiceTest {
                         org.assertj.core.api.Assertions.tuple(10L, "with avatar",
                                 "https://cdn.example/avatar.png?eo-img.resize=w/64/h/64", "ORG_OWNER"),
                         org.assertj.core.api.Assertions.tuple(30L, "without avatar", null, "ORG_ADMIN"));
+    }
+
+    @Test
+    void shouldResolveDisplayNamesAndSkipAvatarBatchWhenNoOrgHasAvatar() {
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), OrganizationMember.class);
+        assertThat(service.displayNames(null)).isEmpty();
+        assertThat(service.displayNames(List.of())).isEmpty();
+        assertThat(service.displayNames(java.util.Collections.singletonList(null))).isEmpty();
+
+        when(userMapper.selectList(any())).thenReturn(List.of(
+                User.builder().id(1L).nickname("昵称").username("u1").build(),
+                User.builder().id(2L).nickname(" ").username("u2").build(),
+                User.builder().id(3L).nickname("").username("").build()));
+        assertThat(service.displayNames(List.of(1L, 2L, 3L, 4L, 1L)))
+                .containsExactly(
+                        Map.entry(1L, "昵称"),
+                        Map.entry(2L, "u2"),
+                        Map.entry(3L, "3"),
+                        Map.entry(4L, "4"));
+
+        when(organizationMemberMapper.selectList(any())).thenReturn(List.of(
+                OrganizationMember.builder().orgId(10L).orgRole("ORG_OWNER").build(),
+                OrganizationMember.builder().orgId(10L).orgRole("ORG_USER").build()));
+        when(organizationMapper.selectBatchIds(any())).thenReturn(List.of(
+                Organization.builder().id(10L).name("plain").status(Status.ENABLED).build()));
+
+        assertThat(service.getMyOrganizations(1L))
+                .extracting("id", "name", "avatarUrl", "role")
+                .containsExactly(org.assertj.core.api.Assertions.tuple(10L, "plain", null, "ORG_OWNER"));
+        verify(resourceService, never()).getResourceReadUrls(any());
     }
 
     @Test

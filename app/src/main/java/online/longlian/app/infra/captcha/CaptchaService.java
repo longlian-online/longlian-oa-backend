@@ -58,29 +58,44 @@ public class CaptchaService {
     public void verify(CaptchaVerifyParamsBO params) {
         if (!properties.isEnabled()) return;
         JsonNode verdict = requestVerdict(params);
-        JsonNode success = verdict != null && verdict.isObject() ? verdict.get("success") : null;
+        if (verdict == null || !verdict.isObject()) {
+            throw new AppException(ResultCode.CAPTCHA_UNAVAILABLE);
+        }
+        JsonNode success = verdict.get("success");
         if (success == null || !success.isBoolean()) {
             throw new AppException(ResultCode.CAPTCHA_UNAVAILABLE);
         }
         if (!success.booleanValue()) {
-            JsonNode errors = verdict.get("error-codes");
-            if (errors != null && errors.isArray()) {
-                for (JsonNode code : errors) {
-                    if (code.isTextual() && UNAVAILABLE_ERROR_CODES.contains(code.asText())) {
-                        throw new AppException(ResultCode.CAPTCHA_UNAVAILABLE);
-                    }
+            throw rejectedVerdictException(verdict);
+        }
+        verifyVerdictContext(verdict, params);
+    }
+
+    private AppException rejectedVerdictException(JsonNode verdict) {
+        JsonNode errors = verdict.get("error-codes");
+        if (errors != null && errors.isArray()) {
+            for (JsonNode code : errors) {
+                if (code.isTextual() && UNAVAILABLE_ERROR_CODES.contains(code.asText())) {
+                    return new AppException(ResultCode.CAPTCHA_UNAVAILABLE);
                 }
             }
+        }
+        return new AppException(ResultCode.CAPTCHA_INVALID);
+    }
+
+    private void verifyVerdictContext(JsonNode verdict, CaptchaVerifyParamsBO params) {
+        String hostname = textField(verdict, "hostname");
+        String action = textField(verdict, "action");
+        if (hostname == null
+                || !properties.getAllowedHostnames().contains(hostname.toLowerCase(Locale.ROOT))
+                || !params.getAction().getValue().equals(action)) {
             throw new AppException(ResultCode.CAPTCHA_INVALID);
         }
-        JsonNode hostname = verdict.get("hostname");
-        JsonNode action = verdict.get("action");
-        if (hostname == null || !hostname.isTextual()
-                || !properties.getAllowedHostnames().contains(hostname.asText().toLowerCase(Locale.ROOT))
-                || action == null || !action.isTextual()
-                || !params.getAction().getValue().equals(action.asText())) {
-            throw new AppException(ResultCode.CAPTCHA_INVALID);
-        }
+    }
+
+    private static String textField(JsonNode object, String field) {
+        JsonNode node = object.get(field);
+        return node != null && node.isTextual() ? node.asText() : null;
     }
 
     private JsonNode requestVerdict(CaptchaVerifyParamsBO params) {

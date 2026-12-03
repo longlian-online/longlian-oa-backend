@@ -35,36 +35,46 @@ final class ProjectCustomFieldRequirements {
     }
 
     private static Set<String> filledNames(String metadata) {
-        if (metadata == null || metadata.isBlank()) {
+        JsonNode fields = parseFieldsArray(metadata);
+        if (fields == null) {
             return Set.of();
+        }
+        Set<String> names = new HashSet<>();
+        for (JsonNode field : fields) {
+            String name = extractFilledFieldName(field);
+            if (name != null) {
+                names.add(name);
+            }
+        }
+        return names;
+    }
+
+    private static JsonNode parseFieldsArray(String metadata) {
+        if (metadata == null || metadata.isBlank()) {
+            return null;
         }
         JsonNode root;
         try {
             root = OBJECT_MAPPER.readTree(metadata);
         } catch (JsonProcessingException exception) {
-            return Set.of();
+            return null;
         }
         if (root == null || !root.isObject()) {
-            return Set.of();
+            return null;
         }
         JsonNode fields = root.get("fields");
-        if (fields == null || !fields.isArray()) {
-            return Set.of();
+        return fields != null && fields.isArray() ? fields : null;
+    }
+
+    private static String extractFilledFieldName(JsonNode field) {
+        if (!field.isObject()) {
+            return null;
         }
-        Set<String> names = new HashSet<>();
-        for (JsonNode field : fields) {
-            if (!field.isObject()) {
-                continue;
-            }
-            JsonNode nameNode = field.get("name");
-            JsonNode valueNode = field.get("value");
-            if (nameNode == null || !nameNode.isTextual() || valueNode == null || !valueNode.isTextual()) {
-                continue;
-            }
-            if (!valueNode.asText().isBlank()) {
-                names.add(nameNode.asText().trim());
-            }
+        JsonNode nameNode = field.get("name");
+        JsonNode valueNode = field.get("value");
+        if (nameNode == null || !nameNode.isTextual() || valueNode == null || !valueNode.isTextual()) {
+            return null;
         }
-        return names;
+        return valueNode.asText().isBlank() ? null : nameNode.asText().trim();
     }
 }

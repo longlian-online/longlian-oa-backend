@@ -747,6 +747,33 @@ class TaskInstanceCommandHandlerTest {
                 .hasMessageContaining("请先完成前置阶段");
     }
 
+    @Test
+    void shouldHandleDiscardDraftOptionalFileAndMissingTaskNode() {
+        TaskInstance withDraft = TaskInstance.builder().id(1L).draftMetadata("{\"a\":\"1\"}").build();
+        handler.discardDraft(withDraft);
+        verify(taskInstanceMapper).update(isNull(), any());
+
+        TaskInstance missingNodeInstance = TaskInstance.builder().revision(0L)
+                .id(2L).status(TaskInstanceStatus.CLAIMED).assigneeId(10L)
+                .projectId(2L).itemId(3L).itemTaskNodeId(99L).build();
+        when(itemTaskNodeMapper.selectById(99L)).thenReturn(null);
+        assertThatThrownBy(() -> handler.submit(missingNodeInstance, 10L, 5L, Map.of()))
+                .isInstanceOf(AppException.class)
+                .hasMessageContaining("任务节点不存在");
+
+        TaskInstance optionalFileInstance = TaskInstance.builder().revision(0L)
+                .id(3L).status(TaskInstanceStatus.CLAIMED).assigneeId(10L)
+                .projectId(2L).itemId(3L).itemTaskNodeId(4L).build();
+        String schema = "[{\"key\":\"file\",\"label\":\"附件\",\"type\":\"file\",\"required\":false,\"options\":[]}]";
+        when(itemTaskNodeMapper.selectById(4L)).thenReturn(ItemTaskNode.builder().id(4L).sort(1).metaSchema(schema).build());
+        when(taskInstanceMapper.update(isNull(), any())).thenReturn(1);
+        when(taskSubmissionMapper.insert(any(TaskSubmission.class))).thenReturn(1);
+
+        var result = handler.submit(optionalFileInstance, 10L, 5L, Map.of());
+        assertThat(result.getFormFields()).hasSize(1);
+        assertThat(result.getFormFields().get(0)).containsEntry("file", null);
+    }
+
     private TaskInstance pendingProxyInstance() {
         return TaskInstance.builder().revision(0L)
                 .id(1L).status(TaskInstanceStatus.PENDING)
