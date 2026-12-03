@@ -89,8 +89,8 @@ public class TaskAssignApiTest extends BaseApiTest {
         verify(mailUtil).send(argThat(mail -> "assignmember@example.com".equals(mail.receiver())
                 && "任务分配".equals(mail.title())
                 && mail.content().contains("已分配给你，无需手动领取。")
-                && mail.content().contains("type=TASK_ASSIGNED")
-                && mail.content().contains("taskInstanceId=1")));
+                && mail.content().contains("target=/dashboard/planning/")
+                && mail.content().contains("taskInstanceId%3D1")));
     }
 
 

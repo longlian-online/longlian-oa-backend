@@ -2,6 +2,7 @@ package online.longlian.app.service.project;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import online.longlian.app.common.mybatis.OffsetPage;
 import lombok.RequiredArgsConstructor;
@@ -53,7 +54,11 @@ import online.longlian.app.service.organization.OrganizationMembershipService;
 import online.longlian.app.service.project.type.ProjectTypeCustomFormService;
 import online.longlian.app.service.workflow.task.ProjectMemberSubmissionStats;
 import online.longlian.app.usecase.mytask.ClaimedTaskLoadService;
+import online.longlian.app.usecase.notification.InboxNotificationService;
+import online.longlian.app.pojo.bo.notification.NotificationBatchCreateParamsBO;
+import online.longlian.app.pojo.bo.notification.NotificationCreateBO;
 import online.longlian.app.infra.storage.ResourceService;
+import online.longlian.common.enumeration.InboxNotificationKind;
 import online.longlian.common.enumeration.ProjectStatus;
 import online.longlian.common.enumeration.Status;
 import org.springframework.stereotype.Service;
@@ -89,6 +94,7 @@ public class ProjectService {
     private final ProjectMemberSubmissionStats projectMemberSubmissionStats;
     private final DomainEventBus domainEventBus;
     private final UserSummaryResolver userSummaryResolver;
+    private final InboxNotificationService inboxNotificationService;
     private final Clock clock;
 
     public PageResultBO<ProjectMemberResultBO> getProjectMembers(ProjectMemberListParamsBO params) {
@@ -472,6 +478,16 @@ public class ProjectService {
                 .userId(params.getNewLeaderId())
                 .orgId(params.getOrgId())
                 .build());
+        if (!Objects.equals(params.getOperatorId(), params.getNewLeaderId())) {
+            inboxNotificationService.createBatch(new NotificationBatchCreateParamsBO(
+                    params.getOrgId(),
+                    List.of(new NotificationCreateBO(
+                            params.getNewLeaderId(),
+                            InboxNotificationKind.PROJECT_LEADER_TRANSFERRED,
+                            params.getProjectId(),
+                            IdWorker.getId(),
+                            now))));
+        }
     }
 
     public boolean isPlanningManager(Long creatorId, Long userId, Long orgId) {

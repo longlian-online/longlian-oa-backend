@@ -31,6 +31,7 @@ import static org.mockito.Mockito.*;
 class InboxNotificationServiceTest {
     @Mock UserNotificationMapper mapper;
     @Mock NotificationSourceResolver resolver;
+    @Mock CollaborationNotificationRegistry registry;
     @Mock ResourceService resources;
     @Mock InboxEmailOutboxWriter writer;
     final Clock clock = Clock.fixed(Instant.parse("2026-10-22T12:00:00Z"), ZoneOffset.UTC);
@@ -38,7 +39,7 @@ class InboxNotificationServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new InboxNotificationService(mapper, resolver, resources, clock, writer);
+        service = new InboxNotificationService(mapper, resolver, registry, resources, clock, writer);
         com.baomidou.mybatisplus.core.metadata.TableInfoHelper.initTableInfo(
                 new org.apache.ibatis.builder.MapperBuilderAssistant(new com.baomidou.mybatisplus.core.MybatisConfiguration(), ""),
                 UserNotification.class);

@@ -535,8 +535,24 @@ class NotificationApiTest extends BaseApiTest {
     private void status(String token,long org,boolean expected) {authRequest(token,org).get(INBOX+"/status").then().body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.hasUnread",equalTo(expected));}
     private void assertUnavailable(Response response,int index) {
         var notification=response.jsonPath().getMap("data.list["+index+"]");
-        assertThat(notification).containsEntry("source",null).containsEntry("thumbnailUrl",null);
-        assertThat(notification).doesNotContainKeys("content","message","label","targetPath");
+        assertThat(notification)
+                .containsEntry("source",null)
+                .containsEntry("thumbnailUrl",null)
+                .containsEntry("targetPath",null)
+                .containsEntry("message","通知关联内容已不可访问");
+        assertThat(notification).doesNotContainKeys("content");
+    }
+
+    @Test
+    void shouldListCollaborationNotificationKindsWithoutOrgHeader() {
+        authRequest(worker)
+                .get(INBOX + "/collaboration-kinds")
+                .then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.size()", equalTo(7))
+                .body("data.kind", contains("TASK_READY", "ITEM_COMPLETED", "TASK_ASSIGNED",
+                        "JOIN_APPLICATION", "DELETION_REQUEST", "TASK_REJECTED", "PROJECT_LEADER_TRANSFERRED"));
     }
     private List<Response> underFlowLock(List<Supplier<Response>> requests) throws Exception {
         try(Connection blocker=jdbcTemplate.getDataSource().getConnection();var executor=Executors.newVirtualThreadPerTaskExecutor()) {
