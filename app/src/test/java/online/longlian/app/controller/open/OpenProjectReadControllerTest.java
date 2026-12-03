@@ -1,0 +1,100 @@
+package online.longlian.app.controller.open;
+
+import online.longlian.app.common.security.OpenApiPrincipal;
+import online.longlian.app.pojo.bo.project.ProjectAttachmentDownloadResultBO;
+import online.longlian.app.pojo.bo.project.ProjectAttachmentResultBO;
+import online.longlian.app.pojo.bo.project.ProjectDetailResultBO;
+import online.longlian.app.pojo.bo.project.ProjectTypeInfoResultBO;
+import online.longlian.app.pojo.dto.open.OpenProjectItemListDTO;
+import online.longlian.app.pojo.dto.open.OpenProjectMemberListDTO;
+import online.longlian.app.pojo.vo.open.OpenPageVO;
+import online.longlian.app.pojo.vo.open.OpenProjectAttachmentVO;
+import online.longlian.app.pojo.vo.open.OpenProjectDetailVO;
+import online.longlian.app.pojo.vo.open.OpenProjectItemVO;
+import online.longlian.app.pojo.vo.open.OpenProjectMemberVO;
+import online.longlian.app.pojo.vo.open.OpenProjectTypeVO;
+import online.longlian.app.pojo.vo.open.OpenReadUrlVO;
+import online.longlian.app.service.project.ProjectAttachmentService;
+import online.longlian.app.service.project.ProjectService;
+import online.longlian.common.enumeration.ProjectStatus;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class OpenProjectReadControllerTest {
+
+    @Mock
+    private ProjectService projectService;
+    @Mock
+    private ProjectAttachmentService projectAttachmentService;
+    @Mock
+    private OpenProjectMemberService openProjectMemberService;
+    @Mock
+    private OpenProjectItemService openProjectItemService;
+
+    private OpenProjectReadController controller;
+
+    private final OpenApiPrincipal principal = new OpenApiPrincipal(1L, 11L, 22L);
+
+    @BeforeEach
+    void setUp() {
+        controller = new OpenProjectReadController(
+                projectService, projectAttachmentService, openProjectMemberService, openProjectItemService);
+    }
+
+    @Test
+    void shouldDelegateMembersAndItemsDirectlyToOpenServices() {
+        OpenProjectMemberListDTO memberDto = new OpenProjectMemberListDTO();
+        OpenPageVO<OpenProjectMemberVO> expectedMembers = new OpenPageVO<>(List.of(), null, false);
+        when(openProjectMemberService.listProjectMembers(50L, 22L, memberDto)).thenReturn(expectedMembers);
+
+        OpenProjectItemListDTO itemDto = new OpenProjectItemListDTO();
+        OpenPageVO<OpenProjectItemVO> expectedItems = new OpenPageVO<>(List.of(), null, false);
+        when(openProjectItemService.listProjectItems(50L, 22L, itemDto)).thenReturn(expectedItems);
+
+        assertThat(controller.listProjectMembers(principal, 50L, memberDto)).isSameAs(expectedMembers);
+        assertThat(controller.listProjectItems(principal, 50L, itemDto)).isSameAs(expectedItems);
+    }
+
+    @Test
+    void shouldMapProjectDetailTypesAndAttachments() {
+        LocalDateTime now = LocalDateTime.of(2026, 3, 1, 12, 0, 0);
+        when(projectService.getProjectDetail(50L, 11L, 22L)).thenReturn(ProjectDetailResultBO.builder()
+                .id(50L).title("企划").alias("P").coverUrl("https://c").thumbnailUrl("https://t")
+                .typeId(3L).status(ProjectStatus.IN_PROGRESS).description("简介")
+                .isCreator(true).createdAt(now).updatedAt(now).build());
+
+        OpenProjectDetailVO detail = controller.getProjectDetail(principal, 50L);
+        assertThat(detail.getId()).isEqualTo(50L);
+        assertThat(detail.isCreator()).isTrue();
+        assertThat(detail.getStatus()).isEqualTo(ProjectStatus.IN_PROGRESS);
+
+        when(projectService.getProjectTypes(22L)).thenReturn(List.of(
+                ProjectTypeInfoResultBO.builder().id(3L).name("漫画").build()));
+        List<OpenProjectTypeVO> types = controller.listProjectTypes(principal);
+        assertThat(types).containsExactly(new OpenProjectTypeVO(3L, "漫画"));
+
+        when(projectAttachmentService.getProjectAttachments(any())).thenReturn(List.of(
+                ProjectAttachmentResultBO.builder().fileId(90L).fileName("参考.pdf").fileSize(1024L)
+                        .fileMime("application/pdf").uploaderId(11L).uploaderName("甲").createdAt(now).build()));
+        List<OpenProjectAttachmentVO> attachments = controller.listProjectAttachments(principal, 50L);
+        assertThat(attachments).hasSize(1);
+        assertThat(attachments.get(0).getFileId()).isEqualTo(90L);
+        assertThat(attachments.get(0).getName()).isEqualTo("参考.pdf");
+
+        when(projectAttachmentService.getProjectAttachmentDownloadByFileId(any())).thenReturn(
+                ProjectAttachmentDownloadResultBO.builder().readUrl("https://dl").expireAt(1700000L).build());
+        OpenReadUrlVO readUrl = controller.getProjectAttachmentReadUrl(principal, 50L, 90L);
+        assertThat(readUrl).isEqualTo(new OpenReadUrlVO("https://dl", 1700000L));
+    }
+}
