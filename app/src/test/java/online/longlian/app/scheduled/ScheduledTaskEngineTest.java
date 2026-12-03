@@ -335,4 +335,26 @@ class ScheduledTaskEngineTest {
         }
         assertThat(output).contains("等待定时任务完成时被中断");
     }
+
+    @Test
+    void shouldInvokeCallbackOnSmartLifecycleStopAndExposeLifecycleMetadata() {
+        ScheduledTaskEngine engine = new ScheduledTaskEngine(
+                taskScheduler, applicationContext, currentUserContext, taskLogService, lockService, CLOCK);
+        java.util.concurrent.atomic.AtomicBoolean callbackInvoked = new java.util.concurrent.atomic.AtomicBoolean(false);
+
+        assertThat(engine.isAutoStartup()).isTrue();
+        assertThat(engine.getPhase()).isEqualTo(Integer.MAX_VALUE - 100);
+        assertThat(engine.isRunning()).isFalse();
+
+        engine.start();
+        assertThat(engine.isRunning()).isTrue();
+
+        engine.stop(() -> callbackInvoked.set(true));
+
+        assertThat(callbackInvoked).isTrue();
+        assertThat(engine.isRunning()).isFalse();
+        assertThatThrownBy(() -> engine.getTask("missing-task"))
+                .isInstanceOf(online.longlian.app.common.exception.AppException.class)
+                .hasMessageContaining("任务不存在");
+    }
 }
