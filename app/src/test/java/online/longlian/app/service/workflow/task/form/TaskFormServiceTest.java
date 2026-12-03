@@ -101,7 +101,7 @@ class TaskFormServiceTest {
     @Test
     void shouldRejectCorruptedFieldSnapshotsWithoutParserExceptions() {
         String invalidOptions = "[{\"key\":\"pick\",\"label\":\"选择\",\"type\":\"select\",\"required\":false,\"options\":[1]}]";
-        for (String stored : List.of(invalidOptions, "[", "{}", "[{}]")) {
+        for (String stored : java.util.Arrays.asList(null, " ", invalidOptions, "[", "{}", "[{}]", "[] extra")) {
             assertThatThrownBy(() -> service.parseFields(stored)).isInstanceOf(AppException.class);
         }
     }
@@ -122,7 +122,7 @@ class TaskFormServiceTest {
     @Test
     void shouldRejectCorruptedSubmissionSnapshotsWithoutParserExceptions() {
         List<TaskFormFieldBO> fields = List.of(field("title", "text", true));
-        for (String stored : List.of("[]", "{", "{\"title\":123}")) {
+        for (String stored : java.util.Arrays.asList(null, " ", "[]", "{", "{\"title\":\"ok\"} extra", "{\"title\":123}")) {
             assertThatThrownBy(() -> service.parseValues(fields, stored)).isInstanceOf(AppException.class);
         }
     }

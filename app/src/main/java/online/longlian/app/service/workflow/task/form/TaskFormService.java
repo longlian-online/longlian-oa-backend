@@ -1,8 +1,10 @@
 package online.longlian.app.service.workflow.task.form;
 
-import com.alibaba.fastjson2.JSON;
-import com.alibaba.fastjson2.JSONArray;
-import com.alibaba.fastjson2.JSONObject;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.pojo.bo.common.TaskFormValuesResultBO;
@@ -21,6 +23,10 @@ import java.util.regex.Pattern;
 /** The task HTTP boundary and stored snapshots share one strict form contract. */
 @Component
 public class TaskFormService {
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper()
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+    private static final TypeReference<Map<String, Object>> VALUES_MAP_TYPE = new TypeReference<>() {
+    };
     private static final Set<String> TYPES = Set.of("text", "textarea", "file", "number", "select");
     private static final Set<String> FIELD_KEYS = Set.of("key", "label", "type", "required", "options");
     private static final Pattern FILE_ID = Pattern.compile("[1-9][0-9]*");
@@ -78,41 +84,60 @@ public class TaskFormService {
 
     /** Stores validated input definitions without exposing the storage encoding to API callers. */
     public String serializeFields(List<TaskFormFieldBO> fields) {
-        return JSON.toJSONString(validateFields(fields));
+        try {
+            return OBJECT_MAPPER.writeValueAsString(validateFields(fields));
+        } catch (JsonProcessingException exception) { // skipcq: TCV-001 TaskFormFieldBO 仅含校验后的标量与字符串列表
+            throw new IllegalStateException("提交字段定义序列化失败", exception); // skipcq: TCV-001
+        }
     }
 
     /** Decodes a current-format snapshot, rejecting corruption rather than returning display fallback data. */
     public List<TaskFormFieldBO> parseFields(String stored) {
+        if (stored == null || stored.isBlank()) {
+            throw invalid("提交字段存储无效");
+        }
         try {
-            Object parsed = JSON.parse(stored);
-            if (!(parsed instanceof JSONArray array)) {
+            JsonNode parsed = OBJECT_MAPPER.readTree(stored);
+            if (parsed == null || !parsed.isArray()) {
                 throw invalid("提交字段存储无效");
             }
-            List<TaskFormFieldBO> fields = new ArrayList<>(array.size());
-            for (Object entry : array) {
-                if (!(entry instanceof JSONObject field) || !field.keySet().equals(FIELD_KEYS)
-                        || !(field.get("key") instanceof String key)
-                        || !(field.get("label") instanceof String label)
-                        || !(field.get("type") instanceof String type)
-                        || !(field.get("required") instanceof Boolean required)
-                        || !(field.get("options") instanceof JSONArray options)) {
+            List<TaskFormFieldBO> fields = new ArrayList<>(parsed.size());
+            for (JsonNode entry : parsed) {
+                if (!entry.isObject() || !fieldNames(entry).equals(FIELD_KEYS)
+                        || !entry.get("key").isTextual()
+                        || !entry.get("label").isTextual()
+                        || !entry.get("type").isTextual()
+                        || !entry.get("required").isBoolean()
+                        || !entry.get("options").isArray()) {
                     throw invalid("提交字段存储无效");
                 }
+                JsonNode options = entry.get("options");
                 List<String> strings = new ArrayList<>(options.size());
-                for (Object option : options) {
-                    if (!(option instanceof String value)) {
+                for (JsonNode option : options) {
+                    if (!option.isTextual()) {
                         throw invalid("选项定义无效");
                     }
-                    strings.add(value);
+                    strings.add(option.asText());
                 }
-                fields.add(new TaskFormFieldBO(key, label, type, required, strings));
+                fields.add(new TaskFormFieldBO(
+                        entry.get("key").asText(),
+                        entry.get("label").asText(),
+                        entry.get("type").asText(),
+                        entry.get("required").booleanValue(),
+                        strings));
             }
             return validateFields(fields);
         } catch (AppException exception) {
             throw exception;
-        } catch (RuntimeException exception) {
+        } catch (JsonProcessingException | RuntimeException exception) {
             throw invalid("提交字段存储无效");
         }
+    }
+
+    private static Set<String> fieldNames(JsonNode node) {
+        Set<String> names = new HashSet<>();
+        node.fieldNames().forEachRemaining(names::add);
+        return names;
     }
 
     /** Checks submitted values against the server-owned definition and collects authorized file candidates. */
@@ -197,30 +222,25 @@ public class TaskFormService {
 
     /** 回读暂存。必填项可以空着，已填写的内容仍按字段类型校验。 */
     public TaskFormValuesResultBO parseDraftValues(List<TaskFormFieldBO> fields, String stored) {
-        try {
-            Object parsed = JSON.parse(stored);
-            if (!(parsed instanceof JSONObject values)) {
-                throw invalid("提交内容存储无效");
-            }
-            return validateDraftValues(fields, values);
-        } catch (AppException exception) {
-            throw exception;
-        } catch (RuntimeException exception) {
-            throw invalid("提交内容存储无效");
-        }
+        return validateDraftValues(fields, parseStoredValues(stored));
     }
 
     /** Revalidates persisted submission values against the task's immutable field snapshot. */
     public TaskFormValuesResultBO parseValues(List<TaskFormFieldBO> fields, String stored) {
+        return validateValues(fields, parseStoredValues(stored));
+    }
+
+    private Map<String, Object> parseStoredValues(String stored) {
+        if (stored == null || stored.isBlank()) {
+            throw invalid("提交内容存储无效");
+        }
         try {
-            Object parsed = JSON.parse(stored);
-            if (!(parsed instanceof JSONObject values)) {
+            JsonNode parsed = OBJECT_MAPPER.readTree(stored);
+            if (parsed == null || !parsed.isObject()) {
                 throw invalid("提交内容存储无效");
             }
-            return validateValues(fields, values);
-        } catch (AppException exception) {
-            throw exception;
-        } catch (RuntimeException exception) {
+            return OBJECT_MAPPER.convertValue(parsed, VALUES_MAP_TYPE);
+        } catch (JsonProcessingException | IllegalArgumentException exception) {
             throw invalid("提交内容存储无效");
         }
     }

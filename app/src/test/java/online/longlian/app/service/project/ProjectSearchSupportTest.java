@@ -1,18 +1,27 @@
 package online.longlian.app.service.project;
 
-import com.alibaba.fastjson2.JSON;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import online.longlian.app.common.enumeration.SortByTime;
 import online.longlian.app.common.enumeration.SortDirection;
 import online.longlian.app.pojo.bo.project.ProjectListParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectSearchParamsBO;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
+import java.util.stream.StreamSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ProjectSearchSupportTest {
+
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private static final TypeReference<List<Map<String, String>>> TAG_LIST_TYPE = new TypeReference<>() {
+    };
 
     @Test
     void buildParams_preservesFiltersAndEscapesLiteralWildcards() {
@@ -78,13 +87,13 @@ class ProjectSearchSupportTest {
 
     /** 命中项稳定前置，重复路径不重复输出，保留顶层额外字段。 */
     @Test
-    void shouldMoveMatchingTagsStably() {
+    void shouldMoveMatchingTagsStably() throws Exception {
         String result = ProjectSearchSupport.prioritizeMetadata(
                 "{\"note\":\"保留\",\"tags\":[{\"key\":\"作者\",\"value\":\"山田\"},{\"key\":\"系列\",\"value\":\"星海\"},{\"key\":\"语言\",\"value\":\"中文\"},{\"key\":\"系列\",\"value\":\"星海\"}]}",
                 "[\"$.tags[3].value\",\"$.tags[1].value\",\"$.tags[1].value\"]");
-        var object = JSON.parseObject(result);
-        assertThat(object.getString("note")).isEqualTo("保留");
-        assertThat(object.getJSONArray("tags").toJavaList(Map.class)).containsExactly(
+        JsonNode object = OBJECT_MAPPER.readTree(result);
+        assertThat(object.get("note").asText()).isEqualTo("保留");
+        assertThat(OBJECT_MAPPER.convertValue(object.get("tags"), TAG_LIST_TYPE)).containsExactly(
                 Map.of("key", "系列", "value", "星海"),
                 Map.of("key", "系列", "value", "星海"),
                 Map.of("key", "作者", "value", "山田"),
@@ -92,58 +101,83 @@ class ProjectSearchSupportTest {
     }
 
     @Test
-    void shouldMoveKeyAndValueMatchesOnceWhilePreservingTagAttributes() {
+    void shouldMoveKeyAndValueMatchesOnceWhilePreservingTagAttributes() throws Exception {
         String original = "{\"tags\":[{\"key\":\"作者\",\"value\":\"山田\"},{\"key\":\"重点\",\"color\":\"amber\"},{\"key\":\"重点\",\"value\":\"重点\",\"color\":\"rose\"},{\"key\":\"分类\",\"value\":\"重点\"},{\"key\":\"语言\",\"value\":\"中文\"}]}";
         String result = ProjectSearchSupport.prioritizeMetadata(original,
                 "[\"$.tags[3].value\",\"$.tags[2].value\",\"$.tags[2].key\",\"$.tags[1].key\"]");
-        var tags = JSON.parseObject(original).getJSONArray("tags");
-        assertThat(JSON.parseObject(result).getJSONArray("tags"))
+        JsonNode tags = OBJECT_MAPPER.readTree(original).get("tags");
+        assertThat(OBJECT_MAPPER.readTree(result).get("tags"))
                 .containsExactly(tags.get(1), tags.get(2), tags.get(3), tags.get(0), tags.get(4));
     }
 
-    /** 无命中时保留原始 JSON 格式。 */
+    /** 无命中或空输入时保留原始 JSON 格式。 */
     @Test
     void shouldPreserveNonMatchingMetadata() {
         String original = "{ \"tags\": [] }";
         assertThat(ProjectSearchSupport.prioritizeMetadata(original, "[]")).isEqualTo(original);
+        assertThat(ProjectSearchSupport.prioritizeMetadata(original, null)).isEqualTo(original);
+        assertThat(ProjectSearchSupport.prioritizeMetadata(original, " ")).isEqualTo(original);
+        assertThat(ProjectSearchSupport.prioritizeMetadata(null, "[\"$.tags[0].key\"]")).isNull();
+        assertThat(ProjectSearchSupport.prioritizeMetadata("{\"note\":\"x\"}", "[\"$.tags[0].key\"]"))
+                .isEqualTo("{\"note\":\"x\"}");
+    }
+
+    /** 重排 tags 时保留顶层与嵌套显式 null 字段。 */
+    @Test
+    void shouldPreserveExplicitNullFieldsWhenReorderingTags() throws Exception {
+        String original = "{\"note\":null,\"publication\":{\"year\":null},\"tags\":[{\"key\":\"作者\",\"value\":\"山田\"},{\"key\":\"系列\",\"value\":\"星海\"}]}";
+        String result = ProjectSearchSupport.prioritizeMetadata(original, "[\"$.tags[1].value\"]");
+        JsonNode object = OBJECT_MAPPER.readTree(result);
+        assertThat(object.has("note")).isTrue();
+        assertThat(object.get("note").isNull()).isTrue();
+        assertThat(object.get("publication").has("year")).isTrue();
+        assertThat(object.get("publication").get("year").isNull()).isTrue();
+        assertThat(object.get("tags").get(0).get("key").asText()).isEqualTo("系列");
+    }
+
+    @Test
+    void shouldThrowIllegalStateOnCorruptedJsonInPrioritizeMetadata() {
+        assertThatThrownBy(() -> ProjectSearchSupport.prioritizeMetadata("{broken", "[\"$.tags[0].key\"]"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("企划搜索元数据解析失败");
     }
 
     /** 第十项命中不能误将第一项前置。 */
     @Test
-    void shouldNotConfuseTagIndices() {
+    void shouldNotConfuseTagIndices() throws Exception {
         var original = IntStream.rangeClosed(0, 10)
                 .mapToObj(i -> Map.of("key", "tag", "value", Integer.toString(i))).toList();
         String result = ProjectSearchSupport.prioritizeMetadata(
-                JSON.toJSONString(Map.of("tags", original)), "[\"$.tags[10].value\"]");
-        assertThat(JSON.parseObject(result).getJSONArray("tags").stream()
-                .map(tag -> ((com.alibaba.fastjson2.JSONObject) tag).getString("value")))
+                OBJECT_MAPPER.writeValueAsString(Map.of("tags", original)), "[\"$.tags[10].value\"]");
+        assertThat(StreamSupport.stream(OBJECT_MAPPER.readTree(result).get("tags").spliterator(), false)
+                .map(tag -> tag.get("value").asText()))
                 .containsExactly("10", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9");
     }
 
     /** 只命中自定义字段时不改 tags 或 fields 的保存顺序。 */
     @Test
-    void shouldKeepCustomFieldsAndTagOrderWhenOnlyFieldsMatch() {
+    void shouldKeepCustomFieldsAndTagOrderWhenOnlyFieldsMatch() throws Exception {
         String result = ProjectSearchSupport.prioritizeMetadata(
                 "{\"fields\":[{\"name\":\"作者\",\"value\":\"星海\"},{\"name\":\"语言\",\"value\":\"中文\"}],\"tags\":[{\"key\":\"作者\",\"value\":\"山田\"},{\"key\":\"系列\",\"value\":\"星海\"}]}",
                 "[\"$.fields[0].value\"]");
-        var object = JSON.parseObject(result);
-        assertThat(object.getJSONArray("tags").stream()
-                .map(tag -> ((com.alibaba.fastjson2.JSONObject) tag).getString("key")))
+        JsonNode object = OBJECT_MAPPER.readTree(result);
+        assertThat(StreamSupport.stream(object.get("tags").spliterator(), false)
+                .map(tag -> tag.get("key").asText()))
                 .containsExactly("作者", "系列");
-        assertThat(object.getJSONArray("fields").stream()
-                .map(field -> ((com.alibaba.fastjson2.JSONObject) field).getString("name")))
+        assertThat(StreamSupport.stream(object.get("fields").spliterator(), false)
+                .map(field -> field.get("name").asText()))
                 .containsExactly("作者", "语言");
     }
 
     /** tag 前置时自定义字段仍保持原顺序。 */
     @Test
-    void shouldReorderTagsWithoutMovingCustomFields() {
+    void shouldReorderTagsWithoutMovingCustomFields() throws Exception {
         String result = ProjectSearchSupport.prioritizeMetadata(
                 "{\"tags\":[{\"key\":\"作者\",\"value\":\"山田\"},{\"key\":\"系列\",\"value\":\"星海\"}],\"fields\":[{\"name\":\"作者\",\"value\":\"星海\"},{\"name\":\"语言\",\"value\":\"中文\"}]}",
                 "[\"$.tags[1].value\",\"$.fields[0].value\"]");
-        var object = JSON.parseObject(result);
-        assertThat(object.getJSONArray("tags").getJSONObject(0).getString("key")).isEqualTo("系列");
-        assertThat(object.getJSONArray("fields").getJSONObject(0).getString("name")).isEqualTo("作者");
-        assertThat(object.getJSONArray("fields").getJSONObject(1).getString("value")).isEqualTo("中文");
+        JsonNode object = OBJECT_MAPPER.readTree(result);
+        assertThat(object.get("tags").get(0).get("key").asText()).isEqualTo("系列");
+        assertThat(object.get("fields").get(0).get("name").asText()).isEqualTo("作者");
+        assertThat(object.get("fields").get(1).get("value").asText()).isEqualTo("中文");
     }
 }

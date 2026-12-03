@@ -1,8 +1,8 @@
 package online.longlian.app.service.project;
 
-import com.alibaba.fastjson2.JSON;
-import com.alibaba.fastjson2.JSONArray;
-import com.alibaba.fastjson2.JSONObject;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
 
@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Set;
 
 final class ProjectCustomFieldRequirements {
+
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     private ProjectCustomFieldRequirements() {
     }
@@ -33,20 +35,34 @@ final class ProjectCustomFieldRequirements {
     }
 
     private static Set<String> filledNames(String metadata) {
-        Object parsed = JSON.parse(metadata);
-        if (!(parsed instanceof JSONObject object) || !(object.get("fields") instanceof JSONArray fields)) {
+        if (metadata == null || metadata.isBlank()) {
+            return Set.of();
+        }
+        JsonNode root;
+        try {
+            root = OBJECT_MAPPER.readTree(metadata);
+        } catch (JsonProcessingException exception) {
+            return Set.of();
+        }
+        if (root == null || !root.isObject()) {
+            return Set.of();
+        }
+        JsonNode fields = root.get("fields");
+        if (fields == null || !fields.isArray()) {
             return Set.of();
         }
         Set<String> names = new HashSet<>();
-        for (int index = 0; index < fields.size(); index++) {
-            if (!(fields.get(index) instanceof JSONObject field)) {
+        for (JsonNode field : fields) {
+            if (!field.isObject()) {
                 continue;
             }
-            if (!(field.get("name") instanceof String name) || !(field.get("value") instanceof String value)) {
+            JsonNode nameNode = field.get("name");
+            JsonNode valueNode = field.get("value");
+            if (nameNode == null || !nameNode.isTextual() || valueNode == null || !valueNode.isTextual()) {
                 continue;
             }
-            if (!value.isBlank()) {
-                names.add(name.trim());
+            if (!valueNode.asText().isBlank()) {
+                names.add(nameNode.asText().trim());
             }
         }
         return names;

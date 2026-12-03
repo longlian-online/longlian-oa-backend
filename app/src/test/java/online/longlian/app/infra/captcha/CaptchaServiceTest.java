@@ -1,8 +1,9 @@
 package online.longlian.app.infra.captcha;
 
-import com.alibaba.fastjson2.JSON;
-import com.alibaba.fastjson2.JSONObject;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
+import online.longlian.app.common.config.JacksonConfig;
 import online.longlian.app.common.enumeration.CaptchaAction;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.properties.CaptchaProperties;
@@ -28,7 +29,8 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class CaptchaServiceTest {
-    private final AtomicReference<JSONObject> submitted = new AtomicReference<>();
+    private final ObjectMapper objectMapper = JacksonConfig.createObjectMapper();
+    private final AtomicReference<JsonNode> submitted = new AtomicReference<>();
     private HttpServer server;
     private ExecutorService executor;
     private CaptchaProperties properties;
@@ -43,7 +45,7 @@ class CaptchaServiceTest {
         executor = Executors.newVirtualThreadPerTaskExecutor();
         server.setExecutor(executor);
         server.createContext("/siteverify", exchange -> {
-            submitted.set(JSON.parseObject(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
+            submitted.set(objectMapper.readTree(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
             try {
                 if (delay > 0) Thread.sleep(delay);
                 byte[] bytes = response.getBytes(StandardCharsets.UTF_8);
@@ -65,7 +67,7 @@ class CaptchaServiceTest {
         properties.setVerifySecret("private-verify-credential");
         properties.setAllowedHostnames(Set.of("oa.test"));
         properties.validate();
-        service = new CaptchaService(properties);
+        service = new CaptchaService(properties, objectMapper);
     }
 
     @AfterEach
@@ -78,8 +80,9 @@ class CaptchaServiceTest {
     @Test
     void shouldVerifyWithPrivateCredentialAndOmitUnassertedIp() {
         assertThatCode(() -> service.verify(params())).doesNotThrowAnyException();
-        assertThat(submitted.get()).containsEntry("secret", "private-verify-credential")
-                .containsEntry("response", "browser-token").doesNotContainKey("remoteip");
+        assertThat(submitted.get().get("secret").asText()).isEqualTo("private-verify-credential");
+        assertThat(submitted.get().get("response").asText()).isEqualTo("browser-token");
+        assertThat(submitted.get().has("remoteip")).isFalse();
         assertThat(service.getConfig().getServerUrl()).isEqualTo("https://captcha.test");
         assertThat(service.getConfig().getScriptUrl()).isEqualTo("https://captcha.test/fcaptcha.js");
         assertThat(service.getConfig().getSiteKey()).isEqualTo("oa-test");
@@ -89,7 +92,7 @@ class CaptchaServiceTest {
     void shouldBindExplicitVisitorIpWhenEnabled() {
         properties.setBindIp(true);
         assertThatCode(() -> service.verify(params())).doesNotThrowAnyException();
-        assertThat(submitted.get()).containsEntry("remoteip", "192.0.2.5");
+        assertThat(submitted.get().get("remoteip").asText()).isEqualTo("192.0.2.5");
     }
 
     @ParameterizedTest
@@ -106,8 +109,9 @@ class CaptchaServiceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"not-json", "null", "{}", "{\"success\":\"true\"}",
+    @ValueSource(strings = {"not-json", "", "null", "[]", "{}", "{\"success\":\"true\"}",
             "{\"success\":false,\"error-codes\":[\"invalid-input-secret\"]}",
+            "{\"success\":false,\"error-codes\":[\"missing-input-secret\"]}",
             "{\"success\":false,\"error-codes\":[\"internal-error\"]}"})
     void shouldDenyMalformedOrUnavailableVerifier(String verdict) {
         response = verdict;

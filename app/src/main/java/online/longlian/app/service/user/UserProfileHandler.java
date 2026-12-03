@@ -1,8 +1,11 @@
 package online.longlian.app.service.user;
 
-import com.alibaba.fastjson2.JSON;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
@@ -43,11 +46,15 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class UserProfileHandler {
 
+    private static final TypeReference<Map<String, Object>> CONFIG_MAP_TYPE = new TypeReference<>() {
+    };
+
     private final OrganizationMapper organizationMapper;
     private final OrganizationMemberMapper organizationMemberMapper;
     private final ResourceService resourceService;
     private final UserMapper userMapper;
     private final OrganizationMembershipService organizationMembershipService;
+    private final ObjectMapper objectMapper;
 
     UserGetMyInfoResultBO getMyInfo(Long userId) {
         User user = userMapper.selectById(userId);
@@ -71,17 +78,17 @@ public class UserProfileHandler {
         if (user == null) {
             throw new AppException(ResultCode.USER_NOT_EXIT);
         }
-        return new UserConfigResultBO(JSON.parseObject(user.getConfig()));
+        return new UserConfigResultBO(parseConfigMap(user.getConfig()));
     }
 
     void replaceConfig(UserConfigParamsBO params) {
-        if (userMapper.replaceConfig(params.getUserId(), JSON.toJSONString(params.getConfig())) == 0) {
+        if (userMapper.replaceConfig(params.getUserId(), writeConfigJson(params.getConfig())) == 0) {
             throw new AppException(ResultCode.USER_NOT_EXIT);
         }
     }
 
     void patchConfig(UserConfigParamsBO params) {
-        if (userMapper.patchConfig(params.getUserId(), JSON.toJSONString(params.getConfig())) == 0) {
+        if (userMapper.patchConfig(params.getUserId(), writeConfigJson(params.getConfig())) == 0) {
             throw new AppException(ResultCode.USER_NOT_EXIT);
         }
     }
@@ -96,8 +103,37 @@ public class UserProfileHandler {
     }
 
     private boolean emailNotificationsEnabled(User user) {
-        Boolean enabled = JSON.parseObject(user.getConfig()).getBoolean("emailNotificationsEnabled");
-        return !Boolean.FALSE.equals(enabled);
+        String config = user.getConfig();
+        if (config == null || config.isBlank()) {
+            return true;
+        }
+        try {
+            JsonNode root = objectMapper.readTree(config);
+            JsonNode enabled = root != null && root.isObject() ? root.get("emailNotificationsEnabled") : null;
+            return enabled == null || !enabled.isBoolean() || enabled.booleanValue();
+        } catch (JsonProcessingException exception) {
+            return true;
+        }
+    }
+
+    private Map<String, Object> parseConfigMap(String config) {
+        if (config == null || config.isBlank()) {
+            return new LinkedHashMap<>();
+        }
+        try {
+            Map<String, Object> parsed = objectMapper.readValue(config, CONFIG_MAP_TYPE);
+            return parsed != null ? parsed : new LinkedHashMap<>();
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("用户配置解析失败", exception);
+        }
+    }
+
+    private String writeConfigJson(Map<String, Object> config) {
+        try {
+            return objectMapper.writeValueAsString(config);
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("用户配置序列化失败", exception);
+        }
     }
 
     Map<Long, String> displayNames(Collection<Long> userIds) {

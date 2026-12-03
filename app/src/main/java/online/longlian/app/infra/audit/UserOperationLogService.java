@@ -1,6 +1,7 @@
 package online.longlian.app.infra.audit;
 
-import com.alibaba.fastjson2.JSON;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import online.longlian.app.common.exception.AppException;
@@ -23,6 +24,7 @@ public class UserOperationLogService {
 
     private final UserOperationLogMapper userOperationLogMapper;
     private final Clock clock;
+    private final ObjectMapper objectMapper;
 
     @Async("operationLogExecutor")
     public void log(Long userId, Long projectId, Long itemId,
@@ -51,9 +53,17 @@ public class UserOperationLogService {
                 .projectId(projectId)
                 .itemId(itemId)
                 .operationType(operationType)
-                .requestBody(requestBody != null ? JSON.toJSONString(requestBody) : null)
+                .requestBody(requestBody != null ? serializeRequestBody(requestBody) : null)
                 .createdAt(now)
                 .updatedAt(now)
                 .build();
+    }
+
+    private String serializeRequestBody(Object requestBody) {
+        try {
+            return objectMapper.writeValueAsString(requestBody);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("操作日志请求体序列化失败", e);
+        }
     }
 }

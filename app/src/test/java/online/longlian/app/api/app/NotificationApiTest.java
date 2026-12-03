@@ -1,7 +1,7 @@
 package online.longlian.app.api.app;
 
 import io.restassured.response.Response;
-import com.alibaba.fastjson2.JSONObject;
+import com.fasterxml.jackson.databind.JsonNode;
 import online.longlian.app.api.BaseApiTest;
 import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.common.properties.StorageProperties;
@@ -179,9 +179,9 @@ class NotificationApiTest extends BaseApiTest {
         });
         assertThat(rows).extracting(row -> String.valueOf(row.get("dedupe_key")))
                 .containsExactlyInAnyOrderElementsOf(notes.stream().map(note -> String.valueOf(note.get("id"))).toList());
-        assertThat(rows).extracting(row -> payloadOf(row).getString("kind")).containsOnly("TASK_READY");
-        assertThat(rows).extracting(row -> payloadOf(row).getLong("recipientUserId")).containsExactlyInAnyOrder(3L,4L);
-        assertThat(rows).extracting(row -> payloadOf(row).getLong("sourceId")).containsExactlyInAnyOrder(201L,202L);
+        assertThat(rows).extracting(row -> payloadOf(row).get("kind").asText()).containsOnly("TASK_READY");
+        assertThat(rows).extracting(row -> payloadOf(row).get("recipientUserId").asLong()).containsExactlyInAnyOrder(3L,4L);
+        assertThat(rows).extracting(row -> payloadOf(row).get("sourceId").asLong()).containsExactlyInAnyOrder(201L,202L);
     }
 
     @Test
@@ -191,13 +191,13 @@ class NotificationApiTest extends BaseApiTest {
         success(authRequest(next,1).post("/app/task/instance/203/claim"));
         success(submit(next,203));
         var completion=jdbcTemplate.queryForMap("SELECT * FROM user_notification WHERE kind=2");
-        var completed=outbox().stream().filter(row -> "ITEM_COMPLETED".equals(payloadOf(row).getString("kind"))).toList();
+        var completed=outbox().stream().filter(row -> "ITEM_COMPLETED".equals(payloadOf(row).get("kind").asText())).toList();
         assertThat(completed).singleElement().satisfies(row -> {
             assertThat(String.valueOf(row.get("dedupe_key"))).isEqualTo(String.valueOf(completion.get("id")));
-            assertThat(payloadOf(row).getLong("recipientUserId")).isEqualTo(1L);
-            assertThat(payloadOf(row).getLong("sourceId")).isEqualTo(100L);
+            assertThat(payloadOf(row).get("recipientUserId").asLong()).isEqualTo(1L);
+            assertThat(payloadOf(row).get("sourceId").asLong()).isEqualTo(100L);
         });
-        assertThat(completed).extracting(row -> payloadOf(row).getLong("recipientUserId")).doesNotContain(2L);
+        assertThat(completed).extracting(row -> payloadOf(row).get("recipientUserId").asLong()).doesNotContain(2L);
     }
 
     @Test
@@ -285,7 +285,7 @@ class NotificationApiTest extends BaseApiTest {
         success(authRequest(next,1).post("/app/task/instance/203/claim"));
         success(submit(next,203));
         assertThat(count("SELECT COUNT(*) FROM user_notification WHERE kind=2")).isZero();
-        assertThat(outbox().stream().map(row -> payloadOf(row).getString("kind"))).doesNotContain("ITEM_COMPLETED");
+        assertThat(outbox().stream().map(row -> payloadOf(row).get("kind").asText())).doesNotContain("ITEM_COMPLETED");
     }
 
     @Test
@@ -334,7 +334,7 @@ class NotificationApiTest extends BaseApiTest {
                 .post("/app/task/instance/101/reject"));
         var rejected=notifications().stream().filter(row -> ((Number) row.get("kind")).intValue() == 6).toList();
         assertThat(rejected).singleElement().satisfies(row -> assertThat(row.get("recipient_user_id")).isEqualTo(2L));
-        assertThat(outbox().stream().map(row -> payloadOf(row).getString("kind"))).contains("TASK_REJECTED");
+        assertThat(outbox().stream().map(row -> payloadOf(row).get("kind").asText())).contains("TASK_REJECTED");
     }
 
     @Test
@@ -527,10 +527,10 @@ class NotificationApiTest extends BaseApiTest {
     private long submissionId(long instance) {return jdbcTemplate.queryForObject("SELECT id FROM task_submission WHERE task_instance_id=? ORDER BY version_no DESC LIMIT 1",Long.class,instance);}
     private List<Map<String,Object>> notifications() {return jdbcTemplate.queryForList("SELECT * FROM user_notification ORDER BY source_id,trigger_id");}
     private List<Map<String,Object>> outbox() {return jdbcTemplate.queryForList("SELECT * FROM outbox_message ORDER BY id");}
-    private JSONObject payloadOf(Map<String,Object> row) {
+    private JsonNode payloadOf(Map<String,Object> row) {
         Object payload=row.get("payload");
         String json=payload instanceof byte[] bytes ? new String(bytes, java.nio.charset.StandardCharsets.UTF_8) : String.valueOf(payload);
-        return JSONObject.parseObject(json);
+        return readJson(json);
     }
     private void status(String token,long org,boolean expected) {authRequest(token,org).get(INBOX+"/status").then().body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.hasUnread",equalTo(expected));}
     private void assertUnavailable(Response response,int index) {

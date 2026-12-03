@@ -107,7 +107,8 @@ class UserServiceTest {
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), GroupApplication.class);
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), Organization.class);
         UserProfileHandler profileHandler = new UserProfileHandler(
-                organizationMapper, organizationMemberMapper, resourceService, userMapper, organizationMembershipService);
+                organizationMapper, organizationMemberMapper, resourceService, userMapper,
+                organizationMembershipService, online.longlian.app.common.config.JacksonConfig.createObjectMapper());
         UserSecurityHandler securityHandler = new UserSecurityHandler(
                 passwordEncoder, userMapper, otpServiceFactory, sessionService, tokenBlacklistService, openApiKeyService);
         UserOnboardingHandler onboardingHandler = new UserOnboardingHandler(
@@ -160,6 +161,41 @@ class UserServiceTest {
                 .isInstanceOf(AppException.class)
                 .extracting("code")
                 .isEqualTo(ResultCode.USER_NOT_EXIT.getCode());
+    }
+
+    @Test
+    void shouldHandleBlankMalformedAndNullPatchConfigViaJackson() throws Exception {
+        when(userMapper.selectById(1L)).thenReturn(User.builder().id(1L).email("u@example.com").config(" ").build());
+        assertThat(service.getConfig(1L).getConfig()).isEmpty();
+        assertThat(service.getEmailNotificationRecipient(1L).isEmailNotificationsEnabled()).isTrue();
+
+        when(userMapper.selectById(3L)).thenReturn(User.builder().id(3L).email("u3@example.com")
+                .config("{\"theme\":\"dark\"}").build());
+        assertThat(service.getConfig(3L).getConfig()).containsEntry("theme", "dark");
+
+        when(userMapper.selectById(4L)).thenReturn(User.builder().id(4L).email("u4@example.com")
+                .config("null").build());
+        assertThat(service.getConfig(4L).getConfig()).isEmpty();
+
+        when(userMapper.selectById(2L)).thenReturn(User.builder().id(2L).email("u2@example.com").config("{broken").build());
+        assertThat(service.getEmailNotificationRecipient(2L).isEmailNotificationsEnabled()).isTrue();
+        assertThatThrownBy(() -> service.getConfig(2L)).isInstanceOf(IllegalStateException.class);
+
+        when(userMapper.patchConfig(eq(1L), any())).thenReturn(1);
+        java.util.Map<String, Object> patch = new java.util.LinkedHashMap<>();
+        patch.put("theme", null);
+        service.patchConfig(new UserConfigParamsBO(1L, patch));
+        verify(userMapper).patchConfig(1L, "{\"theme\":null}");
+
+        com.fasterxml.jackson.databind.ObjectMapper failingMapper = mock(com.fasterxml.jackson.databind.ObjectMapper.class);
+        when(failingMapper.writeValueAsString(any()))
+                .thenThrow(new com.fasterxml.jackson.core.JsonProcessingException("broken") { });
+        UserProfileHandler failingHandler = new UserProfileHandler(
+                organizationMapper, organizationMemberMapper, resourceService, userMapper,
+                organizationMembershipService, failingMapper);
+        assertThatThrownBy(() -> failingHandler.replaceConfig(new UserConfigParamsBO(1L, Map.of("k", "v"))))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("用户配置序列化失败");
     }
 
     @Test

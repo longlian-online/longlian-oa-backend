@@ -1,6 +1,8 @@
 package online.longlian.app.infra.idempotency;
 
-import com.alibaba.fastjson2.JSON;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
@@ -34,6 +36,7 @@ class IdempotencyService {
 
     private final IdempotencyRecordMapper idempotencyRecordMapper;
     private final Clock clock;
+    private final ObjectMapper objectMapper;
 
     public IdempotencyCheckResultBO check(IdempotencyCheckParamsBO params) {
         IdempotencyRecord record = idempotencyRecordMapper.selectOne(new LambdaQueryWrapper<IdempotencyRecord>()
@@ -51,12 +54,12 @@ class IdempotencyService {
             return new IdempotencyCheckResultBO(IdempotencyCheckOutcome.CONFLICT, null);
         }
         return new IdempotencyCheckResultBO(IdempotencyCheckOutcome.HIT,
-                record.getSnapshot() == null ? null : JSON.parse(record.getSnapshot()));
+                record.getSnapshot() == null ? null : readSnapshot(record.getSnapshot()));
     }
 
     @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
     public void record(IdempotencyRecordParamsBO params) {
-        String snapshotJson = params.resultData() == null ? null : JSON.toJSONString(params.resultData());
+        String snapshotJson = params.resultData() == null ? null : writeSnapshot(params.resultData());
         boolean truncated = snapshotJson != null
                 && snapshotJson.getBytes(StandardCharsets.UTF_8).length > SNAPSHOT_MAX_BYTES;
         IdempotencyRecord record = IdempotencyRecord.builder()
@@ -76,6 +79,23 @@ class IdempotencyService {
         } catch (DuplicateKeyException e) {
             // 并发同键：首笔尚未提交，撞唯一索引，整笔事务随调用方回滚；稍后原样重试即得首次响应
             throw new AppException(ResultCode.OPEN_IDEMPOTENCY_CONFLICT);
+        }
+    }
+
+    private Object readSnapshot(String snapshot) {
+        try {
+            JsonNode node = objectMapper.readTree(snapshot);
+            return node == null || node.isNull() || node.isMissingNode() ? null : node;
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("幂等快照反序列化失败", e);
+        }
+    }
+
+    private String writeSnapshot(Object resultData) {
+        try {
+            return objectMapper.writeValueAsString(resultData);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("幂等快照序列化失败", e);
         }
     }
 }
