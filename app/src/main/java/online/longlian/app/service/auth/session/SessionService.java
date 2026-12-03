@@ -6,30 +6,35 @@ import lombok.extern.slf4j.Slf4j;
 import online.longlian.app.common.constants.RedisConstants;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
-import online.longlian.app.common.security.EmailCodeAuthenticationToken;
-import online.longlian.app.common.security.MyUsernamePasswordAuthenticationToken;
 import online.longlian.app.common.security.UserDetailImpl;
 import online.longlian.app.common.security.UserDetailsServiceImpl;
 import online.longlian.app.common.util.JwtUtil;
+import online.longlian.app.infra.otp.OTPServiceFactory;
+import online.longlian.app.infra.otp.OTPStrategyService;
 import online.longlian.app.pojo.bo.auth.SessionLoginByCodeParamsBO;
 import online.longlian.app.pojo.bo.auth.SessionLoginByPwdParamsBO;
 import online.longlian.app.pojo.bo.auth.SessionLoginResultBO;
 import online.longlian.app.pojo.bo.auth.SessionLogoutParamsBO;
 import online.longlian.app.pojo.bo.auth.SessionRefreshResultBO;
-import online.longlian.app.pojo.bo.common.LoginSessionCacheBO;
-import online.longlian.app.service.auth.TokenBlacklistService;
 import online.longlian.app.pojo.bo.common.DefaultOrganizationResultBO;
-import online.longlian.app.service.organization.OrganizationMembershipService;
+import online.longlian.app.pojo.bo.common.LoginSessionCacheBO;
+import online.longlian.app.pojo.bo.common.OTPUseContextBO;
+import online.longlian.app.pojo.bo.common.OTPValidateContextBO;
+import online.longlian.app.pojo.entity.OneTimePassword;
 import online.longlian.app.service.auth.RefreshSessionStore;
 import online.longlian.app.service.auth.RefreshSessionStore.AccountUnavailableException;
 import online.longlian.app.service.auth.RefreshSessionStore.CreatedRefresh;
 import online.longlian.app.service.auth.RefreshSessionStore.RefreshExchange;
 import online.longlian.app.service.auth.RefreshSessionStore.RefreshStatus;
+import online.longlian.app.service.auth.TokenBlacklistService;
+import online.longlian.app.service.organization.OrganizationMembershipService;
+import online.longlian.common.enumeration.EmailVerifyBusinessType;
+import online.longlian.common.enumeration.OTPType;
 import online.longlian.common.enumeration.TokenType;
 import org.springframework.beans.BeanUtils;
 import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.core.Authentication;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -47,7 +52,8 @@ public class SessionService {
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final TokenBlacklistService tokenBlacklistService;
-    private final AuthenticationManager authenticationManager;
+    private final PasswordEncoder passwordEncoder;
+    private final OTPServiceFactory otpServiceFactory;
     private final RedisTemplate<String, Object> redisTemplate;
     private final JwtUtil jwtUtil;
     private final OrganizationMembershipService organizationMembershipService;
@@ -56,25 +62,30 @@ public class SessionService {
     private final Clock clock;
 
     public SessionLoginResultBO loginByPwd(SessionLoginByPwdParamsBO params) {
-        Authentication authentication =
-                authenticationManager.authenticate(
-                        new MyUsernamePasswordAuthenticationToken(
-                                params.getUsername(),
-                                params.getPassword()
-                        )
-                );
-        return doLogin(authentication);
+        UserDetailImpl userDetail = requireEnabledUser(
+                userDetailsService.loadUserByUsernameOnly(params.getUsername())
+        );
+        if (!passwordEncoder.matches(params.getPassword(), userDetail.getPassword())) {
+            throw new AppException(ResultCode.OPERATION_FAIL, "账号或密码错误");
+        }
+        return doLogin(userDetail);
     }
 
     public SessionLoginResultBO loginByCode(SessionLoginByCodeParamsBO params) {
-        Authentication authentication =
-                authenticationManager.authenticate(
-                        new EmailCodeAuthenticationToken(
-                                params.getEmail(),
-                                params.getCode()
-                        )
-                );
-        return doLogin(authentication);
+        OTPStrategyService otpStrategyService = otpServiceFactory.get(OTPType.EmailVerify);
+        OneTimePassword oneTimePassword = otpStrategyService.getValid(
+                OTPValidateContextBO.builder()
+                        .code(params.getCode())
+                        .target(params.getEmail())
+                        .businessType(EmailVerifyBusinessType.LOGIN)
+                        .build()
+        );
+
+        UserDetailImpl userDetail = requireEnabledUser(
+                userDetailsService.loadUserByEmailOnly(params.getEmail())
+        );
+        otpStrategyService.use(OTPUseContextBO.builder().otpId(oneTimePassword.getId()).build());
+        return doLogin(userDetail);
     }
 
     public void logout(SessionLogoutParamsBO params) {
@@ -119,8 +130,15 @@ public class SessionService {
         redisTemplate.delete(RedisConstants.LOGIN_USER + userId);
     }
 
-    private SessionLoginResultBO doLogin(Authentication authentication) {
-        UserDetailImpl userDetail = (UserDetailImpl) authentication.getPrincipal();
+    private UserDetailImpl requireEnabledUser(UserDetails userDetails) {
+        UserDetailImpl userDetail = (UserDetailImpl) userDetails;
+        if (!userDetail.isEnabled()) {
+            throw new AppException(ResultCode.OPERATION_FAIL, "账号已被禁用");
+        }
+        return userDetail;
+    }
+
+    private SessionLoginResultBO doLogin(UserDetailImpl userDetail) {
         Long userId = userDetail.getId();
         CreatedRefresh created = refreshSessionStore.create(
                 userId,
