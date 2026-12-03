@@ -5,7 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.security.CurrentUserContext;
 import online.longlian.app.common.result.ResultCode;
-import online.longlian.common.service.DistributedLockService;
+import online.longlian.app.infra.lock.LockService;
 import online.longlian.app.common.util.TraceIdUtil;
 import online.longlian.app.pojo.bo.common.ScheduledTaskDefinitionBO;
 import online.longlian.app.infra.scheduled.ScheduledTaskLogService;
@@ -51,7 +51,7 @@ public class ScheduledTaskEngine implements SmartLifecycle {
     private final ApplicationContext applicationContext;
     private final CurrentUserContext currentUserContext;
     private final ScheduledTaskLogService taskLogService;
-    private final DistributedLockService lockService;
+    private final LockService lockService;
     private final Clock clock;
 
     /**

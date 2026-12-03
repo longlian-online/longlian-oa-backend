@@ -2,10 +2,10 @@ package online.longlian.app.scheduled;
 
 import online.longlian.app.pojo.bo.common.ScheduledTaskDefinitionBO;
 import online.longlian.app.common.security.CurrentUserContext;
+import online.longlian.app.infra.lock.LockService;
 import online.longlian.app.infra.scheduled.ScheduledTaskLogService;
 import online.longlian.common.enumeration.ScheduledTaskStatus;
 import online.longlian.common.enumeration.TriggerSource;
-import online.longlian.common.service.DistributedLockService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -53,14 +53,14 @@ class ScheduledTaskEngineTest {
     @Mock
     private ScheduledTaskLogService taskLogService;
     @Mock
-    private DistributedLockService lockService;
+    private LockService lockService;
 
     @Test
     void shouldUseWatchdogLockForScheduledTask() {
         ScheduledTask task = mock(ScheduledTask.class);
         ScheduledTaskDefinitionBO definition = new ScheduledTaskDefinitionBO(
                 "long-running", "执行长时间运行任务", null, false);
-        DistributedLockService.Lock lock = mock(DistributedLockService.Lock.class);
+        LockService.Lock lock = mock(LockService.Lock.class);
         when(task.getDefinition()).thenReturn(definition);
         when(applicationContext.getBeansOfType(ScheduledTask.class)).thenReturn(Map.of("longRunningTask", task));
         when(currentUserContext.requireUserId()).thenReturn(1L);
@@ -145,7 +145,7 @@ class ScheduledTaskEngineTest {
         ScheduledTask task = mock(ScheduledTask.class);
         ScheduledTaskDefinitionBO definition = new ScheduledTaskDefinitionBO(
                 "cron-task", "执行自动调度任务", "0 0/5 * * * ?", true);
-        DistributedLockService.Lock lock = mock(DistributedLockService.Lock.class);
+        LockService.Lock lock = mock(LockService.Lock.class);
         ArgumentCaptor<Runnable> runnableCaptor = ArgumentCaptor.forClass(Runnable.class);
         when(task.getDefinition()).thenReturn(definition);
         when(applicationContext.getBeansOfType(ScheduledTask.class)).thenReturn(Map.of("cronTask", task));
@@ -192,7 +192,7 @@ class ScheduledTaskEngineTest {
         ScheduledTask task = mock(ScheduledTask.class);
         ScheduledTaskDefinitionBO definition = new ScheduledTaskDefinitionBO(
                 "failed-task", "执行失败任务", null, false);
-        DistributedLockService.Lock lock = mock(DistributedLockService.Lock.class);
+        LockService.Lock lock = mock(LockService.Lock.class);
         LocalDateTime executeTime = LocalDateTime.now(CLOCK);
         when(task.getDefinition()).thenReturn(definition);
         when(applicationContext.getBeansOfType(ScheduledTask.class)).thenReturn(Map.of("failedTask", task));
@@ -239,7 +239,7 @@ class ScheduledTaskEngineTest {
         ScheduledTask task = mock(ScheduledTask.class);
         ScheduledTaskDefinitionBO definition = new ScheduledTaskDefinitionBO(
                 "graceful-task", "执行优雅停机任务", null, false);
-        DistributedLockService.Lock lock = mock(DistributedLockService.Lock.class);
+        LockService.Lock lock = mock(LockService.Lock.class);
         when(task.getDefinition()).thenReturn(definition);
         when(applicationContext.getBeansOfType(ScheduledTask.class)).thenReturn(Map.of("gracefulTask", task));
         when(lockService.tryAcquire("scheduled-task:graceful-task", 0, TimeUnit.SECONDS)).thenReturn(lock);
@@ -284,7 +284,7 @@ class ScheduledTaskEngineTest {
         ScheduledTask task = mock(ScheduledTask.class);
         when(task.getDefinition()).thenReturn(new ScheduledTaskDefinitionBO("slow-task", "慢任务", null, false));
         when(applicationContext.getBeansOfType(ScheduledTask.class)).thenReturn(Map.of("slowTask", task));
-        DistributedLockService.Lock lock = mock(DistributedLockService.Lock.class);
+        LockService.Lock lock = mock(LockService.Lock.class);
         when(lockService.tryAcquire("scheduled-task:slow-task", 0, TimeUnit.SECONDS)).thenReturn(lock);
         when(taskLogService.insertRunningLog(eq("slow-task"), any(), eq(TriggerSource.MANUAL), any(), any(), any()))
                 .thenReturn(1L);

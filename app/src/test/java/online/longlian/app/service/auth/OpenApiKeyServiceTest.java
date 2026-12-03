@@ -19,7 +19,6 @@ import online.longlian.app.pojo.entity.OrganizationMember;
 import online.longlian.app.infra.lock.LockService;
 import online.longlian.common.enumeration.OpenApiKeyStatus;
 import online.longlian.common.enumeration.Status;
-import online.longlian.common.service.DistributedLockService;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -67,7 +66,7 @@ class OpenApiKeyServiceTest {
 
     private void lockAvailable() {
         when(lockService.tryAcquireOrThrow(anyString(), anyLong(), anyLong(), any()))
-                .thenReturn(mock(DistributedLockService.Lock.class));
+                .thenReturn(mock(LockService.Lock.class));
     }
 
     private OpenApiKey key(OpenApiKeyStatus status) {
