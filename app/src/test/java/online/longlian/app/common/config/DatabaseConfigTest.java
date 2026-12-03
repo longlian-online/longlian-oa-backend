@@ -73,6 +73,30 @@ class DatabaseConfigTest {
                 });
     }
 
+    /** 测试环境会缓存多个 Spring 上下文，必须限制单池空闲连接数，避免耗尽 MariaDB 默认 max_connections。 */
+    @Test
+    void shouldBoundHikariPoolInTestProfile() throws IOException {
+        List<PropertySource<?>> sources = new YamlPropertySourceLoader()
+                .load("application-test.yml", new ClassPathResource("application-test.yml"));
+
+        assertThat(sources).isNotEmpty();
+        PropertySource<?> source = sources.getFirst();
+        Object minimumIdle = source.getProperty("spring.datasource.hikari.minimum-idle");
+        Object maximumPoolSize = source.getProperty("spring.datasource.hikari.maximum-pool-size");
+        Object idleTimeout = source.getProperty("spring.datasource.hikari.idle-timeout");
+
+        assertThat(minimumIdle).isInstanceOf(Number.class);
+        assertThat(maximumPoolSize).isInstanceOf(Number.class);
+        assertThat(idleTimeout).isInstanceOf(Number.class);
+
+        int minIdle = ((Number) minimumIdle).intValue();
+        int maxPool = ((Number) maximumPoolSize).intValue();
+        long idleTimeoutMs = ((Number) idleTimeout).longValue();
+        assertThat(minIdle).isBetween(0, 2);
+        assertThat(maxPool).isGreaterThan(minIdle).isLessThanOrEqualTo(8);
+        assertThat(idleTimeoutMs).isGreaterThanOrEqualTo(10_000L);
+    }
+
     /** 分页插件必须固定使用 MariaDB 方言，不再保留运行时切换分支。 */
     @Test
     void shouldUseMariaDbPaginationDialect() {
