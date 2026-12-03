@@ -1,10 +1,11 @@
 package online.longlian.app.common.handler;
 
-import com.alibaba.fastjson2.JSON;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.opentelemetry.api.OpenTelemetry;
 import online.longlian.app.common.annotation.NotWrap;
 import online.longlian.app.common.annotation.JsonLongIdString;
 import online.longlian.app.common.annotation.ResponseMessage;
+import online.longlian.app.common.config.JacksonConfig;
 import online.longlian.app.common.metrics.ApiResultMetrics;
 import online.longlian.app.common.metrics.ResultMetricCapture;
 import online.longlian.app.common.result.Result;
@@ -100,11 +101,13 @@ class ResultResponseBodyAdviceTest {
     }
 
     @Test
-    void shouldKeepFastjsonIdAndEnumContracts() {
-        String json = JSON.toJSONString(new SerializationFixture());
+    void shouldKeepJacksonIdEnumAndNullResultContracts() throws Exception {
+        ObjectMapper objectMapper = JacksonConfig.createObjectMapper();
+        String json = objectMapper.writeValueAsString(new SerializationFixture());
 
         assertThat(json).contains("\"id\":\"123\"");
-        assertThat(JSON.toJSONString(ProjectStatus.IN_PROGRESS)).isEqualTo("\"进行中\"");
+        assertThat(objectMapper.writeValueAsString(ProjectStatus.IN_PROGRESS)).isEqualTo("\"进行中\"");
+        assertThat(objectMapper.writeValueAsString(Result.success("已完成"))).contains("\"data\":null");
     }
 
     private MethodParameter methodParameter(String methodName) throws NoSuchMethodException {

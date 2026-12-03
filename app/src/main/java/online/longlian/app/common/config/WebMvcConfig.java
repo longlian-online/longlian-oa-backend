@@ -1,9 +1,6 @@
 package online.longlian.app.common.config;
 
 import lombok.RequiredArgsConstructor;
-import com.alibaba.fastjson2.support.config.FastJsonConfig;
-import com.alibaba.fastjson2.support.spring6.http.converter.FastJsonHttpMessageConverter;
-import online.longlian.app.common.constants.PatternConstants;
 import online.longlian.app.common.interceptor.CaptchaInterceptor;
 import online.longlian.app.common.interceptor.OrganizationScopeInterceptor;
 import online.longlian.app.common.resolver.UserSessionArgumentResolver;
@@ -11,12 +8,10 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.http.converter.StringHttpMessageConverter;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
-import org.springframework.http.MediaType;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 @Configuration
@@ -39,26 +34,25 @@ public class WebMvcConfig implements WebMvcConfigurer {
     }
 
     /**
-     * HTTP JSON 统一使用 Fastjson2，避免同一接口因返回值类型切换序列化实现。
+     * 将 Spring Boot 原生 Jackson 转换器移到 StringHttpMessageConverter 之前，
+     * 保证 Controller 直接返回 String 时可经 ResultResponseBodyAdvice 包装为 JSON Result。
      */
     @Override
     public void extendMessageConverters(List<HttpMessageConverter<?>> converters) {
-        FastJsonHttpMessageConverter fastJsonConverter = new FastJsonHttpMessageConverter();
-        FastJsonConfig fastJsonConfig = new FastJsonConfig();
-        fastJsonConfig.setCharset(StandardCharsets.UTF_8);
-        fastJsonConfig.setDateFormat(PatternConstants.TIME_PATTERN);
-        fastJsonConverter.setFastJsonConfig(fastJsonConfig);
-        fastJsonConverter.setSupportedMediaTypes(List.of(MediaType.APPLICATION_JSON));
-
-        converters.removeIf(converter -> converter instanceof MappingJackson2HttpMessageConverter);
-
+        int stringIndex = -1;
+        int jacksonIndex = -1;
         for (int i = 0; i < converters.size(); i++) {
-            if (converters.get(i) instanceof StringHttpMessageConverter) {
-                // Fastjson2 必须排在 String 转换器前，才能包装原始 String 返回值。
-                converters.add(i, fastJsonConverter);
-                return;
+            HttpMessageConverter<?> converter = converters.get(i);
+            if (stringIndex < 0 && converter instanceof StringHttpMessageConverter) {
+                stringIndex = i;
+            }
+            if (jacksonIndex < 0 && converter instanceof MappingJackson2HttpMessageConverter) {
+                jacksonIndex = i;
             }
         }
-        converters.add(fastJsonConverter);
+        if (stringIndex >= 0 && jacksonIndex > stringIndex) {
+            HttpMessageConverter<?> jacksonConverter = converters.remove(jacksonIndex);
+            converters.add(stringIndex, jacksonConverter);
+        }
     }
 }

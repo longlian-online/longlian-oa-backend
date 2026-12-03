@@ -1,10 +1,11 @@
 package online.longlian.app.common.handler;
 
-import com.alibaba.fastjson2.JSON;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.ServletException;
+import online.longlian.app.common.config.JacksonConfig;
 import online.longlian.app.common.metrics.ApiResultMetrics;
 import online.longlian.app.common.metrics.ResultMetricCapture;
-import online.longlian.app.common.result.Result;
 import online.longlian.app.common.result.ResultCode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,6 +27,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 class AuthenticationResponseHandlerTest {
 
+    private final ObjectMapper objectMapper = JacksonConfig.createObjectMapper();
     private ResultMetricCapture capture;
 
     @BeforeEach
@@ -46,7 +48,7 @@ class AuthenticationResponseHandlerTest {
         request.setServletPath("/mcp");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        new AuthenticationEntryPointImpl(mapping, capture.metrics()).commence(request, response,
+        new AuthenticationEntryPointImpl(mapping, capture.metrics(), objectMapper).commence(request, response,
                 new BadCredentialsException("bad credentials"));
 
         assertThat(response.getStatus()).isEqualTo(401);
@@ -62,7 +64,8 @@ class AuthenticationResponseHandlerTest {
         request.setServletPath("/mcp");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        new AccessDeniedHandlerImpl(capture.metrics()).handle(request, response, new AccessDeniedException("forbidden"));
+        new AccessDeniedHandlerImpl(capture.metrics(), objectMapper).handle(request, response,
+                new AccessDeniedException("forbidden"));
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(response.getContentAsString()).isEmpty();
@@ -76,31 +79,34 @@ class AuthenticationResponseHandlerTest {
         when(mapping.getHandler(request)).thenReturn(null);
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        new AuthenticationEntryPointImpl(mapping, capture.metrics()).commence(request, response,
+        new AuthenticationEntryPointImpl(mapping, capture.metrics(), objectMapper).commence(request, response,
                 new BadCredentialsException("bad credentials"));
 
-        Result<?> result = JSON.parseObject(response.getContentAsString(), Result.class);
-        assertThat(result.getCode()).isEqualTo(ResultCode.NOT_FOUND.getCode());
+        JsonNode result = objectMapper.readTree(response.getContentAsString());
+        assertThat(result.get("code").asInt()).isEqualTo(ResultCode.NOT_FOUND.getCode());
+        assertThat(result.has("data")).isTrue();
+        assertThat(result.get("data").isNull()).isTrue();
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(capture.count(ResultCode.NOT_FOUND.getCode(), ApiResultMetrics.UNMATCHED_ROUTE)).isEqualTo(1);
         assertThat(capture.count(ResultCode.NOT_FOUND.getCode(), "/missing")).isZero();
-
     }
 
     @Test
-    void shouldReturnUnauthorizedAsFastjsonJson() throws Exception {
+    void shouldReturnUnauthorizedAsJacksonJson() throws Exception {
         RequestMappingHandlerMapping mapping = mock(RequestMappingHandlerMapping.class);
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/private/42");
         request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, "/private/{id}");
         when(mapping.getHandler(request)).thenReturn(mock(HandlerExecutionChain.class));
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        new AuthenticationEntryPointImpl(mapping, capture.metrics()).commence(request, response,
+        new AuthenticationEntryPointImpl(mapping, capture.metrics(), objectMapper).commence(request, response,
                 new BadCredentialsException("bad credentials"));
 
-        Result<?> result = JSON.parseObject(response.getContentAsString(), Result.class);
-        assertThat(result.getCode()).isEqualTo(ResultCode.UNAUTHORIZED.getCode());
-        assertThat(result.getMsg()).isEqualTo(ResultCode.UNAUTHORIZED.getMsg());
+        JsonNode result = objectMapper.readTree(response.getContentAsString());
+        assertThat(result.get("code").asInt()).isEqualTo(ResultCode.UNAUTHORIZED.getCode());
+        assertThat(result.get("msg").asText()).isEqualTo(ResultCode.UNAUTHORIZED.getMsg());
+        assertThat(result.has("data")).isTrue();
+        assertThat(result.get("data").isNull()).isTrue();
         assertThat(capture.count(ResultCode.UNAUTHORIZED.getCode(), "/private/{id}")).isEqualTo(1);
         assertThat(capture.count(ResultCode.UNAUTHORIZED.getCode(), "/private/42")).isZero();
     }
@@ -112,24 +118,28 @@ class AuthenticationResponseHandlerTest {
         when(mapping.getHandler(request)).thenThrow(new IllegalStateException("mapping unavailable"));
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        new AuthenticationEntryPointImpl(mapping, capture.metrics()).commence(request, response,
+        new AuthenticationEntryPointImpl(mapping, capture.metrics(), objectMapper).commence(request, response,
                 new BadCredentialsException("bad credentials"));
 
-        Result<?> result = JSON.parseObject(response.getContentAsString(), Result.class);
-        assertThat(result.getCode()).isEqualTo(ResultCode.FAIL.getCode());
+        JsonNode result = objectMapper.readTree(response.getContentAsString());
+        assertThat(result.get("code").asInt()).isEqualTo(ResultCode.FAIL.getCode());
+        assertThat(result.has("data")).isTrue();
+        assertThat(result.get("data").isNull()).isTrue();
         assertThat(capture.count(ResultCode.FAIL.getCode(), ApiResultMetrics.UNMATCHED_ROUTE)).isEqualTo(1);
     }
 
     @Test
-    void shouldReturnAccessDeniedAsFastjsonJson() throws IOException, ServletException {
+    void shouldReturnAccessDeniedAsJacksonJson() throws IOException, ServletException {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/private");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        new AccessDeniedHandlerImpl(capture.metrics()).handle(request, response,
+        new AccessDeniedHandlerImpl(capture.metrics(), objectMapper).handle(request, response,
                 new AccessDeniedException("forbidden"));
 
-        Result<?> result = JSON.parseObject(response.getContentAsString(), Result.class);
-        assertThat(result.getCode()).isEqualTo(ResultCode.UNAUTHORIZED_OPERATION.getCode());
+        JsonNode result = objectMapper.readTree(response.getContentAsString());
+        assertThat(result.get("code").asInt()).isEqualTo(ResultCode.UNAUTHORIZED_OPERATION.getCode());
+        assertThat(result.has("data")).isTrue();
+        assertThat(result.get("data").isNull()).isTrue();
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(capture.count(ResultCode.UNAUTHORIZED_OPERATION.getCode(), ApiResultMetrics.UNMATCHED_ROUTE)).isEqualTo(1);
     }

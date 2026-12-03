@@ -1,9 +1,8 @@
 package online.longlian.app.common.config;
 
-import com.alibaba.fastjson2.support.spring6.http.converter.FastJsonHttpMessageConverter;
 import online.longlian.app.common.resolver.UserSessionArgumentResolver;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.MediaType;
+import org.springframework.http.converter.ByteArrayHttpMessageConverter;
 import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.http.converter.StringHttpMessageConverter;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
@@ -18,19 +17,33 @@ import static org.mockito.Mockito.mock;
 class WebMvcConfigTest {
 
     @Test
-    void shouldUseFastjsonBeforeStringConverter() {
+    void shouldMoveJacksonConverterBeforeStringConverterWhileKeepingByteArrayFirst() {
+        ByteArrayHttpMessageConverter byteArray = new ByteArrayHttpMessageConverter();
+        StringHttpMessageConverter stringConverter = new StringHttpMessageConverter();
+        MappingJackson2HttpMessageConverter jacksonConverter = new MappingJackson2HttpMessageConverter();
         List<HttpMessageConverter<?>> converters = new ArrayList<>(List.of(
-                new StringHttpMessageConverter(),
-                new MappingJackson2HttpMessageConverter()
+                byteArray,
+                stringConverter,
+                jacksonConverter
         ));
 
         new WebMvcConfig(null, null, null).extendMessageConverters(converters);
 
-        assertThat(converters).first().isInstanceOf(FastJsonHttpMessageConverter.class);
-        assertThat(converters).noneMatch(MappingJackson2HttpMessageConverter.class::isInstance);
-        assertThat(converters).anyMatch(StringHttpMessageConverter.class::isInstance);
-        FastJsonHttpMessageConverter fastJson = (FastJsonHttpMessageConverter) converters.get(0);
-        assertThat(fastJson.getSupportedMediaTypes()).containsExactly(MediaType.APPLICATION_JSON);
+        assertThat(converters).containsExactly(byteArray, jacksonConverter, stringConverter);
+    }
+
+    @Test
+    void shouldKeepOrderWhenJacksonAlreadyPrecedesStringConverter() {
+        MappingJackson2HttpMessageConverter jacksonConverter = new MappingJackson2HttpMessageConverter();
+        StringHttpMessageConverter stringConverter = new StringHttpMessageConverter();
+        List<HttpMessageConverter<?>> converters = new ArrayList<>(List.of(
+                jacksonConverter,
+                stringConverter
+        ));
+
+        new WebMvcConfig(null, null, null).extendMessageConverters(converters);
+
+        assertThat(converters).containsExactly(jacksonConverter, stringConverter);
     }
 
     @Test
@@ -44,11 +57,14 @@ class WebMvcConfigTest {
     }
 
     @Test
-    void shouldAppendFastjsonWhenStringConverterIsMissing() {
-        List<HttpMessageConverter<?>> converters = new ArrayList<>();
+    void shouldLeaveConvertersUnchangedWhenStringOrJacksonConverterIsMissing() {
+        List<HttpMessageConverter<?>> empty = new ArrayList<>();
+        new WebMvcConfig(null, null, null).extendMessageConverters(empty);
+        assertThat(empty).isEmpty();
 
-        new WebMvcConfig(null, null, null).extendMessageConverters(converters);
-
-        assertThat(converters).singleElement().isInstanceOf(FastJsonHttpMessageConverter.class);
+        StringHttpMessageConverter stringOnly = new StringHttpMessageConverter();
+        List<HttpMessageConverter<?>> onlyString = new ArrayList<>(List.of(stringOnly));
+        new WebMvcConfig(null, null, null).extendMessageConverters(onlyString);
+        assertThat(onlyString).containsExactly(stringOnly);
     }
 }

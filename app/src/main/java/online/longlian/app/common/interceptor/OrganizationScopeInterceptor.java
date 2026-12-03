@@ -2,7 +2,7 @@ package online.longlian.app.common.interceptor;
 
 import online.longlian.app.common.enumeration.OrganizationRole;
 
-import com.alibaba.fastjson2.JSON;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -42,6 +42,7 @@ public class OrganizationScopeInterceptor implements HandlerInterceptor {
 
     private final OrganizationMembershipService organizationMembershipService;
     private final ApiResultMetrics apiResultMetrics;
+    private final ObjectMapper objectMapper;
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws IOException {
@@ -127,6 +128,6 @@ public class OrganizationScopeInterceptor implements HandlerInterceptor {
         apiResultMetrics.record(request, result.getCode());
         response.setStatus(HttpStatus.OK.value());
         response.setContentType(CommonConstants.CONTENT_TYPE);
-        response.getWriter().write(JSON.toJSONString(result));
+        response.getWriter().write(objectMapper.writeValueAsString(result));
     }
 }
