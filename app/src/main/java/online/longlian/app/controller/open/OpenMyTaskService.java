@@ -1,16 +1,17 @@
 package online.longlian.app.controller.open;
 
+import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
-import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.util.OpenCursorCodec;
+import online.longlian.app.common.util.OpenQuerySupport;
+import online.longlian.app.pojo.bo.open.OpenCursorBO;
 import online.longlian.app.pojo.bo.workflow.mytask.MyTaskKeysetItemBO;
 import online.longlian.app.pojo.bo.workflow.mytask.MyTaskKeysetParamsBO;
 import online.longlian.app.pojo.bo.workflow.mytask.MyTaskKeysetResultBO;
-import online.longlian.app.pojo.bo.open.OpenCursorBO;
-import online.longlian.app.pojo.bo.open.OpenMyTaskBO;
-import online.longlian.app.pojo.bo.open.OpenMyTaskListParamsBO;
-import online.longlian.app.pojo.bo.open.OpenPageResultBO;
+import online.longlian.app.pojo.dto.open.OpenMyTaskListDTO;
+import online.longlian.app.pojo.vo.open.OpenMyTaskVO;
+import online.longlian.app.pojo.vo.open.OpenPageVO;
 import online.longlian.app.usecase.mytask.MyTaskService;
 import org.springframework.stereotype.Service;
 
@@ -33,8 +34,9 @@ public class OpenMyTaskService {
 
     private final MyTaskService myTaskService;
 
-    public OpenPageResultBO<OpenMyTaskBO> listMyTasks(OpenMyTaskListParamsBO params) {
-        OpenCursorBO cursor = params.cursor();
+    public OpenPageVO<OpenMyTaskVO> listMyTasks(Long userId, Long orgId, OpenMyTaskListDTO dto) {
+        OpenCursorBO cursor = OpenQuerySupport.parseCursor(dto.getCursor());
+        int limit = OpenQuerySupport.resolveLimit(dto.getLimit());
         if (cursor != null && cursor.afterUpdatedAtMillis() == null) {
             // 交叉端点的游标缺少时间分量，按参数错误拒绝
             throw new AppException(ResultCode.PARAM_ERROR, "游标格式错误");
@@ -42,20 +44,29 @@ public class OpenMyTaskService {
         LocalDateTime afterClaimedAt = cursor == null ? null : toDateTime(cursor.afterUpdatedAtMillis());
         Long afterInstanceId = cursor == null ? null : cursor.afterId();
         MyTaskKeysetResultBO page = myTaskService.listMyTasksKeyset(new MyTaskKeysetParamsBO(
-                params.userId(), params.orgId(), params.bucket(), afterClaimedAt, afterInstanceId, params.limit()));
-        List<OpenMyTaskBO> items = page.list().stream().map(this::toBO).toList();
+                userId, orgId, dto.getBucket(), afterClaimedAt, afterInstanceId, limit));
+        List<OpenMyTaskVO> items = page.list().stream().map(this::toVO).toList();
         if (!page.hasMore() || page.lastInstanceId() == null) {
-            return new OpenPageResultBO<>(items, null, false);
+            return new OpenPageVO<>(items, null, false);
         }
         String nextCursor = OpenCursorCodec.encode(new OpenCursorBO(
                 page.lastInstanceId(), toMillis(page.lastClaimedAt())));
-        return new OpenPageResultBO<>(items, nextCursor, true);
+        return new OpenPageVO<>(items, nextCursor, true);
     }
 
-    private OpenMyTaskBO toBO(MyTaskKeysetItemBO item) {
-        return new OpenMyTaskBO(item.instanceId(), item.nodeName(), item.itemId(), item.itemTitle(),
-                item.projectId(), item.projectName(), item.taskStatus(), item.revision(),
-                item.claimedAt(), item.bucket());
+    private OpenMyTaskVO toVO(MyTaskKeysetItemBO item) {
+        OpenMyTaskVO vo = new OpenMyTaskVO();
+        vo.setTaskInstanceId(item.instanceId());
+        vo.setNodeName(item.nodeName());
+        vo.setItemId(item.itemId());
+        vo.setItemTitle(item.itemTitle());
+        vo.setProjectId(item.projectId());
+        vo.setProjectName(item.projectName());
+        vo.setTaskStatus(item.taskStatus());
+        vo.setRevision(item.revision());
+        vo.setClaimedAt(item.claimedAt());
+        vo.setBucket(item.bucket());
+        return vo;
     }
 
     private LocalDateTime toDateTime(Long epochMillis) {

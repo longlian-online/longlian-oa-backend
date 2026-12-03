@@ -1,16 +1,17 @@
 package online.longlian.app.controller.open;
 
+import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
-import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.util.OpenCursorCodec;
+import online.longlian.app.common.util.OpenQuerySupport;
+import online.longlian.app.pojo.bo.open.OpenCursorBO;
 import online.longlian.app.pojo.bo.workflow.item.ItemKeysetListParamsBO;
 import online.longlian.app.pojo.bo.workflow.item.ItemKeysetListResultBO;
 import online.longlian.app.pojo.bo.workflow.item.ProjectItemListResultBO;
-import online.longlian.app.pojo.bo.open.OpenCursorBO;
-import online.longlian.app.pojo.bo.open.OpenPageResultBO;
-import online.longlian.app.pojo.bo.open.OpenProjectItemBO;
-import online.longlian.app.pojo.bo.open.OpenProjectItemListParamsBO;
+import online.longlian.app.pojo.dto.open.OpenProjectItemListDTO;
+import online.longlian.app.pojo.vo.open.OpenPageVO;
+import online.longlian.app.pojo.vo.open.OpenProjectItemVO;
 import online.longlian.app.service.workflow.item.ItemService;
 import org.springframework.stereotype.Service;
 
@@ -34,8 +35,11 @@ public class OpenProjectItemService {
 
     private final ItemService itemService;
 
-    public OpenPageResultBO<OpenProjectItemBO> listProjectItems(OpenProjectItemListParamsBO params) {
-        OpenCursorBO cursor = params.cursor();
+    public OpenPageVO<OpenProjectItemVO> listProjectItems(
+            Long projectId, Long orgId, OpenProjectItemListDTO dto) {
+        OpenCursorBO cursor = OpenQuerySupport.parseCursor(dto.getCursor());
+        LocalDateTime updatedSince = OpenQuerySupport.parseUpdatedSince(dto.getUpdatedSince());
+        int limit = OpenQuerySupport.resolveLimit(dto.getLimit());
         if (cursor != null && cursor.afterUpdatedAtMillis() == null) {
             // 交叉端点的游标缺少时间分量，按参数错误拒绝
             throw new AppException(ResultCode.PARAM_ERROR, "游标格式错误");
@@ -43,21 +47,29 @@ public class OpenProjectItemService {
         LocalDateTime afterUpdatedAt = cursor == null ? null : toDateTime(cursor.afterUpdatedAtMillis());
         Long afterId = cursor == null ? null : cursor.afterId();
         ItemKeysetListResultBO page = itemService.listProjectItemsKeyset(new ItemKeysetListParamsBO(
-                params.projectId(), params.orgId(), afterUpdatedAt, afterId, params.updatedSince(), params.limit()));
-        List<OpenProjectItemBO> items = page.list().stream()
-                .map(this::toBO)
+                projectId, orgId, afterUpdatedAt, afterId, updatedSince, limit));
+        List<OpenProjectItemVO> items = page.list().stream()
+                .map(this::toVO)
                 .toList();
         if (!page.hasMore() || page.lastId() == null) {
-            return new OpenPageResultBO<>(items, null, false);
+            return new OpenPageVO<>(items, null, false);
         }
         String nextCursor = OpenCursorCodec.encode(
                 new OpenCursorBO(page.lastId(), toMillis(page.lastUpdatedAt())));
-        return new OpenPageResultBO<>(items, nextCursor, true);
+        return new OpenPageVO<>(items, nextCursor, true);
     }
 
-    private OpenProjectItemBO toBO(ProjectItemListResultBO row) {
-        return new OpenProjectItemBO(row.getId(), row.getTitle(), row.getStatus(), row.getCurrentNodeName(),
-                row.getProgressPercent(), row.getHasSubmissionRecord(), row.getCreatedAt(), row.getUpdatedAt());
+    private OpenProjectItemVO toVO(ProjectItemListResultBO row) {
+        OpenProjectItemVO vo = new OpenProjectItemVO();
+        vo.setId(row.getId());
+        vo.setTitle(row.getTitle());
+        vo.setStatus(row.getStatus() == null ? null : row.getStatus().getDesc());
+        vo.setCurrentNodeName(row.getCurrentNodeName());
+        vo.setProgressPercent(row.getProgressPercent());
+        vo.setHasSubmissionRecord(row.getHasSubmissionRecord());
+        vo.setCreatedAt(row.getCreatedAt());
+        vo.setUpdatedAt(row.getUpdatedAt());
+        return vo;
     }
 
     private LocalDateTime toDateTime(Long epochMillis) {

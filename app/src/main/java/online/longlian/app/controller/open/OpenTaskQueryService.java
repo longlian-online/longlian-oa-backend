@@ -6,15 +6,9 @@ import online.longlian.app.pojo.bo.workflow.task.TaskInstanceDetailParamsBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskInstanceDetailResultBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskSubmissionVersionResultBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskSubmissionVersionsParamsBO;
-import online.longlian.app.pojo.bo.open.OpenSubmissionFieldBO;
-import online.longlian.app.pojo.bo.open.OpenSubmissionFileBO;
-import online.longlian.app.pojo.bo.open.OpenSubmissionVersionBO;
-import online.longlian.app.pojo.bo.open.OpenTaskDetailBO;
-import online.longlian.app.pojo.bo.open.OpenTaskDetailParamsBO;
-import online.longlian.app.pojo.bo.open.OpenTaskParticipantBO;
-import online.longlian.app.pojo.bo.open.OpenTaskSubmissionBO;
-import online.longlian.app.pojo.bo.open.OpenTaskSubmissionsParamsBO;
 import online.longlian.app.pojo.entity.TaskInstance;
+import online.longlian.app.pojo.vo.open.OpenSubmissionVersionVO;
+import online.longlian.app.pojo.vo.open.OpenTaskDetailVO;
 import online.longlian.app.service.workflow.task.TaskInstanceReadSupport;
 import online.longlian.app.service.workflow.task.TaskInstanceService;
 import org.springframework.stereotype.Service;
@@ -31,65 +25,75 @@ public class OpenTaskQueryService {
     private final TaskInstanceService taskInstanceService;
     private final TaskInstanceReadSupport taskInstanceReadSupport;
 
-    public OpenTaskDetailBO getTaskDetail(OpenTaskDetailParamsBO params) {
+    public OpenTaskDetailVO getTaskDetail(Long instanceId, Long orgId) {
         // 不传 userId：开放面详情不返回接取人暂存
         TaskInstanceDetailResultBO detail = taskInstanceService.getTaskInstanceDetail(
                 TaskInstanceDetailParamsBO.builder()
-                        .instanceId(params.instanceId())
-                        .orgId(params.orgId())
+                        .instanceId(instanceId)
+                        .orgId(orgId)
                         .build());
 
-        TaskInstanceReadSupport.TaskMetadata meta = taskInstanceReadSupport.loadTaskMetadata(params.instanceId());
+        TaskInstanceReadSupport.TaskMetadata meta = taskInstanceReadSupport.loadTaskMetadata(instanceId);
         TaskInstance instance = meta.instance();
 
         TaskInstanceDetailResultBO.TaskSummaryResultBO task = detail.getTask();
         TaskInstanceDetailResultBO.TaskSubmissionResultBO submission = detail.getSubmission();
-        return new OpenTaskDetailBO(
-                params.instanceId(),
-                task.name(),
-                task.stage(),
-                meta.slot().slotIndex(),
-                meta.slot().slotTotal(),
-                meta.slot().serialStep(),
-                instance.getItemId(),
-                meta.itemTitle(),
-                instance.getProjectId(),
-                meta.projectTitle(),
-                instance.getStatus(),
-                instance.getRevision(),
-                toParticipant(task.assignee()),
-                new OpenTaskSubmissionBO(
-                        submission.state(), submission.submittedAt(), toFields(submission.fields())),
-                meta.submissionCount());
+
+        OpenTaskDetailVO vo = new OpenTaskDetailVO();
+        vo.setTaskInstanceId(instanceId);
+        vo.setName(task.name());
+        vo.setStage(task.stage());
+        vo.setSlotIndex(meta.slot().slotIndex());
+        vo.setSlotTotal(meta.slot().slotTotal());
+        vo.setSerialStep(meta.slot().serialStep());
+        vo.setItemId(instance.getItemId());
+        vo.setItemTitle(meta.itemTitle());
+        vo.setProjectId(instance.getProjectId());
+        vo.setProjectTitle(meta.projectTitle());
+        vo.setStatus(instance.getStatus());
+        vo.setRevision(instance.getRevision());
+        vo.setAssignee(toAssigneeVO(task.assignee()));
+        vo.setSubmission(new OpenTaskDetailVO.TaskSubmissionVO(
+                submission.state(), submission.submittedAt(), toFieldVOs(submission.fields())));
+        vo.setSubmissionCount(meta.submissionCount());
+        return vo;
     }
 
-    public List<OpenSubmissionVersionBO> listSubmissions(OpenTaskSubmissionsParamsBO params) {
+    public List<OpenSubmissionVersionVO> listSubmissions(Long instanceId, Long orgId) {
         List<TaskSubmissionVersionResultBO> versions = taskInstanceService.listSubmissionVersions(
                 TaskSubmissionVersionsParamsBO.builder()
-                        .instanceId(params.instanceId())
-                        .orgId(params.orgId())
+                        .instanceId(instanceId)
+                        .orgId(orgId)
                         .build());
         return versions.stream()
-                .map(version -> new OpenSubmissionVersionBO(
-                        version.getVersionNo(),
-                        version.getSubmittedAt(),
-                        toParticipant(version.getSubmitter()),
-                        toFields(version.getFields())))
+                .map(this::toVersionVO)
                 .toList();
     }
 
-    private OpenTaskParticipantBO toParticipant(TaskInstanceDetailResultBO.TaskAssigneeResultBO assignee) {
+    private OpenSubmissionVersionVO toVersionVO(TaskSubmissionVersionResultBO version) {
+        OpenSubmissionVersionVO vo = new OpenSubmissionVersionVO();
+        vo.setVersionNo(version.getVersionNo());
+        vo.setSubmittedAt(version.getSubmittedAt());
+        vo.setSubmitter(toSubmitterVO(version.getSubmitter()));
+        vo.setValues(toFieldVOs(version.getFields()));
+        return vo;
+    }
+
+    private OpenTaskDetailVO.TaskAssigneeVO toAssigneeVO(
+            TaskInstanceDetailResultBO.TaskAssigneeResultBO assignee) {
         if (assignee == null) {
             return null;
         }
-        return new OpenTaskParticipantBO(parseUserId(assignee.id()), assignee.nickname());
+        return new OpenTaskDetailVO.TaskAssigneeVO(parseUserId(assignee.id()), assignee.nickname());
     }
 
-    private OpenTaskParticipantBO toParticipant(TaskSubmissionVersionResultBO.TaskParticipantResultBO participant) {
+    private OpenSubmissionVersionVO.SubmitterVO toSubmitterVO(
+            TaskSubmissionVersionResultBO.TaskParticipantResultBO participant) {
         if (participant == null) {
             return null;
         }
-        return new OpenTaskParticipantBO(parseUserId(participant.id()), participant.nickname());
+        return new OpenSubmissionVersionVO.SubmitterVO(
+                parseUserId(participant.id()), participant.nickname());
     }
 
     /** 站内展示层把用户 ID 序列化为字符串以避免大数精度丢失，开放面统一还原为数值。 */
@@ -104,22 +108,26 @@ public class OpenTaskQueryService {
         }
     }
 
-    private List<OpenSubmissionFieldBO> toFields(List<TaskInstanceDetailResultBO.TaskDisplayFieldResultBO> fields) {
+    private List<OpenTaskDetailVO.TaskFieldValueVO> toFieldVOs(
+            List<TaskInstanceDetailResultBO.TaskDisplayFieldResultBO> fields) {
         if (fields == null) {
             return List.of();
         }
-        return fields.stream().<OpenSubmissionFieldBO>map(field -> switch (field) {
-            case TaskInstanceDetailResultBO.TaskTextFieldResultBO text -> new OpenSubmissionFieldBO(
-                    text.key(), text.label(), text.type(), text.text(), null);
-            case TaskInstanceDetailResultBO.TaskFileFieldResultBO file -> new OpenSubmissionFieldBO(
-                    file.key(), file.label(), file.type(), null, toFile(file.file()));
+        return fields.stream().<OpenTaskDetailVO.TaskFieldValueVO>map(field -> switch (field) {
+            case TaskInstanceDetailResultBO.TaskTextFieldResultBO text ->
+                    new OpenTaskDetailVO.TaskFieldValueVO(
+                            text.key(), text.label(), text.type(), text.text(), null);
+            case TaskInstanceDetailResultBO.TaskFileFieldResultBO file ->
+                    new OpenTaskDetailVO.TaskFieldValueVO(
+                            file.key(), file.label(), file.type(), null, toFileVO(file.file()));
         }).toList();
     }
 
-    private OpenSubmissionFileBO toFile(TaskAttachmentResultBO attachment) {
+    private OpenTaskDetailVO.TaskFileValueVO toFileVO(TaskAttachmentResultBO attachment) {
         if (attachment == null) {
             return null;
         }
-        return new OpenSubmissionFileBO(attachment.getId(), attachment.getName(), attachment.getSizeText());
+        return new OpenTaskDetailVO.TaskFileValueVO(
+                attachment.getId(), attachment.getName(), attachment.getSizeText());
     }
 }

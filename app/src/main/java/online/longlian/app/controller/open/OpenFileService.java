@@ -1,11 +1,11 @@
 package online.longlian.app.controller.open;
 
 import lombok.RequiredArgsConstructor;
+import online.longlian.app.infra.storage.ResourceService;
 import online.longlian.app.pojo.bo.common.ResourceCreateParamsBO;
 import online.longlian.app.pojo.bo.common.ResourceCreateResultBO;
-import online.longlian.app.pojo.bo.open.OpenFileCreateParamsBO;
-import online.longlian.app.pojo.bo.open.OpenFileCreateResultBO;
-import online.longlian.app.infra.storage.ResourceService;
+import online.longlian.app.pojo.dto.open.OpenFileCreateDTO;
+import online.longlian.app.pojo.vo.open.OpenFileCreateVO;
 import org.springframework.stereotype.Service;
 
 /**
@@ -22,11 +22,15 @@ public class OpenFileService {
 
     private final ResourceService resourceService;
 
-    public OpenFileCreateResultBO createUpload(OpenFileCreateParamsBO params) {
+    public OpenFileCreateVO createUpload(Long userId, Long orgId, OpenFileCreateDTO dto) {
         ResourceCreateResultBO result = resourceService.create(new ResourceCreateParamsBO(
-                params.userId(), params.orgId(), params.fileName(), params.fileExt(),
-                params.fileSize(), params.fileMime(), UPLOAD_BIZ_TYPE));
-        return new OpenFileCreateResultBO(result.getFileId(), result.getUploadUrl(),
-                result.getStorageType(), result.getContentDisposition());
+                userId, orgId, dto.getFileName(), dto.getFileExt(),
+                dto.getFileSize(), dto.getFileMime(), UPLOAD_BIZ_TYPE));
+        OpenFileCreateVO vo = new OpenFileCreateVO();
+        vo.setFileId(result.getFileId());
+        vo.setUploadUrl(result.getUploadUrl());
+        vo.setStorageType(result.getStorageType());
+        vo.setContentDisposition(result.getContentDisposition());
+        return vo;
     }
 }

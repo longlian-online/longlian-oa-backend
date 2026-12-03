@@ -12,13 +12,10 @@ import online.longlian.app.pojo.bo.workflow.task.TaskInstanceDetailParamsBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskInstanceDetailResultBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskSubmissionVersionResultBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskSubmissionVersionsParamsBO;
-import online.longlian.app.pojo.bo.open.IdempotencyCheckParamsBO;
 import online.longlian.app.pojo.bo.open.OpenCursorBO;
-import online.longlian.app.pojo.bo.open.OpenSubmissionVersionBO;
-import online.longlian.app.pojo.bo.open.OpenTaskDetailBO;
-import online.longlian.app.pojo.bo.open.OpenTaskDetailParamsBO;
-import online.longlian.app.pojo.bo.open.OpenTaskSubmissionBO;
-import online.longlian.app.pojo.bo.open.OpenTaskSubmissionsParamsBO;
+import online.longlian.app.pojo.dto.open.OpenProjectListDTO;
+import online.longlian.app.pojo.vo.open.OpenSubmissionVersionVO;
+import online.longlian.app.pojo.vo.open.OpenTaskDetailVO;
 import online.longlian.app.pojo.entity.Item;
 import online.longlian.app.pojo.entity.ItemTaskNode;
 import online.longlian.app.pojo.entity.Project;
@@ -240,9 +237,9 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
         unclaimed.setSubmission(new TaskInstanceDetailResultBO.TaskSubmissionResultBO("not_submitted", null, null));
         when(taskInstanceService.getTaskInstanceDetail(any(TaskInstanceDetailParamsBO.class))).thenReturn(unclaimed);
 
-        OpenTaskDetailBO detail = service.getTaskDetail(new OpenTaskDetailParamsBO(1L, ORG_ID));
-        assertThat(detail.submission().values()).isEmpty();
-        assertThat(detail.assignee()).isNull();
+        OpenTaskDetailVO detail = service.getTaskDetail(1L, ORG_ID);
+        assertThat(detail.getSubmission().getValues()).isEmpty();
+        assertThat(detail.getAssignee()).isNull();
 
         // 详情：接取人 ID 为空串、文件字段附件缺失
         TaskInstanceDetailResultBO blankAssignee = new TaskInstanceDetailResultBO();
@@ -259,8 +256,8 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
                         new TaskInstanceDetailResultBO.TaskFileFieldResultBO("f2", "附件2", "file", null))));
         when(taskInstanceService.getTaskInstanceDetail(any(TaskInstanceDetailParamsBO.class))).thenReturn(blankAssignee);
 
-        OpenTaskDetailBO withFile = service.getTaskDetail(new OpenTaskDetailParamsBO(1L, ORG_ID));
-        assertThat(withFile.submission().values()).hasSize(3);
+        OpenTaskDetailVO withFile = service.getTaskDetail(1L, ORG_ID);
+        assertThat(withFile.getSubmission().getValues()).hasSize(3);
 
         // 版本列表：无提交人、提交人 ID 为空串
         when(taskInstanceService.listSubmissionVersions(any(TaskSubmissionVersionsParamsBO.class))).thenReturn(List.of(
@@ -270,7 +267,7 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
                 TaskSubmissionVersionResultBO.builder().versionNo(3)
                         .submitter(new TaskSubmissionVersionResultBO.TaskParticipantResultBO("abc", "乱号", null)).build()));
 
-        List<OpenSubmissionVersionBO> versions = service.listSubmissions(new OpenTaskSubmissionsParamsBO(1L, ORG_ID));
+        List<OpenSubmissionVersionVO> versions = service.listSubmissions(1L, ORG_ID);
         assertThat(versions).hasSize(3);
     }
 
@@ -279,13 +276,16 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
         TaskInstanceService taskInstanceService = mock(TaskInstanceService.class);
         OpenTaskQueryService queryService = mock(OpenTaskQueryService.class);
         OpenTaskReadController controller = new OpenTaskReadController(taskInstanceService, queryService);
-        when(queryService.getTaskDetail(any(OpenTaskDetailParamsBO.class))).thenReturn(new OpenTaskDetailBO(
-                1L, "翻译", 1, 1, 1, null, 3L, "项目", 2L, "企划", null, 1L, null,
-                new OpenTaskSubmissionBO("not_submitted", null, null), 0L));
+        OpenTaskDetailVO expected = new OpenTaskDetailVO();
+        expected.setTaskInstanceId(1L);
+        expected.setName("翻译");
+        expected.setSubmission(new OpenTaskDetailVO.TaskSubmissionVO("not_submitted", null, null));
+        when(queryService.getTaskDetail(1L, ORG_ID)).thenReturn(expected);
 
         var vo = controller.getTaskDetail(new OpenApiPrincipal(9L, USER_ID, ORG_ID), 1L);
 
-        assertThat(vo).isNotNull();
+        assertThat(vo).isSameAs(expected);
+        assertThat(vo.getSubmission().getValues()).isEmpty();
     }
 
     @Test
@@ -344,10 +344,11 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
                 "https://example.test/78", ORG_ID, "cover/78"));
         when(resourceService.getResourceReadUrls(anyList())).thenReturn(readUrls);
 
-        var page = service.listProjects(new online.longlian.app.pojo.bo.open.OpenProjectListParamsBO(
-                USER_ID, ORG_ID, 20, null, null));
+        OpenProjectListDTO dto = new OpenProjectListDTO();
+        dto.setLimit(20);
+        var page = service.listProjects(USER_ID, ORG_ID, dto);
 
-        assertThat(page.list()).hasSize(1);
+        assertThat(page.getList()).hasSize(1);
     }
 
     @Test
@@ -367,8 +368,7 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
 
         // 实例存在但项目条目缺失
         when(itemMapper.selectById(3L)).thenReturn(null);
-        assertThatThrownBy(() -> service.claimTask(new online.longlian.app.pojo.bo.open.OpenTaskClaimParamsBO(
-                1L, USER_ID, ORG_ID)))
+        assertThatThrownBy(() -> service.claimTask(1L, USER_ID, ORG_ID))
                 .isInstanceOf(AppException.class)
                 .hasMessageContaining("任务不存在");
 
@@ -377,8 +377,7 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
         when(existingItem.getProjectId()).thenReturn(2L);
         when(itemMapper.selectById(3L)).thenReturn(existingItem);
         when(projectMapper.selectById(2L)).thenReturn(Project.builder().id(2L).orgId(ORG_ID + 1).build());
-        assertThatThrownBy(() -> service.claimTask(new online.longlian.app.pojo.bo.open.OpenTaskClaimParamsBO(
-                1L, USER_ID, ORG_ID)))
+        assertThatThrownBy(() -> service.claimTask(1L, USER_ID, ORG_ID))
                 .isInstanceOf(AppException.class)
                 .hasMessageContaining("任务不存在");
 
@@ -386,8 +385,7 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
         when(projectMapper.selectById(2L)).thenReturn(Project.builder().id(2L).orgId(ORG_ID)
                 .resourceStatus(online.longlian.common.enumeration.Status.ENABLED).build());
         when(taskSubmissionMapper.selectLatestVersionNoForUpdate(1L)).thenReturn(null);
-        assertThatThrownBy(() -> service.submitTask(new online.longlian.app.pojo.bo.open.OpenTaskSubmitParamsBO(
-                1L, USER_ID, ORG_ID, Map.of())))
+        assertThatThrownBy(() -> service.submitTask(1L, USER_ID, ORG_ID, Map.of()))
                 .isInstanceOf(AppException.class)
                 .hasMessageContaining("提交记录缺失");
     }
