@@ -29,6 +29,12 @@
                     COALESCE(JSON_SEARCH(p.metadata COLLATE utf8mb4_unicode_520_ci,
                         'all', #{params.tagMatchPattern}, '!', '$.fields[*].name', '$.fields[*].value'), '[]')
                 ) AS matched_metadata_paths
+                <if test="params.sortByTime != null and params.sortByTime.name() == 'UPDATE'">
+                    , (SELECT MAX(i.created_at) FROM item i WHERE i.project_id = p.id AND i.deleted_at IS NULL) AS latest_item_created_at
+                </if>
+                <if test="params.sortByTime != null and params.sortByTime.name() == 'RECENT_SUBMISSION'">
+                    , (SELECT MAX(s.created_at) FROM task_submission s WHERE s.project_id = p.id AND s.deleted_at IS NULL) AS latest_submission_created_at
+                </if>
             FROM project p
             WHERE p.org_id = #{params.orgId}
                 AND p.resource_status = 1
@@ -46,12 +52,25 @@
             + CASE WHEN alias = #{params.keyword} THEN 10 ELSE 0 END
         ) DESC,
         <choose>
-            <when test="params.sortByTime != null and params.sortByTime.name() == 'UPDATE'">updated_at</when>
-            <otherwise>created_at</otherwise>
-        </choose>
-        <choose>
-            <when test="params.orderDir != null and params.orderDir.name() == 'ASC'">ASC, id ASC</when>
-            <otherwise>DESC, id DESC</otherwise>
+            <when test="params.sortByTime != null and params.sortByTime.name() == 'RECENT_SUBMISSION'">
+                latest_submission_created_at DESC, created_at DESC, id DESC
+            </when>
+            <when test="params.sortByTime != null and params.sortByTime.name() == 'UPDATE'">
+                <choose>
+                    <when test="params.orderDir != null and params.orderDir.name() == 'ASC'">
+                        latest_item_created_at IS NULL ASC, latest_item_created_at ASC, created_at ASC, id ASC
+                    </when>
+                    <otherwise>
+                        latest_item_created_at DESC, created_at DESC, id DESC
+                    </otherwise>
+                </choose>
+            </when>
+            <otherwise>
+                <choose>
+                    <when test="params.orderDir != null and params.orderDir.name() == 'ASC'">created_at ASC, id ASC</when>
+                    <otherwise>created_at DESC, id DESC</otherwise>
+                </choose>
+            </otherwise>
         </choose>
     </select>
 </mapper>

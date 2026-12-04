@@ -19,17 +19,39 @@ public class ProjectQueryBuilder {
                 .eq(Project::getResourceStatus, Status.ENABLED)
                 .eq(typeId != null, Project::getTypeId, typeId);
 
-        if (params.getSortByTime() == SortByTime.UPDATE) {
+        if (params.getSortByTime() == SortByTime.RECENT_SUBMISSION) {
+            // 提交时间是聚合值而非实体字段；固定 SQL 不接受任何用户输入。
+            queryWrapper.last("""
+                    ORDER BY (
+                        SELECT MAX(s.created_at) FROM task_submission s
+                        WHERE s.project_id = project.id AND s.deleted_at IS NULL
+                    ) DESC, project.created_at DESC, project.id DESC
+                    """);
+        } else if (params.getSortByTime() == SortByTime.UPDATE) {
+            // 最近更新以最新项目创建时间为准；固定 SQL 不接受任何用户输入。
             if (params.getOrderDir() == SortDirection.ASC) {
-                queryWrapper.orderByAsc(Project::getUpdatedAt);
+                queryWrapper.last("""
+                        ORDER BY (
+                            SELECT MAX(i.created_at) FROM item i
+                            WHERE i.project_id = project.id AND i.deleted_at IS NULL
+                        ) IS NULL ASC, (
+                            SELECT MAX(i.created_at) FROM item i
+                            WHERE i.project_id = project.id AND i.deleted_at IS NULL
+                        ) ASC, project.created_at ASC, project.id ASC
+                        """);
             } else {
-                queryWrapper.orderByDesc(Project::getUpdatedAt);
+                queryWrapper.last("""
+                        ORDER BY (
+                            SELECT MAX(i.created_at) FROM item i
+                            WHERE i.project_id = project.id AND i.deleted_at IS NULL
+                        ) DESC, project.created_at DESC, project.id DESC
+                        """);
             }
         } else {
             if (params.getOrderDir() == SortDirection.ASC) {
-                queryWrapper.orderByAsc(Project::getCreatedAt);
+                queryWrapper.orderByAsc(Project::getCreatedAt, Project::getId);
             } else {
-                queryWrapper.orderByDesc(Project::getCreatedAt);
+                queryWrapper.orderByDesc(Project::getCreatedAt, Project::getId);
             }
         }
 
