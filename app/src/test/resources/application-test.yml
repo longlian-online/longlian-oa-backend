@@ -13,8 +13,6 @@ longlian:
   web-url: https://oa.test.longlian.online
   captcha:
     enabled: false
-  cache:
-    type: redis
 
 server:
   shutdown: graceful

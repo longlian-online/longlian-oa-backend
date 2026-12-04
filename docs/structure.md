@@ -209,7 +209,7 @@ Mapper 接口位于 `app/src/main/java/online/longlian/app/mapper/`，XML 只放
 - 所有数据库操作收敛在 Mapper 层实现，由 Service 层调用语义化的 Mapper 方法；常规筛选、排序、分页、计数和条件更新优先在 Mapper 接口的 `default` 方法中通过 `LambdaQueryWrapper` / `LambdaUpdateWrapper` 调用 `BaseMapper`，不写 SQL 注解或 XML。Service 层禁止继承 `ServiceImpl` / `IService`，也不得直接构造 Wrapper。
 - 仅当 Wrapper 无法表达时才使用注解或 XML，例如多表关联、窗口函数、JSON 函数、批量 CASE 更新、upsert 或需要包含软删记录。多 statement 或较长 SQL 放 XML，单条较短 SQL 可用注解；同一方法只保留一种实现。
 - 使用注解或 XML 时，在方法注释或 SQL 旁用中文说明不能使用 Wrapper 的原因；参数统一使用 `@Param` 和 `#{}` 绑定，禁止 `${}` 拼接外部输入。
-- XML 语句 id 与接口方法一一对应；生成器按表产出的空 XML 存根保留，仅删除接口方法时同步删除对应语句。
+- XML 语句 id 与接口方法一一对应；仅在存在自定义 XML SQL 时维护对应 XML 文件（生成器默认关闭空 XML 生成），删除接口方法时同步删除对应语句，若文件已无语句则一并删除。
 - Mapper 只读写本实体对应的表。需要其他领域的数据时由所属 Service 提供，不在调用方 Mapper 中拼接对方表。
 - 分页优先使用 MyBatis Plus 的 `Page` 参数；聚合查询无法套用分页插件时，手工分页统一写成 `LIMIT #{size} OFFSET #{offset}`。
 
@@ -262,7 +262,7 @@ Mapper 接口位于 `app/src/main/java/online/longlian/app/mapper/`，XML 只放
 | `application.yml.example` | 部署配置示例 |
 | `application-dev.yml`、`application-local.yml` | 对应环境的配置文件 |
 | `logback-spring.xml` | 日志输出配置 |
-| `mapper/` | MyBatis XML 映射，文件与 Java Mapper 接口同名，当前直接平铺存放 |
+| `mapper/` | 仅存放含自定义 SQL 的 MyBatis XML 映射，文件与 Java Mapper 接口同名，当前直接平铺存放 |
 | `templates/` | 邮件 HTML 模板，当前包含验证码与站内通知邮件模板 |
 
 ## 测试目录

@@ -29,9 +29,6 @@ longlian:
   web-url: http://localhost:5173
   # 站内通知邮件打开统计像素。测试服和正式服不同，未配置则不插入。不把地址写进仓库。
   inbox-notification-pixel-url: ""
-  cache:
-    # redis | local。local 仅适合单机，多实例必须 redis
-    type: redis
   captcha:
     # 先部署 FCaptcha 和携带票据的前端，再设为 true 强制校验。
     enabled: false
