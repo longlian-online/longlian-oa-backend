@@ -17,5 +17,6 @@ public class BaseTaskCreateParamsBO {
     private String name;
     private String description;
     private String icon;
+    private String color;
     private List<TaskFormFieldBO> submitFields;
 }

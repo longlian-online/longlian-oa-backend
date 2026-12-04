@@ -19,6 +19,7 @@ public class BaseTaskListResultBO {
     private String name;
     private String description;
     private String icon;
+    private String color;
     private List<TaskFormFieldBO> submitFields;
     private Integer refCount;
     private Status status;

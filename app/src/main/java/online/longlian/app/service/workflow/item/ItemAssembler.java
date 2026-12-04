@@ -126,6 +126,7 @@ public class ItemAssembler {
         return ProjectItemNodeResultBO.builder()
                 .name(node.getName())
                 .baseTaskIcon(baseTask != null ? baseTask.getIcon() : null)
+                .baseTaskColor(baseTask != null ? baseTask.getColor() : null)
                 .sort(node.getSort())
                 .parallelSort(node.getParallelSort())
                 .state(computeNodeState(instances))

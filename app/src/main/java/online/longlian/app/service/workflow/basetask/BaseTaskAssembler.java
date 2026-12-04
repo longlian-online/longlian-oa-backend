@@ -43,6 +43,7 @@ class BaseTaskAssembler {
                         .name(task.getName())
                         .description(task.getDescription())
                         .icon(task.getIcon())
+                        .color(task.getColor())
                         .submitFields(taskFormService.parseFields(task.getMetaSchema()))
                         .refCount(refCountMap.getOrDefault(task.getId(), 0L).intValue())
                         .status(task.getStatus())

@@ -17,6 +17,7 @@ CREATE TABLE `base_task` (
   `org_id` bigint NOT NULL COMMENT "所属组织ID",
   `name` varchar(100) NOT NULL COMMENT "任务名称（标题）（如：创建/翻译/校对）",
   `icon` varchar(100) NULL COMMENT "Lucide 图标组件名",
+  `color` varchar(16) NULL COMMENT "主题色，空为默认。blue/green/amber/rose/violet/cyan/orange/indigo",
   `description` varchar(500) NULL DEFAULT "" COMMENT "任务说明（简介）",
   `meta_schema` json NULL COMMENT "元数据字段定义(JSON数组)",
   `status` tinyint NOT NULL DEFAULT 1 COMMENT "状态 1-启用 0-禁用",

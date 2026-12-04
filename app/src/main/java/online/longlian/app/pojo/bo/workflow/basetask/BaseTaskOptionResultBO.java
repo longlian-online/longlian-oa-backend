@@ -6,6 +6,7 @@ public record BaseTaskOptionResultBO(
         Long id,
         String name,
         String icon,
+        String color,
         String description,
         Status status) {
 }

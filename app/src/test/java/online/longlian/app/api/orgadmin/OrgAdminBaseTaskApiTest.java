@@ -19,7 +19,9 @@ public class OrgAdminBaseTaskApiTest extends BaseApiTest {
     void shouldUpdateDisabledBaseTaskAndClearOptionalFields() {
         String token = createEditingAdmin();
         String taskId = createAtomicTask(token, Map.of("name", "翻译", "description", "旧说明",
-                "icon", "Languages", "submitFields", List.of(field("content", "原文"))));
+                "icon", "Languages", "color", "blue", "submitFields", List.of(field("content", "原文"))));
+        authRequest(token).body(Map.of()).post("/orgadmin/task/base/list").then()
+                .body("data.list[0].color", equalTo("blue"));
         authRequest(token).body(Map.of("status", "DISABLED"))
                 .patch("/orgadmin/task/base/" + taskId + "/status").then().body("code", equalTo(ResultCode.SUCCESS.getCode()));
 
@@ -31,6 +33,7 @@ public class OrgAdminBaseTaskApiTest extends BaseApiTest {
                 .body("data.list[0].name", equalTo("译制"))
                 .body("data.list[0].description", nullValue())
                 .body("data.list[0].icon", nullValue())
+                .body("data.list[0].color", nullValue())
                 .body("data.list[0].submitFields", empty())
                 .body("data.list[0].status", equalTo("DISABLED"));
     }

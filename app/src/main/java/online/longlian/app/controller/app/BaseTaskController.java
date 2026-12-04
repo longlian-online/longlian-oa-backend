@@ -33,7 +33,7 @@ public class BaseTaskController {
             @UserSession(OrganizationDeclaration.REQUIRED) SessionContext sessionContext) {
         return baseTaskService.listEnabledOptions(sessionContext.orgId()).stream()
                 .map(task -> new BaseTaskOptionVO(
-                        task.id(), task.name(), task.icon(), task.description(), task.status()))
+                        task.id(), task.name(), task.icon(), task.color(), task.description(), task.status()))
                 .toList();
     }
 }

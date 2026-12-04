@@ -21,6 +21,9 @@ public class BaseTaskOptionVO {
     @Schema(description = "Lucide 图标组件名")
     private String icon;
 
+    @Schema(description = "主题色，空为默认。blue、green、amber、rose、violet、cyan、orange、indigo")
+    private String color;
+
     @Schema(description = "任务说明")
     private String description;
 

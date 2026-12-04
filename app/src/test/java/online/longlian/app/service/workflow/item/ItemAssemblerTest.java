@@ -61,7 +61,7 @@ class ItemAssemblerTest {
                 ItemTaskNode.builder().id(10L).itemId(1L).baseTaskId(100L).name("锁定").sort(1).parallelSort(1).build()));
         when(taskInstanceMapper.selectList(any())).thenReturn(List.of());
         when(baseTaskMapper.selectBatchIds(List.of(100L))).thenReturn(List.of(
-                BaseTask.builder().id(100L).name("翻译").icon("Languages").build()));
+                BaseTask.builder().id(100L).name("翻译").icon("Languages").color("violet").build()));
 
         List<ProjectItemListResultBO> result = assembler.assembleList(List.of(
                 Item.builder().id(1L).title("项目").build()));
@@ -71,6 +71,7 @@ class ItemAssemblerTest {
                     assertThat(node.getState()).isEqualTo(ItemNodeState.LOCKED);
                     assertThat(node.getTaskStatus()).isNull();
                     assertThat(node.getBaseTaskIcon()).isEqualTo("Languages");
+                    assertThat(node.getBaseTaskColor()).isEqualTo("violet");
                 }));
     }
 

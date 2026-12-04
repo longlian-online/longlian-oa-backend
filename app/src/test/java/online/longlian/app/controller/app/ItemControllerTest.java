@@ -37,6 +37,7 @@ class ItemControllerTest {
         ProjectItemNodeResultBO nodeBO = ProjectItemNodeResultBO.builder()
                 .name("嵌字")
                 .baseTaskIcon("Type")
+                .baseTaskColor("cyan")
                 .sort(1)
                 .parallelSort(0)
                 .state(ItemNodeState.IN_PROGRESS)
@@ -63,6 +64,7 @@ class ItemControllerTest {
                 assertThat(item.getNodes()).singleElement().satisfies(node -> {
                     assertThat(node.getName()).isEqualTo("嵌字");
                     assertThat(node.getBaseTaskIcon()).isEqualTo("Type");
+                    assertThat(node.getBaseTaskColor()).isEqualTo("cyan");
                     assertThat(node.getTaskStatus()).isEqualTo(TaskInstanceStatus.CLAIMED);
                 }));
     }
