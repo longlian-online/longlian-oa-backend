@@ -20,7 +20,7 @@
         </if>
     </sql>
 
-    <select id="selectPlazaProjectSummaries" resultType="online.longlian.app.pojo.bo.app.taskplaza.PlazaProjectSummaryBO">
+    <select id="selectPlazaProjectSummaries" resultType="online.longlian.app.pojo.bo.workflow.plaza.PlazaProjectSummaryBO">
         SELECT p.id AS projectId,
                p.title AS title,
                pt.name AS typeName,
@@ -92,8 +92,52 @@
         </if>
     </select>
 
+    <!--
+      开放面任务广场：按企划 (updated_at, id) 键集升序的企划聚合行。
+      键集条件放在 WHERE：p.updated_at/p.id 不参与聚合，直接过滤即可。
+    -->
+    <select id="selectPlazaProjectSummariesKeyset" resultType="online.longlian.app.pojo.bo.workflow.plaza.PlazaProjectSummaryBO">
+        SELECT p.id AS projectId,
+               p.title AS title,
+               pt.name AS typeName,
+               p.cover_file_id AS coverFileId,
+               p.thumbnail_file_id AS thumbnailFileId,
+               p.updated_at AS updatedAt,
+               COUNT(ti.id) AS pendingCount,
+               COUNT(DISTINCT ti.item_id) AS itemCount
+        FROM task_instance ti
+        JOIN item_task_node n ON n.id = ti.item_task_node_id AND n.deleted_at IS NULL
+        JOIN item i ON i.id = ti.item_id AND i.deleted_at IS NULL
+        JOIN project p ON p.id = ti.project_id AND p.deleted_at IS NULL
+            AND p.resource_status = 1 AND p.status = 1
+        LEFT JOIN project_type pt ON pt.id = p.type_id AND pt.deleted_at IS NULL
+        <include refid="currentStageJoin"/>
+        WHERE ti.deleted_at IS NULL
+          AND ti.status = 1
+          AND ti.assignee_id IS NULL
+          AND p.org_id = #{params.orgId}
+        <if test="params.baseTaskId != null">
+            AND n.base_task_id = #{params.baseTaskId}
+        </if>
+        <if test="params.typeId != null">
+            AND p.type_id = #{params.typeId}
+        </if>
+        <if test="params.matchPattern != null">
+            AND (p.title LIKE #{params.matchPattern} ESCAPE '!'
+              OR i.title LIKE #{params.matchPattern} ESCAPE '!'
+              OR n.name LIKE #{params.matchPattern} ESCAPE '!')
+        </if>
+        <if test="afterUpdatedAt != null">
+            AND (p.updated_at &gt; #{afterUpdatedAt}
+              OR (p.updated_at = #{afterUpdatedAt} AND p.id &gt; #{afterProjectId}))
+        </if>
+        GROUP BY p.id, p.title, pt.name, p.cover_file_id, p.thumbnail_file_id, p.updated_at
+        ORDER BY p.updated_at ASC, p.id ASC
+        LIMIT #{size}
+    </select>
+
     <!-- 同阶段的其它槽位必须保留：先计算槽位编号和数量，再按任务类型过滤。 -->
-    <select id="selectPlazaTaskRows" resultType="online.longlian.app.pojo.bo.app.taskplaza.PlazaTaskRowBO">
+    <select id="selectPlazaTaskRows" resultType="online.longlian.app.pojo.bo.workflow.plaza.PlazaTaskRowBO">
         SELECT ti.id AS instanceId,
                ti.project_id AS projectId,
                ti.item_id AS itemId,
@@ -132,7 +176,7 @@
       我的待办候选：状态码 task_instance 2-CLAIMED；排除已删除项目；
       project resource_status 1-ENABLED。前置分组不在此处判定，见 StageUnlockPolicy。
     -->
-    <select id="selectMyClaimedTasks" resultType="online.longlian.app.pojo.bo.app.mytask.MyTaskRowBO">
+    <select id="selectMyClaimedTasks" resultType="online.longlian.app.pojo.bo.workflow.mytask.MyTaskRowBO">
         SELECT ti.id AS instanceId,
                ti.item_id AS itemId,
                ti.project_id AS projectId,
@@ -141,6 +185,7 @@
                n.name AS nodeName,
                n.id AS nodeId,
                n.sort AS stageSort,
+               ti.revision AS revision,
                ti.claimed_at AS claimedAt
         FROM task_instance ti
         JOIN item_task_node n ON n.id = ti.item_task_node_id AND n.deleted_at IS NULL
@@ -165,7 +210,7 @@
       与我的待办一致，仅返回启用企划（resource_status 1）上的任务；列表与数量共用该筛选。
       已删除的企划、项目、节点不返回。
     -->
-    <select id="selectClaimedTasksByAssignees" resultType="online.longlian.app.pojo.bo.app.mytask.ClaimedTaskLoadRowBO">
+    <select id="selectClaimedTasksByAssignees" resultType="online.longlian.app.pojo.bo.workflow.mytask.ClaimedTaskLoadRowBO">
         SELECT ti.id AS instanceId,
                ti.assignee_id AS assigneeId,
                ti.item_id AS itemId,
@@ -189,7 +234,7 @@
     </select>
 
     <!-- 节点完成：存在未删除实例且全部为 COMPLETED(3)，与前端节点 taskStatus 口径一致 -->
-    <select id="selectItemStageNodeStatuses" resultType="online.longlian.app.pojo.bo.app.taskinstance.ItemStageNodeStatusBO">
+    <select id="selectItemStageNodeStatuses" resultType="online.longlian.app.pojo.bo.workflow.task.ItemStageNodeStatusBO">
         SELECT n.item_id AS itemId,
                n.id AS nodeId,
                n.name AS nodeName,

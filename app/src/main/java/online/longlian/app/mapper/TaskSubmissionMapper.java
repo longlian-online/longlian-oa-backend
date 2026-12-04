@@ -1,8 +1,9 @@
 package online.longlian.app.mapper;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import online.longlian.app.pojo.entity.TaskSubmission;
-import online.longlian.app.pojo.bo.app.projectworkshop.ProjectLatestSubmissionBO;
+import online.longlian.app.pojo.bo.project.workshop.ProjectLatestSubmissionBO;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Select;
@@ -19,6 +20,21 @@ import java.util.List;
  */
 @Mapper
 public interface TaskSubmissionMapper extends BaseMapper<TaskSubmission> {
+
+    default long countByTaskInstanceId(Long taskInstanceId) {
+        Long count = selectCount(new LambdaQueryWrapper<TaskSubmission>()
+                .eq(TaskSubmission::getTaskInstanceId, taskInstanceId));
+        return count == null ? 0L : count;
+    }
+
+    default Integer selectLatestVersionNoForUpdate(Long taskInstanceId) {
+        TaskSubmission latest = selectOne(new LambdaQueryWrapper<TaskSubmission>()
+                .select(TaskSubmission::getVersionNo)
+                .eq(TaskSubmission::getTaskInstanceId, taskInstanceId)
+                .orderByDesc(TaskSubmission::getVersionNo)
+                .last("LIMIT 1 FOR UPDATE"));
+        return latest == null ? null : latest.getVersionNo();
+    }
 
     // 删除保护按“曾提交过”判断，必须包含软删记录；BaseMapper 的逻辑删除过滤无法表达该查询。
     @Select("""

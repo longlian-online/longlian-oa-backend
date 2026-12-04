@@ -30,7 +30,7 @@ public class AdminOrganizationApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.list", notNullValue())
                 .body("data.total", greaterThanOrEqualTo(2));
     }
@@ -55,7 +55,7 @@ public class AdminOrganizationApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.list", notNullValue());
     }
 
@@ -74,7 +74,7 @@ public class AdminOrganizationApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.list", hasSize(0))
                 .body("data.total", equalTo(0));
     }
@@ -94,7 +94,7 @@ public class AdminOrganizationApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("msg", equalTo("生成成功"))
                 .body("data.inviteCode", notNullValue())
                 .body("data.expireAt", notNullValue());
@@ -131,7 +131,7 @@ public class AdminOrganizationApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("msg", equalTo("ok"));
     }
 
@@ -156,7 +156,7 @@ public class AdminOrganizationApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("msg", equalTo("ok"));
     }
 
@@ -330,7 +330,7 @@ public class AdminOrganizationApiTest extends BaseApiTest {
                 .queryParam("orgName", "'\"; DROP TABLE--")
                 .get("/admin/organizations/");
 
-        response.then().statusCode(200).body("code", equalTo(0));
+        response.then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode()));
 
         jdbcTemplate.queryForObject("SELECT COUNT(*) FROM organization WHERE id = 15", Integer.class);
     }
@@ -346,6 +346,6 @@ public class AdminOrganizationApiTest extends BaseApiTest {
         Response response = authRequest(token)
                 .get("/admin/organizations/");
 
-        response.then().statusCode(200).body("code", equalTo(0)).body("data.list", notNullValue());
+        response.then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.list", notNullValue());
     }
 }

@@ -1,19 +1,19 @@
 package online.longlian.app.controller.app;
 
 import online.longlian.app.common.resolver.SessionContext;
-import online.longlian.app.pojo.bo.app.taskplaza.PlazaProjectGroupResultBO;
-import online.longlian.app.pojo.bo.app.taskplaza.PlazaTaskResultBO;
+import online.longlian.app.pojo.bo.workflow.plaza.PlazaProjectGroupResultBO;
+import online.longlian.app.pojo.bo.workflow.plaza.PlazaTaskResultBO;
 import online.longlian.app.pojo.bo.common.PageResultBO;
 import online.longlian.app.pojo.dto.app.TaskPlazaListDTO;
-import online.longlian.app.pojo.bo.app.taskinstance.TaskAttachmentResultBO;
-import online.longlian.app.pojo.bo.app.taskinstance.TaskInstanceDetailResultBO;
-import online.longlian.app.pojo.bo.app.taskinstance.TaskSubmissionVersionResultBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskAttachmentResultBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskInstanceDetailResultBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskSubmissionVersionResultBO;
 import online.longlian.app.pojo.vo.app.TaskInstanceDetailVO;
 import online.longlian.app.pojo.vo.app.TaskSubmissionVersionVO;
-import online.longlian.app.service.app.mytask.MyTaskService;
-import online.longlian.app.service.app.taskinstance.TaskInstanceService;
-import online.longlian.app.service.app.taskplaza.TaskPlazaService;
-import online.longlian.app.service.orgadmin.basetask.BaseTaskService;
+import online.longlian.app.usecase.mytask.MyTaskService;
+import online.longlian.app.service.workflow.task.TaskInstanceService;
+import online.longlian.app.usecase.taskplaza.TaskPlazaService;
+import online.longlian.app.service.workflow.basetask.BaseTaskService;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDateTime;

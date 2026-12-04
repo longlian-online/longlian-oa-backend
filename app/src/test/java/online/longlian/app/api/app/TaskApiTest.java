@@ -38,7 +38,7 @@ public class TaskApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data", notNullValue())
                 .body("data[0].nodes", hasSize(1))
                 .body("data[0].nodes[0].baseTaskId", equalTo("1"))
@@ -119,7 +119,7 @@ public class TaskApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data", notNullValue());
     }
 
@@ -195,7 +195,7 @@ public class TaskApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.task.id", equalTo("1"))
                 .body("data.task.name", equalTo("节点1"))
                 .body("data.task.stage", equalTo(1))
@@ -278,7 +278,7 @@ public class TaskApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0));
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
     }
 
     /**
@@ -354,7 +354,7 @@ public class TaskApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0));
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
     }
 
     /**
@@ -429,7 +429,7 @@ public class TaskApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0));
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
     }
 
     /**
@@ -524,7 +524,7 @@ public class TaskApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0));
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
     }
 
     /**
@@ -669,7 +669,7 @@ public class TaskApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0));
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
         assertThat(jdbcTemplate.queryForObject("SELECT status FROM item WHERE id = 1", Integer.class)).isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject("SELECT completed_at FROM item WHERE id = 1", String.class)).isNull();
     }
@@ -944,7 +944,7 @@ public class TaskApiTest extends BaseApiTest {
                 .post("/app/task/instance/1/reject")
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0));
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
 
         Integer instanceStatus = jdbcTemplate.queryForObject(
                 "SELECT status FROM task_instance WHERE id = 1", Integer.class);

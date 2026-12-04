@@ -6,11 +6,12 @@ import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.pojo.bo.common.LocalFileReadParamsBO;
 import online.longlian.app.pojo.bo.common.LocalFileWriteParamsBO;
 import online.longlian.app.pojo.dto.common.CreateFileReqDTO;
-import online.longlian.app.service.resource.LocalFileUrlSigner;
-import online.longlian.app.service.resource.ResourceService;
+import online.longlian.app.infra.storage.LocalFileUrlSigner;
+import online.longlian.app.infra.storage.ResourceService;
 import online.longlian.common.enumeration.FileProcessStatus;
-import online.longlian.app.service.resource.impl.LocalStorageService;
+import online.longlian.app.infra.storage.LocalStorageService;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -43,13 +44,18 @@ import static org.hamcrest.Matchers.equalTo;
         "storage.presigned-url-ttl-seconds=120",
         "storage.cdn.url-prefix=http://localhost",
         "storage.cdn.auth-key=test-cdn-key",
-        "storage.local.directory=${java.io.tmpdir}/longlian-issue107-${random.uuid}"
+        "storage.local.directory=${java.io.tmpdir}/longlian-oa-test-local-read"
 })
 class LocalFileReadApiTest extends BaseApiTest {
     @Autowired private ResourceService resources;
     @Autowired private LocalStorageService localStorage;
     @Autowired private StorageProperties properties;
     @Autowired private LocalFileUrlSigner signer;
+
+    @BeforeEach
+    void resetLocalStorageDirectory() throws Exception {
+        cleanFiles();
+    }
 
     /** 业务接口返回的授权链接无需 Authorization 请求头即可读取图片。 */
     @Test

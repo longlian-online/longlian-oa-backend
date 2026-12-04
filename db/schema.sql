@@ -70,6 +70,23 @@ CREATE TABLE `group_application` (
   INDEX `idx_group_application_otp_id` (`otp_id`),
   INDEX `idx_group_application_org_status_email` (`org_id`, `status`, `email`)
 ) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "入组申请表";
+-- Create "idempotency_record" table
+CREATE TABLE `idempotency_record` (
+  `id` bigint NOT NULL,
+  `source` tinyint NOT NULL COMMENT "来源 1-OPEN_API",
+  `caller_id` bigint NOT NULL COMMENT "来源内调用方标识，OPEN_API 时为 open_api_key.id",
+  `idempotency_key` varchar(64) NOT NULL COMMENT "调用方生成的幂等键",
+  `method` varchar(10) NOT NULL COMMENT "HTTP 方法",
+  `path` varchar(255) NOT NULL COMMENT "接口路径，不含查询串",
+  `body_hash` char(64) NOT NULL COMMENT "请求体原文的 SHA-256",
+  `snapshot` json NULL COMMENT "首次成功响应的完整 Result 信封；超 64KB 不存正文",
+  `snapshot_truncated` tinyint NOT NULL DEFAULT 0 COMMENT "1-响应超限未存正文，重复请求只返回命中标记",
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE INDEX `uk_idempotency_key` (`source`, `caller_id`, `idempotency_key`),
+  INDEX `idx_idempotency_created` (`created_at`)
+) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "写请求幂等记录表，按来源区分调用方";
 -- Create "item" table
 CREATE TABLE `item` (
   `id` bigint NOT NULL,
@@ -133,6 +150,22 @@ CREATE TABLE `one_time_password` (
   PRIMARY KEY (`id`),
   INDEX `idx_code_expired_at` (`code`, `expired_at`)
 ) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "一次性密码（otp）表";
+-- Create "open_api_key" table
+CREATE TABLE `open_api_key` (
+  `id` bigint NOT NULL COMMENT "密钥ID",
+  `org_id` bigint NOT NULL COMMENT "所属组织ID",
+  `user_id` bigint NOT NULL COMMENT "所属用户ID",
+  `name` varchar(50) NOT NULL COMMENT "密钥名称",
+  `key_hash` char(64) NOT NULL COMMENT "密钥明文的 SHA-256 十六进制，明文不落库",
+  `status` tinyint NOT NULL DEFAULT 1 COMMENT "状态 1-启用 0-吊销",
+  `last_used_at` datetime NULL COMMENT "最近一次成功认证时间，异步更新",
+  `revoked_at` datetime NULL COMMENT "吊销时间",
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE INDEX `uk_open_api_key_hash` (`key_hash`),
+  INDEX `idx_open_api_key_org_user` (`org_id`, `user_id`, `status`)
+) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "OpenAPI 密钥表";
 -- Create "organization" table
 CREATE TABLE `organization` (
   `id` bigint NOT NULL COMMENT "组织ID",
@@ -214,7 +247,7 @@ CREATE TABLE `organization_preset_field` (
 -- Create "outbox_message" table
 CREATE TABLE `outbox_message` (
   `id` bigint NOT NULL COMMENT "消息ID",
-  `type` tinyint NOT NULL COMMENT "投递类型 1-INBOX_EMAIL",
+  `type` tinyint NOT NULL COMMENT "投递类型 1-INBOX_EMAIL 2-ORG_WEBHOOK",
   `dedupe_key` varchar(64) NOT NULL COMMENT "同一类型内的幂等键",
   `payload` json NOT NULL COMMENT "该 type 专用的 JSON",
   `status` tinyint NOT NULL COMMENT "1-PENDING 2-PROCESSING 3-SENT 4-FAILED 5-SKIPPED",
@@ -259,6 +292,7 @@ CREATE TABLE `project` (
   `status` tinyint NOT NULL DEFAULT 1 COMMENT "状态 1-进行中 2-已完成 3-已归档",
   `resource_status` tinyint NOT NULL DEFAULT 1 COMMENT "资源状态 1-启用 0-禁用",
   `creator_id` bigint NOT NULL COMMENT "创建人ID",
+  `leader_id` bigint NOT NULL DEFAULT 0 COMMENT "负责人ID",
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   `deleted_at` datetime NULL,
@@ -546,7 +580,7 @@ CREATE TABLE `user_notification` (
   `id` bigint NOT NULL COMMENT "通知ID",
   `org_id` bigint NULL COMMENT "组织作用域",
   `recipient_user_id` bigint NOT NULL COMMENT "固定收件人ID",
-  `kind` tinyint NOT NULL COMMENT "类型 1-TASK_READY 2-ITEM_COMPLETED 3-TASK_ASSIGNED 4-JOIN_APPLICATION 5-DELETION_REQUEST 6-TASK_REJECTED",
+  `kind` tinyint NOT NULL COMMENT "类型 1-TASK_READY 2-ITEM_COMPLETED 3-TASK_ASSIGNED 4-JOIN_APPLICATION 5-DELETION_REQUEST 6-TASK_REJECTED 7-PROJECT_LEADER_TRANSFERRED",
   `source_id` bigint NOT NULL COMMENT "类型定义的来源ID",
   `trigger_id` bigint NOT NULL COMMENT "类型定义的一次触发ID",
   `read_at` datetime NULL COMMENT "已读时间，NULL为未读",
@@ -583,3 +617,72 @@ CREATE TABLE `user_product_release_state` (
   `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`user_id`)
 ) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "用户产品版本已读位置";
+-- Create "domain_event" table
+CREATE TABLE `domain_event` (
+  `id` bigint NOT NULL COMMENT "事件ID（对外映射为 evt_<id>）",
+  `org_id` bigint NOT NULL COMMENT "所属组织ID",
+  `event_type` varchar(64) NOT NULL COMMENT "事件类型，如 task.submitted",
+  `actor_id` bigint NULL COMMENT "触发人ID（系统自动触发时为空）",
+  `actor_nickname` varchar(50) NULL COMMENT "触发人昵称快照",
+  `resource_type` varchar(32) NOT NULL COMMENT "主资源类型，如 task_instance / item / project",
+  `resource_id` bigint NOT NULL COMMENT "主资源ID",
+  `payload` json NOT NULL COMMENT "事件 data 快照（JSON对象）",
+  `occurred_at` datetime NOT NULL COMMENT "事件发生时间",
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  INDEX `idx_domain_event_org_created` (`org_id`, `created_at`, `id`),
+  INDEX `idx_domain_event_org_type` (`org_id`, `event_type`, `created_at`)
+) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "领域事件表（不可变事件流水）";
+-- Create "webhook_endpoint" table
+CREATE TABLE `webhook_endpoint` (
+  `id` bigint NOT NULL COMMENT "端点ID",
+  `org_id` bigint NOT NULL COMMENT "所属组织ID",
+  `name` varchar(50) NOT NULL COMMENT "端点名称",
+  `url` varchar(500) NOT NULL COMMENT "投递地址",
+  `allow_http` tinyint(1) NOT NULL DEFAULT 0 COMMENT "是否允许 HTTP 协议（0-仅 HTTPS 443，1-允许 HTTP 及自定义端口）",
+  `secret_encrypted` varchar(255) NOT NULL COMMENT "HMAC-SHA256 签名密钥（AES-GCM 加密存储）",
+  `status` tinyint NOT NULL DEFAULT 1 COMMENT "状态 1-启用 0-停用 2-连续失败熔断",
+  `consecutive_failures` int NOT NULL DEFAULT 0 COMMENT "连续失败次数",
+  `first_failure_at` datetime NULL COMMENT "本轮连续失败首次发生时间，任一投递成功时清零",
+  `last_delivered_at` datetime NULL COMMENT "最近一次投递时间",
+  `last_status_code` int NULL COMMENT "最近一次 HTTP 状态码",
+  `creator_id` bigint NOT NULL COMMENT "创建人ID",
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted_at` datetime NULL COMMENT "软删除时间",
+  PRIMARY KEY (`id`),
+  INDEX `idx_webhook_endpoint_org_status` (`org_id`, `deleted_at`, `status`)
+) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "组织级 Webhook 订阅端点表";
+-- Create "webhook_endpoint_event" table
+CREATE TABLE `webhook_endpoint_event` (
+  `id` bigint NOT NULL COMMENT "订阅关系ID",
+  `org_id` bigint NOT NULL COMMENT "所属组织ID",
+  `endpoint_id` bigint NOT NULL COMMENT "Webhook 端点ID",
+  `event_type` varchar(64) NOT NULL COMMENT "订阅的事件类型（如 task.submitted 或 *）",
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE INDEX `uk_webhook_endpoint_event` (`endpoint_id`, `event_type`),
+  INDEX `idx_webhook_endpoint_event_org_type` (`org_id`, `event_type`, `endpoint_id`)
+) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "Webhook 端点订阅事件表";
+-- Create "webhook_delivery" table
+CREATE TABLE `webhook_delivery` (
+  `id` bigint NOT NULL COMMENT "投递记录ID",
+  `org_id` bigint NOT NULL COMMENT "所属组织ID",
+  `endpoint_id` bigint NOT NULL COMMENT "目标端点ID",
+  `domain_event_id` bigint NOT NULL COMMENT "关联领域事件ID",
+  `event_type` varchar(64) NOT NULL COMMENT "冗余事件类型（便于投递日志按类型筛选）",
+  `status` tinyint NOT NULL DEFAULT 1 COMMENT "1-PENDING 2-PROCESSING 3-SENT 4-FAILED 5-SKIPPED",
+  `attempt_count` int NOT NULL DEFAULT 0 COMMENT "已尝试投递次数",
+  `http_status` int NULL COMMENT "最近一次响应 HTTP 状态码",
+  `duration_ms` int NULL COMMENT "最近一次请求耗时(ms)",
+  `response_snippet` varchar(500) NULL COMMENT "最近一次响应正文摘要（截断）",
+  `last_error` varchar(500) NULL COMMENT "最近一次失败或跳过原因",
+  `next_retry_at` datetime NULL COMMENT "下次重试时间",
+  `delivered_at` datetime NULL COMMENT "投递成功时间",
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE INDEX `uk_webhook_delivery_endpoint_event` (`endpoint_id`, `domain_event_id`),
+  INDEX `idx_webhook_delivery_org_created` (`org_id`, `created_at`, `id`),
+  INDEX `idx_webhook_delivery_endpoint_status` (`endpoint_id`, `status`, `created_at`)
+) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "Webhook 投递记录表";

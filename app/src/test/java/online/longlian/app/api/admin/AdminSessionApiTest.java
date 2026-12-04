@@ -25,7 +25,7 @@ public class AdminSessionApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("msg", notNullValue())
                 .body("data.token", notNullValue())
                 .body("data.adminId", notNullValue());
@@ -77,7 +77,7 @@ public class AdminSessionApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0));
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
     }
 
     /**

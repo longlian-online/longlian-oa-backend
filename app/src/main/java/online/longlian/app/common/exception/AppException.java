@@ -12,9 +12,6 @@ public class AppException extends RuntimeException {
 
     private String msg;
 
-    public AppException() {
-        super();
-    }
     /**
      * 基于ResultCode枚举构造
      */
@@ -26,6 +23,6 @@ public class AppException extends RuntimeException {
     public AppException(ResultCode resultCode,String msg) {
         super(msg);
         this.code = resultCode.getCode();
-        this.msg = resultCode.getMsg() +","+ msg;
+        this.msg = resultCode.getMsg() +"，"+ msg;
     }
 }

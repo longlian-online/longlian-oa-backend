@@ -43,7 +43,7 @@ public class ItemApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.list", notNullValue())
                 .body("data.total", notNullValue());
     }
@@ -73,7 +73,7 @@ public class ItemApiTest extends BaseApiTest {
                         "VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), NOW())",
                 1L, 1L, "模板", "描述", 1, 1, 1L
         );
-        jdbcTemplate.update("INSERT INTO base_task (id, org_id, name, meta_schema, status, creator_id) VALUES (1, 1, '翻译', '[]', 1, 1)");
+        jdbcTemplate.update("INSERT INTO base_task (id, org_id, name, icon, meta_schema, status, creator_id) VALUES (1, 1, '翻译', 'Camera', '[]', 1, 1)");
 
         Response response = authRequest(token)
                 .body(Map.of(
@@ -86,9 +86,17 @@ public class ItemApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0));
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT status FROM item WHERE title = '测试项目'", Integer.class)).isEqualTo(1);
+
+        authRequest(token)
+                .queryParam("pageNum", 1)
+                .queryParam("pageSize", 10)
+                .get("/app/projects/1/items")
+                .then()
+                .statusCode(200)
+                .body("data.list[0].nodes[0].baseTaskIcon", equalTo("Camera"));
     }
 
     /** 批量查询保留重复节点与禁用任务快照，部分任务缺失时拒绝新建项目。 */
@@ -97,7 +105,7 @@ public class ItemApiTest extends BaseApiTest {
         createUserWithOrganization(1L, "orgadmin", "123456", "orgadmin@example.com", 1L, 1L, "ORG_ADMIN");
         String token = loginAs("orgadmin", "123456");
         jdbcTemplate.update("INSERT INTO project_type (id, org_id, name, status, creator_id) VALUES (1, 1, '测试类型', 1, 1)");
-        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id) VALUES (1, 1, 1, '测试企划', 'alias', '{}', 0, '说明', 1, 1)");
+        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id, leader_id) VALUES (1, 1, 1, '测试企划', 'alias', '{}', 0, '说明', 1, 1, 1)");
         jdbcTemplate.update("INSERT INTO task_template (id, org_id, name, status, scope, creator_id) VALUES (1, 1, '模板', 1, 1, 1)");
         jdbcTemplate.update("INSERT INTO base_task (id, org_id, name, meta_schema, status, creator_id) VALUES (1, 1, '任务A', '[]', 1, 1), (2, 1, '启用任务', '[]', 1, 1)");
         jdbcTemplate.update("INSERT INTO task_template_node (id, task_template_id, base_task_id, sort, parallel_sort) VALUES (1, 1, 2, 0, 1), (2, 1, 1, 1, 1), (3, 1, 2, 2, 1)");
@@ -140,7 +148,7 @@ public class ItemApiTest extends BaseApiTest {
         String token = loginAs("orgadmin", "123456");
         String workerToken = loginAs("worker", "123456");
         jdbcTemplate.update("INSERT INTO project_type (id, org_id, name, status, creator_id) VALUES (1, 1, '测试类型', 1, 1)");
-        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id) VALUES (1, 1, 1, '测试企划', 'alias', '{}', 0, '说明', 1, 1)");
+        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id, leader_id) VALUES (1, 1, 1, '测试企划', 'alias', '{}', 0, '说明', 1, 1, 1)");
         jdbcTemplate.update("INSERT INTO task_template (id, org_id, name, status, scope, creator_id) VALUES (1, 1, '模板', 1, 1, 1)");
         jdbcTemplate.update("INSERT INTO base_task (id, org_id, name, meta_schema, status, creator_id) VALUES (1, 1, '停用后的最新任务', '[]', 0, 1)");
         jdbcTemplate.update("INSERT INTO task_template_node (id, task_template_id, base_task_id, sort, parallel_sort) VALUES (1, 1, 1, 1, 1)");
@@ -176,7 +184,7 @@ public class ItemApiTest extends BaseApiTest {
         createUserWithOrganization(1L, "orgadmin", "123456", "orgadmin@example.com", 1L, 1L, "ORG_ADMIN");
         String token = loginAs("orgadmin", "123456");
         jdbcTemplate.update("INSERT INTO project_type (id, org_id, name, status, creator_id) VALUES (1, 1, '测试类型', 1, 1)");
-        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, status, creator_id) VALUES (1, 1, 1, '测试企划', 1, 1)");
+        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, status, creator_id, leader_id) VALUES (1, 1, 1, '测试企划', 1, 1, 1)");
         jdbcTemplate.update("INSERT INTO base_task (id, org_id, name, meta_schema, status, creator_id) VALUES (1, 1, '翻译', '[]', 1, 1)");
         jdbcTemplate.update("INSERT INTO task_template (id, org_id, name, status, scope, creator_id) VALUES (1, 1, '模板', 1, 1, 1)");
         jdbcTemplate.update("INSERT INTO item (id, project_id, title, sort, task_template_id, creator_id) VALUES (1, 1, '项目', 1, 1, 1)");
@@ -214,7 +222,7 @@ public class ItemApiTest extends BaseApiTest {
         createOrganization(2L, "组织B");
         String token = loginAs("orgadmin", "123456");
         jdbcTemplate.update("INSERT INTO project_type (id, org_id, name, status, creator_id) VALUES (1, 1, '测试类型', 1, 1)");
-        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id) VALUES (1, 1, 1, '测试企划', 'alias', '{}', 0, '说明', 1, 1)");
+        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id, leader_id) VALUES (1, 1, 1, '测试企划', 'alias', '{}', 0, '说明', 1, 1, 1)");
         jdbcTemplate.update("INSERT INTO task_template (id, org_id, name, status, scope, creator_id) VALUES (1, 1, '模板', 1, 2, 1)");
         jdbcTemplate.update("INSERT INTO base_task (id, org_id, name, meta_schema, status, creator_id) VALUES (2, 2, '组织B机密任务', '[{\"key\":\"secret\"}]', 1, 1)");
         jdbcTemplate.update("INSERT INTO task_template_node (id, task_template_id, base_task_id, sort, parallel_sort) VALUES (1, 1, 2, 1, 1)");
@@ -290,7 +298,7 @@ public class ItemApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data", notNullValue())
                 .body("data.itemTitle", equalTo("测试项目"))
                 .body("data.nodes", hasSize(1))
@@ -473,7 +481,7 @@ public class ItemApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.total", equalTo(1))
                 .body("data.list[0].title", equalTo("测试项目"))
                 .body("data.list[0].progressPercent", equalTo(100));
@@ -486,9 +494,9 @@ public class ItemApiTest extends BaseApiTest {
         createProjectWithItem();
 
         authRequest(token).queryParam("status", "IN_PROGRESS").get("/app/projects/1/items")
-                .then().statusCode(200).body("code", equalTo(0)).body("data.total", equalTo(1));
+                .then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.total", equalTo(1));
         authRequest(token).queryParam("status", "COMPLETED").get("/app/projects/1/items")
-                .then().statusCode(200).body("code", equalTo(0)).body("data.total", equalTo(0));
+                .then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.total", equalTo(0));
     }
 
     @Test
@@ -500,9 +508,9 @@ public class ItemApiTest extends BaseApiTest {
         createTaskInstance(2L, 1);
 
         authRequest(token).queryParam("status", "IN_PROGRESS").get("/app/projects/1/items")
-                .then().statusCode(200).body("code", equalTo(0)).body("data.total", equalTo(1));
+                .then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.total", equalTo(1));
         authRequest(token).queryParam("status", "COMPLETED").get("/app/projects/1/items")
-                .then().statusCode(200).body("code", equalTo(0)).body("data.total", equalTo(0));
+                .then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.total", equalTo(0));
     }
 
     @Test
@@ -516,26 +524,26 @@ public class ItemApiTest extends BaseApiTest {
         authRequest(token).post("/app/projects/1/items/1/complete").then()
                 .statusCode(200)
                 .body("code", equalTo(ResultCode.OPERATION_FAIL.getCode()))
-                .body("msg", equalTo("操作失败,项目中所有任务完成后才能标记完成"));
+                .body("msg", equalTo("操作失败，项目中所有任务完成后才能标记完成"));
         assertThat(jdbcTemplate.queryForObject("SELECT status FROM item WHERE id = 1", Integer.class)).isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject("SELECT completed_at FROM item WHERE id = 1", String.class)).isNull();
 
         jdbcTemplate.update("UPDATE task_instance SET status = 3 WHERE id = 1");
         authRequest(token).queryParam("status", "IN_PROGRESS").get("/app/projects/1/items")
-                .then().statusCode(200).body("code", equalTo(0)).body("data.total", equalTo(1));
+                .then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.total", equalTo(1));
         authRequest(token).queryParam("status", "COMPLETED").get("/app/projects/1/items")
-                .then().statusCode(200).body("code", equalTo(0)).body("data.total", equalTo(0));
+                .then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.total", equalTo(0));
         authRequest(token).get("/app/item/1/flow").then().statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.status", equalTo("IN_PROGRESS"))
                 .body("data.completedAt", nullValue());
 
         authRequest(token).post("/app/projects/1/items/1/complete").then()
-                .statusCode(200).body("code", equalTo(0)).body("msg", equalTo("项目已完成"));
+                .statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode())).body("msg", equalTo("项目已完成"));
         String completedAt = jdbcTemplate.queryForObject("SELECT completed_at FROM item WHERE id = 1", String.class);
         assertThat(completedAt).isNotBlank();
         authRequest(token).post("/app/projects/1/items/1/complete").then()
-                .statusCode(200).body("code", equalTo(0));
+                .statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode()));
         assertThat(jdbcTemplate.queryForObject("SELECT completed_at FROM item WHERE id = 1", String.class))
                 .isEqualTo(completedAt);
 
@@ -545,7 +553,7 @@ public class ItemApiTest extends BaseApiTest {
                 .then().statusCode(200).body("data.total", equalTo(1))
                 .body("data.list[0].title", equalTo("测试项目"));
         authRequest(token).get("/app/item/1/flow").then()
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.status", equalTo("COMPLETED"))
                 .body("data.completedAt", equalTo(completedAt));
         assertThat(jdbcTemplate.queryForObject("SELECT status FROM item WHERE id = 1", Integer.class))
@@ -709,7 +717,7 @@ public class ItemApiTest extends BaseApiTest {
         response
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(0))
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.list", hasSize(0))
                 .body("data.total", equalTo(0));
     }
@@ -754,7 +762,7 @@ public class ItemApiTest extends BaseApiTest {
         createTestUser(3L, "outsider", "123456", "outsider@example.com");
         String token = loginAs("creator", "123456");
         jdbcTemplate.update("INSERT INTO project_type (id, org_id, name, status, creator_id) VALUES (1, 1, '类型', 1, 1)");
-        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, creator_id) VALUES (1, 1, 1, '企划', 1)");
+        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, creator_id, leader_id) VALUES (1, 1, 1, '企划', 1, 1)");
         jdbcTemplate.update("INSERT INTO task_template (id, org_id, name, status, scope, creator_id) VALUES (1, 1, '漫画汉化', 1, 1, 1)");
         jdbcTemplate.update("INSERT INTO base_task (id, org_id, name, meta_schema, status, creator_id) VALUES (1, 1, '翻译', '[]', 0, 1), (2, 1, '嵌字', '[]', 1, 1)");
         jdbcTemplate.update("INSERT INTO task_template_node (id, task_template_id, base_task_id, sort, parallel_sort) VALUES (1, 1, 1, 1, 1)");
@@ -802,7 +810,7 @@ public class ItemApiTest extends BaseApiTest {
         createUserWithOrganization(1L, "creator", "123456", "creator@example.com", 1L, 1L, "ORG_USER");
         String token = loginAs("creator", "123456");
         jdbcTemplate.update("INSERT INTO project_type (id, org_id, name, status, creator_id) VALUES (1, 1, '类型', 1, 1)");
-        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, creator_id) VALUES (1, 1, 1, '企划', 1)");
+        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, creator_id, leader_id) VALUES (1, 1, 1, '企划', 1, 1)");
         jdbcTemplate.update("INSERT INTO task_template (id, org_id, name, status, scope, creator_id) VALUES (1, 1, '模板', 1, 1, 1)");
         jdbcTemplate.update("INSERT INTO base_task (id, org_id, name, meta_schema, status, creator_id) VALUES (1, 1, '翻译', '[]', 0, 1)");
         jdbcTemplate.update("INSERT INTO task_template_node (id, task_template_id, base_task_id, sort, parallel_sort) VALUES (1, 1, 1, 1, 1)");

@@ -9,7 +9,7 @@ import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.properties.CaptchaProperties;
 import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.pojo.bo.common.CaptchaVerifyParamsBO;
-import online.longlian.app.service.captcha.CaptchaService;
+import online.longlian.app.infra.captcha.CaptchaService;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.method.HandlerMethod;

@@ -1,18 +1,27 @@
 package online.longlian.app.api;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
+import io.restassured.response.ValidatableResponse;
 import io.restassured.specification.RequestSpecification;
 import lombok.extern.slf4j.Slf4j;
+import online.longlian.app.api.fixture.ProjectFixture;
+import online.longlian.app.api.fixture.WorkflowFixture;
 import online.longlian.app.api.util.DatabaseCleanupUtil;
 import online.longlian.app.common.interceptor.OrganizationScopeInterceptor;
+import online.longlian.app.common.result.ResultCode;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.data.redis.core.RedisCallback;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
@@ -21,6 +30,7 @@ import online.longlian.common.enumeration.EmailVerifyBusinessType;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.equalTo;
@@ -36,9 +46,39 @@ import static org.hamcrest.Matchers.equalTo;
 public abstract class BaseApiTest {
 
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Shanghai");
+    private static final AtomicLong ID_SEQ = new AtomicLong(100_000L);
+    protected static final ObjectMapper TEST_OBJECT_MAPPER = new ObjectMapper();
+
+    protected static JsonNode readJson(String json) {
+        try {
+            return TEST_OBJECT_MAPPER.readTree(json);
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("测试 JSON 解析失败", exception);
+        }
+    }
+
+    protected static String writeJson(Object value) {
+        try {
+            return TEST_OBJECT_MAPPER.writeValueAsString(value);
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("测试 JSON 序列化失败", exception);
+        }
+    }
+
+    protected static byte[] writeJsonBytes(Object value) {
+        try {
+            return TEST_OBJECT_MAPPER.writeValueAsBytes(value);
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("测试 JSON 序列化失败", exception);
+        }
+    }
 
     protected LocalDateTime testNow() {
         return LocalDateTime.now(BUSINESS_ZONE);
+    }
+
+    protected long nextId() {
+        return ID_SEQ.incrementAndGet();
     }
 
     @LocalServerPort
@@ -52,6 +92,9 @@ public abstract class BaseApiTest {
 
     @Autowired
     protected PasswordEncoder passwordEncoder;
+
+    @Autowired
+    protected StringRedisTemplate stringRedisTemplate;
 
     private Long requestOrgId;
 
@@ -91,10 +134,18 @@ public abstract class BaseApiTest {
             RestAssured.port = port;
             RestAssured.baseURI = "http://localhost";
             databaseCleanupUtil.truncateAllTables();
+            flushTestRedis();
         } catch (Exception e) {
             log.error("测试数据清理失败", e);
             throw new RuntimeException("测试数据清理失败: " + e.getMessage(), e);
         }
+    }
+
+    private void flushTestRedis() {
+        stringRedisTemplate.execute((RedisCallback<Object>) connection -> {
+            connection.serverCommands().flushDb();
+            return null;
+        });
     }
 
     /**
@@ -219,13 +270,13 @@ public abstract class BaseApiTest {
     }
 
     protected String createRootAdmin() {
-        long id = System.currentTimeMillis();
+        long id = nextId();
         createAdmin(id, "root_" + id, "123456", "root");
         return adminLoginAs("root_" + id, "123456");
     }
 
     protected String createNormalAdmin() {
-        long id = System.currentTimeMillis();
+        long id = nextId();
         createAdmin(id, "admin_" + id, "123456", "normal");
         return adminLoginAs("admin_" + id, "123456");
     }
@@ -236,15 +287,15 @@ public abstract class BaseApiTest {
     protected void createOTP(String code, Integer bizType, Long creatorId, LocalDateTime expiredAt) {
         jdbcTemplate.update(
                 "INSERT INTO `one_time_password` (id, code, expired_at, max_uses, use_count, biz_type, status, creator_id) VALUES (?, ?, ?, 1, 0, ?, 0, ?)",
-                System.nanoTime(), code, expiredAt, bizType, creatorId
+                nextId(), code, expiredAt, bizType, creatorId
         );
     }
 
     /**
-     * 生成较短的用户 ID（避免超出 DTO 长度限制）
+     * 生成递增的唯一短 ID（避免同毫秒冲突且不超出 DTO 长度限制）
      */
     protected long uniqueId() {
-        return System.currentTimeMillis() % 100000;
+        return nextId();
     }
 
     /**
@@ -256,7 +307,7 @@ public abstract class BaseApiTest {
 
     protected void createEmailVerifyOTP(String code, Long creatorId, String receiver,
                                         EmailVerifyBusinessType businessType) {
-        long otpId = System.nanoTime();
+        long otpId = nextId();
         jdbcTemplate.update(
                 "INSERT INTO `one_time_password` (id, code, expired_at, max_uses, use_count, biz_type, status, creator_id) VALUES (?, ?, ?, 1, 0, ?, 0, ?)",
                 otpId, code, testNow().plusMinutes(30), 3, creatorId
@@ -283,7 +334,7 @@ public abstract class BaseApiTest {
 
     protected long createOrganizationInviteCode(String code, int bizType, Long orgId, LocalDateTime expiredAt,
                                                 int accepted, LocalDateTime acceptedAt) {
-        long id = System.nanoTime();
+        long id = nextId();
         jdbcTemplate.update(
                 "INSERT INTO `one_time_password` (id, code, expired_at, used_at, max_uses, use_count, biz_type, status, creator_id) VALUES (?, ?, ?, ?, 1, ?, ?, ?, 0)",
                 id, code, expiredAt, acceptedAt, accepted == 0 ? 0 : 1, bizType, accepted
@@ -301,6 +352,26 @@ public abstract class BaseApiTest {
 
     protected Map<String, String> inviteExpiryBody() {
         return Map.of("expiredAt", "2099-01-01 00:00:00");
+    }
+
+    protected ProjectFixture projectFixture() {
+        return new ProjectFixture(jdbcTemplate);
+    }
+
+    protected WorkflowFixture workflowFixture() {
+        return new WorkflowFixture(jdbcTemplate);
+    }
+
+    protected ValidatableResponse assertSuccess(Response response) {
+        return response.then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
+    }
+
+    protected ValidatableResponse assertError(Response response, ResultCode expected) {
+        return response.then()
+                .statusCode(200)
+                .body("code", equalTo(expected.getCode()));
     }
 
     protected void assertErrorCode(Response response, int expectedCode) {

@@ -22,10 +22,6 @@ longlian:
   web-url: https://oa.longlian.online
   # 站内通知邮件打开统计像素。与测试服不同，未配置则不插入。
   inbox-notification-pixel-url: ""
-  datasource:
-    type: mariadb
-  cache:
-    type: redis
   captcha:
     enabled: false
     server-url: https://captcha.example.com

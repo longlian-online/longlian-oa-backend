@@ -2,7 +2,7 @@ package online.longlian.app.scheduled;
 
 import online.longlian.app.pojo.bo.common.ScheduledTaskDefinitionBO;
 import online.longlian.app.common.security.CurrentUserContext;
-import online.longlian.app.service.scheduled.ScheduledTaskLogService;
+import online.longlian.app.infra.scheduled.ScheduledTaskLogService;
 import online.longlian.common.enumeration.ScheduledTaskStatus;
 import online.longlian.common.enumeration.TriggerSource;
 import online.longlian.common.service.DistributedLockService;
@@ -69,6 +69,8 @@ class ScheduledTaskEngineTest {
                 .thenReturn(1L);
         ScheduledTaskEngine engine = new ScheduledTaskEngine(
                 taskScheduler, applicationContext, currentUserContext, taskLogService, lockService, CLOCK);
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                engine, "shutdownTimeout", java.time.Duration.ofSeconds(5));
         engine.start();
         engine.trigger("long-running", LocalDateTime.now(CLOCK));
 
@@ -228,5 +230,109 @@ class ScheduledTaskEngineTest {
 
         verifyNoInteractions(lockService, taskLogService);
         assertThat(output).contains("系统正在关闭，拒绝手动触发定时任务：执行停机测试任务（shutdown-task）");
+    }
+
+    @Test
+    void shouldWaitForRunningTaskDuringGracefulShutdown(CapturedOutput output) throws Exception {
+        java.util.concurrent.CountDownLatch started = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        ScheduledTask task = mock(ScheduledTask.class);
+        ScheduledTaskDefinitionBO definition = new ScheduledTaskDefinitionBO(
+                "graceful-task", "执行优雅停机任务", null, false);
+        DistributedLockService.Lock lock = mock(DistributedLockService.Lock.class);
+        when(task.getDefinition()).thenReturn(definition);
+        when(applicationContext.getBeansOfType(ScheduledTask.class)).thenReturn(Map.of("gracefulTask", task));
+        when(lockService.tryAcquire("scheduled-task:graceful-task", 0, TimeUnit.SECONDS)).thenReturn(lock);
+        when(taskLogService.insertRunningLog(eq("graceful-task"), any(), eq(TriggerSource.MANUAL), any(), any(), any()))
+                .thenReturn(1L);
+        org.mockito.Mockito.doAnswer(inv -> {
+            started.countDown();
+            release.await(5, TimeUnit.SECONDS);
+            return null;
+        }).when(task).execute(any());
+
+        ScheduledTaskEngine engine = new ScheduledTaskEngine(
+                taskScheduler, applicationContext, currentUserContext, taskLogService, lockService, CLOCK);
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                engine, "shutdownTimeout", java.time.Duration.ofSeconds(5));
+        engine.start();
+
+        Thread worker = new Thread(() -> engine.trigger("graceful-task", LocalDateTime.now(CLOCK)));
+        worker.start();
+        assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+
+        Thread releaser = new Thread(() -> {
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+            release.countDown();
+        });
+        releaser.start();
+
+        engine.stop();
+        worker.join(5000);
+        releaser.join(5000);
+        assertThat(output).contains("定时任务已在系统关闭前执行完成").contains("优雅关闭完成，共等待 1 个运行中的任务");
+    }
+
+    @Test
+    void shouldHandleTimeoutAndInterruptDuringGracefulShutdown(CapturedOutput output) throws Exception {
+        java.util.concurrent.CountDownLatch started1 = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release1 = new java.util.concurrent.CountDownLatch(1);
+        ScheduledTask task = mock(ScheduledTask.class);
+        when(task.getDefinition()).thenReturn(new ScheduledTaskDefinitionBO("slow-task", "慢任务", null, false));
+        when(applicationContext.getBeansOfType(ScheduledTask.class)).thenReturn(Map.of("slowTask", task));
+        DistributedLockService.Lock lock = mock(DistributedLockService.Lock.class);
+        when(lockService.tryAcquire("scheduled-task:slow-task", 0, TimeUnit.SECONDS)).thenReturn(lock);
+        when(taskLogService.insertRunningLog(eq("slow-task"), any(), eq(TriggerSource.MANUAL), any(), any(), any()))
+                .thenReturn(1L);
+        org.mockito.Mockito.doAnswer(inv -> {
+            started1.countDown();
+            release1.await(5, TimeUnit.SECONDS);
+            return null;
+        }).when(task).execute(any());
+
+        // 1. Timeout path (thread still alive after deadline)
+        ScheduledTaskEngine timeoutEngine = new ScheduledTaskEngine(
+                taskScheduler, applicationContext, currentUserContext, taskLogService, lockService, CLOCK);
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                timeoutEngine, "shutdownTimeout", java.time.Duration.ofMillis(1));
+        timeoutEngine.start();
+        Thread w1 = new Thread(() -> timeoutEngine.trigger("slow-task", LocalDateTime.now(CLOCK)));
+        w1.start();
+        assertThat(started1.await(5, TimeUnit.SECONDS)).isTrue();
+        timeoutEngine.stop();
+        release1.countDown();
+        w1.join(5000);
+        assertThat(output).contains("定时任务未能在停机超时时间内完成");
+
+        // 2. Interrupted path
+        java.util.concurrent.CountDownLatch started2 = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release2 = new java.util.concurrent.CountDownLatch(1);
+        org.mockito.Mockito.doAnswer(inv -> {
+            started2.countDown();
+            release2.await(5, TimeUnit.SECONDS);
+            return null;
+        }).when(task).execute(any());
+
+        ScheduledTaskEngine interruptEngine = new ScheduledTaskEngine(
+                taskScheduler, applicationContext, currentUserContext, taskLogService, lockService, CLOCK);
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                interruptEngine, "shutdownTimeout", java.time.Duration.ofSeconds(5));
+        interruptEngine.start();
+        Thread w2 = new Thread(() -> interruptEngine.trigger("slow-task", LocalDateTime.now(CLOCK)));
+        w2.start();
+        assertThat(started2.await(5, TimeUnit.SECONDS)).isTrue();
+        Thread.currentThread().interrupt();
+        try {
+            interruptEngine.stop();
+        } finally {
+            Thread.interrupted();
+            release2.countDown();
+            w2.join(5000);
+        }
+        assertThat(output).contains("等待定时任务完成时被中断");
     }
 }

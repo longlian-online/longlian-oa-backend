@@ -89,7 +89,7 @@ public class ItemDeleteApiTest extends BaseApiTest {
                 .then()
                 .statusCode(200)
                 .body("code", equalTo(ResultCode.PARAM_ERROR.getCode()))
-                .body("msg", equalTo("参数错误,项目存在提交记录，请提交删除申请"));
+                .body("msg", equalTo("参数错误，项目存在提交记录，请提交删除申请"));
 
         assertThat(deletedAt("item", 1L)).isNull();
         assertThat(jdbcTemplate.queryForObject("SELECT ref_count FROM task_template WHERE id = 1", Integer.class)).isEqualTo(1);
@@ -129,7 +129,7 @@ public class ItemDeleteApiTest extends BaseApiTest {
             deletion.get(15, TimeUnit.SECONDS).then()
                     .statusCode(200)
                     .body("code", equalTo(ResultCode.PARAM_ERROR.getCode()))
-                    .body("msg", equalTo("参数错误,项目存在提交记录，请提交删除申请"));
+                    .body("msg", equalTo("参数错误，项目存在提交记录，请提交删除申请"));
         }
         assertThat(deletedAt("item", 1L)).isNull();
         assertThat(deletedAt("item_task_flow", 1L)).isNull();
@@ -194,7 +194,7 @@ public class ItemDeleteApiTest extends BaseApiTest {
                 .body("code", equalTo(ResultCode.DATA_NOT_EXIT.getCode()));
 
         jdbcTemplate.update(
-                "INSERT INTO project (id, org_id, type_id, title, status, resource_status, creator_id) VALUES (2, 1, 1, '另一企划', 1, 1, 1)");
+                "INSERT INTO project (id, org_id, type_id, title, status, resource_status, creator_id, leader_id) VALUES (2, 1, 1, '另一企划', 1, 1, 1, 1)");
         authRequest(token)
                 .delete("/app/projects/2/items/1")
                 .then()
@@ -212,7 +212,7 @@ public class ItemDeleteApiTest extends BaseApiTest {
         jdbcTemplate.update(
                 "INSERT INTO project_type (id, org_id, name, status, creator_id) VALUES (1, 1, '漫画', 1, 1)");
         jdbcTemplate.update(
-                "INSERT INTO project (id, org_id, type_id, title, status, resource_status, creator_id) VALUES (1, 1, 1, '测试企划', 1, ?, 1)",
+                "INSERT INTO project (id, org_id, type_id, title, status, resource_status, creator_id, leader_id) VALUES (1, 1, 1, '测试企划', 1, ?, 1, 1)",
                 resourceStatus);
         jdbcTemplate.update(
                 "INSERT INTO task_template (id, org_id, name, status, scope, ref_count, creator_id) VALUES (1, 1, '模板', 1, 2, 1, 1)");

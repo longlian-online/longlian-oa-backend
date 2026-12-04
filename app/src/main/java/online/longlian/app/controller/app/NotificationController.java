@@ -8,16 +8,18 @@ import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.annotation.UserSession;
 import online.longlian.app.common.enumeration.OrganizationDeclaration;
 import online.longlian.app.common.resolver.SessionContext;
-import online.longlian.app.pojo.bo.app.notification.NotificationListParamsBO;
-import online.longlian.app.pojo.bo.app.notification.NotificationReadAllParamsBO;
-import online.longlian.app.pojo.bo.app.notification.NotificationReadParamsBO;
-import online.longlian.app.pojo.bo.app.notification.NotificationResultBO;
-import online.longlian.app.pojo.bo.app.notification.NotificationStatusParamsBO;
+import online.longlian.app.pojo.bo.notification.NotificationListParamsBO;
+import online.longlian.app.pojo.bo.notification.NotificationReadAllParamsBO;
+import online.longlian.app.pojo.bo.notification.NotificationReadParamsBO;
+import online.longlian.app.pojo.bo.notification.NotificationResultBO;
+import online.longlian.app.pojo.bo.notification.NotificationStatusParamsBO;
 import online.longlian.app.pojo.dto.app.NotificationListDTO;
 import online.longlian.app.pojo.vo.app.*;
-import online.longlian.app.service.app.notification.InboxNotificationService;
+import online.longlian.app.usecase.notification.InboxNotificationService;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/app/notifications")
@@ -26,6 +28,16 @@ import org.springframework.web.bind.annotation.*;
 @Tag(name = "站内通知接口")
 public class NotificationController {
     private final InboxNotificationService inboxNotificationService;
+
+    @GetMapping("/collaboration-kinds")
+    @Operation(summary = "获取可配置的协作通知类型目录")
+    public List<CollaborationNotificationKindVO> collaborationKinds(
+            @UserSession(OrganizationDeclaration.NONE) SessionContext session) {
+        return inboxNotificationService.listCollaborationKinds().stream()
+                .map(meta -> new CollaborationNotificationKindVO(
+                        meta.getKind().name(), meta.getLabel(), meta.getHint()))
+                .toList();
+    }
 
     @GetMapping("/status")
     @Operation(summary = "检查当前收件箱是否有未读通知")
@@ -71,6 +83,8 @@ public class NotificationController {
                     source.getTaskInstanceId(), source.getReviewComment());
         }
         return new NotificationVO(notification.getId(), notification.getKind().name(), notification.getSourceId(),
-                notification.getCreatedAt(), notification.getReadAt(), sourceVO, notification.getThumbnailUrl());
+                notification.getCreatedAt(), notification.getReadAt(), sourceVO, notification.getThumbnailUrl(),
+                notification.getLabel(), notification.getMessage(), notification.getTargetPath(),
+                notification.getAvatarFallback());
     }
 }

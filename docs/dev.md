@@ -18,7 +18,7 @@ cp app/src/main/resources/application.yml.example app/src/main/resources/applica
 
 2. 按本机环境改数据库、Redis、JWT、邮件等。每个字段的含义和取值见模板内注释。
 
-MariaDB 连接池由 `DataSourceConfig` 手动创建，连接有效性检查使用 `SELECT 1`，保留 Druid 的 `testWhileIdle` 默认策略。该 Bean 未绑定 `spring.datasource.druid.*` 属性，连接池参数需在创建处设置。
+MariaDB 连接池由 Spring Boot 通过 `spring.datasource.*` 自动配置默认的 HikariCP（自动识别 MariaDB 驱动并使用 JDBC 4 连接探活）；连接池参数可直接通过 `spring.datasource.hikari.*` 配置。
 
 Docker 一键开发环境（`task dev`）挂载本地 `application.yml`，再挂载 `application-dev.yml` 作为开发 profile 覆盖；Spring Boot 按属性优先级合并二者，并用 Compose 环境变量把 MariaDB/Redis 指到容器服务名。
 

@@ -1,18 +1,18 @@
 package online.longlian.app.api.app;
 
 import io.restassured.response.Response;
-import com.alibaba.fastjson2.JSONObject;
+import com.fasterxml.jackson.databind.JsonNode;
 import online.longlian.app.api.BaseApiTest;
 import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.common.properties.StorageProperties;
 import online.longlian.app.common.util.MailUtil;
-import online.longlian.app.service.outbox.OutboxDispatcher;
+import online.longlian.app.infra.outbox.OutboxDispatcher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.awaitility.Awaitility;
 
 import java.sql.Connection;
@@ -31,7 +31,7 @@ import static org.mockito.Mockito.verify;
 class NotificationApiTest extends BaseApiTest {
     @Autowired StorageProperties storageProperties;
     @Autowired OutboxDispatcher outboxDispatcher;
-    @MockBean MailUtil mailUtil;
+    @MockitoBean MailUtil mailUtil;
     String owner;
     String worker;
     String next;
@@ -52,7 +52,7 @@ class NotificationApiTest extends BaseApiTest {
         createOrganizationMember(5,2,1,"ORG_USER");
         createOrganizationMember(6,2,4,"ORG_USER");
         jdbcTemplate.update("INSERT INTO project_type(id,org_id,name,creator_id) VALUES(1,1,'类型',1)");
-        jdbcTemplate.update("INSERT INTO project(id,org_id,type_id,title,creator_id) VALUES(10,1,1,'企划原名',1)");
+        jdbcTemplate.update("INSERT INTO project(id,org_id,type_id,title,creator_id,leader_id) VALUES(10,1,1,'企划原名',1,1)");
         jdbcTemplate.update("INSERT INTO item(id,project_id,title,task_template_id,creator_id) VALUES(100,10,'项目原名',0,2),(101,10,'未完成的其他项目',0,2)");
         jdbcTemplate.update("INSERT INTO item_task_flow(id,item_id,project_id,task_template_id,name) VALUES(1000,100,10,0,'流程')");
         slot(101,1101,1,1,2L);
@@ -123,7 +123,7 @@ class NotificationApiTest extends BaseApiTest {
 
     @Test
     void shouldOmitItemCompletionWhenCreatorSubmitsLastTask() {
-        jdbcTemplate.update("UPDATE project SET creator_id=3 WHERE id=10");
+        jdbcTemplate.update("UPDATE project SET creator_id=3, leader_id=3 WHERE id=10");
         success(submit(worker,101));success(submit(worker,102));
         success(submit(next,201));success(submit(other,202));
         success(authRequest(next,1).post("/app/task/instance/203/claim"));
@@ -179,9 +179,9 @@ class NotificationApiTest extends BaseApiTest {
         });
         assertThat(rows).extracting(row -> String.valueOf(row.get("dedupe_key")))
                 .containsExactlyInAnyOrderElementsOf(notes.stream().map(note -> String.valueOf(note.get("id"))).toList());
-        assertThat(rows).extracting(row -> payloadOf(row).getString("kind")).containsOnly("TASK_READY");
-        assertThat(rows).extracting(row -> payloadOf(row).getLong("recipientUserId")).containsExactlyInAnyOrder(3L,4L);
-        assertThat(rows).extracting(row -> payloadOf(row).getLong("sourceId")).containsExactlyInAnyOrder(201L,202L);
+        assertThat(rows).extracting(row -> payloadOf(row).get("kind").asText()).containsOnly("TASK_READY");
+        assertThat(rows).extracting(row -> payloadOf(row).get("recipientUserId").asLong()).containsExactlyInAnyOrder(3L,4L);
+        assertThat(rows).extracting(row -> payloadOf(row).get("sourceId").asLong()).containsExactlyInAnyOrder(201L,202L);
     }
 
     @Test
@@ -191,13 +191,13 @@ class NotificationApiTest extends BaseApiTest {
         success(authRequest(next,1).post("/app/task/instance/203/claim"));
         success(submit(next,203));
         var completion=jdbcTemplate.queryForMap("SELECT * FROM user_notification WHERE kind=2");
-        var completed=outbox().stream().filter(row -> "ITEM_COMPLETED".equals(payloadOf(row).getString("kind"))).toList();
+        var completed=outbox().stream().filter(row -> "ITEM_COMPLETED".equals(payloadOf(row).get("kind").asText())).toList();
         assertThat(completed).singleElement().satisfies(row -> {
             assertThat(String.valueOf(row.get("dedupe_key"))).isEqualTo(String.valueOf(completion.get("id")));
-            assertThat(payloadOf(row).getLong("recipientUserId")).isEqualTo(1L);
-            assertThat(payloadOf(row).getLong("sourceId")).isEqualTo(100L);
+            assertThat(payloadOf(row).get("recipientUserId").asLong()).isEqualTo(1L);
+            assertThat(payloadOf(row).get("sourceId").asLong()).isEqualTo(100L);
         });
-        assertThat(completed).extracting(row -> payloadOf(row).getLong("recipientUserId")).doesNotContain(2L);
+        assertThat(completed).extracting(row -> payloadOf(row).get("recipientUserId").asLong()).doesNotContain(2L);
     }
 
     @Test
@@ -279,13 +279,13 @@ class NotificationApiTest extends BaseApiTest {
 
     @Test
     void shouldOmitItemCompletionEmailWhenOwnerSubmitsLastTask() {
-        jdbcTemplate.update("UPDATE project SET creator_id=3 WHERE id=10");
+        jdbcTemplate.update("UPDATE project SET creator_id=3, leader_id=3 WHERE id=10");
         success(submit(worker,101));success(submit(worker,102));
         success(submit(next,201));success(submit(other,202));
         success(authRequest(next,1).post("/app/task/instance/203/claim"));
         success(submit(next,203));
         assertThat(count("SELECT COUNT(*) FROM user_notification WHERE kind=2")).isZero();
-        assertThat(outbox().stream().map(row -> payloadOf(row).getString("kind"))).doesNotContain("ITEM_COMPLETED");
+        assertThat(outbox().stream().map(row -> payloadOf(row).get("kind").asText())).doesNotContain("ITEM_COMPLETED");
     }
 
     @Test
@@ -334,7 +334,7 @@ class NotificationApiTest extends BaseApiTest {
                 .post("/app/task/instance/101/reject"));
         var rejected=notifications().stream().filter(row -> ((Number) row.get("kind")).intValue() == 6).toList();
         assertThat(rejected).singleElement().satisfies(row -> assertThat(row.get("recipient_user_id")).isEqualTo(2L));
-        assertThat(outbox().stream().map(row -> payloadOf(row).getString("kind"))).contains("TASK_REJECTED");
+        assertThat(outbox().stream().map(row -> payloadOf(row).get("kind").asText())).contains("TASK_REJECTED");
     }
 
     @Test
@@ -352,7 +352,7 @@ class NotificationApiTest extends BaseApiTest {
                 Long.toString(base+5),Long.toString(base+4),Long.toString(base+3),Long.toString(base+2),Long.toString(base+1));
         second.then().body("data.hasNext",equalTo(false)).body("data.unreadCount",equalTo(26));
         authRequest(owner,1).queryParam("beforeCreatedAt",SAME_TIME).queryParam("beforeId",Long.toString(base+1)).queryParam("beforeUnread",true).get(INBOX)
-                .then().body("code",equalTo(0)).body("data.list",empty()).body("data.unreadCount",equalTo(26));
+                .then().body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.list",empty()).body("data.unreadCount",equalTo(26));
     }
 
     @Test
@@ -392,7 +392,7 @@ class NotificationApiTest extends BaseApiTest {
         assertThat(authRequest(owner,2).put(INBOX+"/10001/read").jsonPath().getInt("code")).isEqualTo(ResultCode.DATA_NOT_EXIT.getCode());
         Response first=authRequest(owner,1).put(INBOX+"/10001/read");success(first);
         String time=first.jsonPath().getString("data.readAt");
-        authRequest(owner,1).put(INBOX+"/10001/read").then().body("code",equalTo(0)).body("data.readAt",equalTo(time));
+        authRequest(owner,1).put(INBOX+"/10001/read").then().body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.readAt",equalTo(time));
         list(owner).then().body("data.list.size()",equalTo(20)).body("data.unreadCount",equalTo(24));
         success(authRequest(owner,1).put(INBOX+"/read-all"));
         assertThat(count("SELECT COUNT(*) FROM user_notification WHERE org_id=1 AND recipient_user_id=1 AND read_at IS NULL")).isZero();
@@ -490,7 +490,7 @@ class NotificationApiTest extends BaseApiTest {
 
     @Test
     void shouldReturnEmptyInboxAndRejectUnauthorizedOrInactiveMembership() {
-        list(owner).then().body("code",equalTo(0)).body("data.list",empty()).body("data.hasNext",equalTo(false)).body("data.unreadCount",equalTo(0));
+        list(owner).then().body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.list",empty()).body("data.hasNext",equalTo(false)).body("data.unreadCount",equalTo(0));
         for(String path:List.of(INBOX,INBOX+"/status")) {
             assertThat(request().get(path).jsonPath().getInt("code")).isNotZero();
             assertThat(userRequest(owner).get(path).jsonPath().getInt("code")).isNotZero();
@@ -522,21 +522,37 @@ class NotificationApiTest extends BaseApiTest {
     }
     private Response submit(String token,long id) {return authRequest(token,1).body(Map.of("values",Map.of())).post("/app/task/instance/"+id+"/submit");}
     private Response list(String token) {return authRequest(token,1).get(INBOX);}
-    private void success(Response response) {response.then().statusCode(200).body("code",equalTo(0));}
+    private void success(Response response) {response.then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode()));}
     private long count(String sql) {return jdbcTemplate.queryForObject(sql,Long.class);}
     private long submissionId(long instance) {return jdbcTemplate.queryForObject("SELECT id FROM task_submission WHERE task_instance_id=? ORDER BY version_no DESC LIMIT 1",Long.class,instance);}
     private List<Map<String,Object>> notifications() {return jdbcTemplate.queryForList("SELECT * FROM user_notification ORDER BY source_id,trigger_id");}
     private List<Map<String,Object>> outbox() {return jdbcTemplate.queryForList("SELECT * FROM outbox_message ORDER BY id");}
-    private JSONObject payloadOf(Map<String,Object> row) {
+    private JsonNode payloadOf(Map<String,Object> row) {
         Object payload=row.get("payload");
         String json=payload instanceof byte[] bytes ? new String(bytes, java.nio.charset.StandardCharsets.UTF_8) : String.valueOf(payload);
-        return JSONObject.parseObject(json);
+        return readJson(json);
     }
-    private void status(String token,long org,boolean expected) {authRequest(token,org).get(INBOX+"/status").then().body("code",equalTo(0)).body("data.hasUnread",equalTo(expected));}
+    private void status(String token,long org,boolean expected) {authRequest(token,org).get(INBOX+"/status").then().body("code", equalTo(ResultCode.SUCCESS.getCode())).body("data.hasUnread",equalTo(expected));}
     private void assertUnavailable(Response response,int index) {
         var notification=response.jsonPath().getMap("data.list["+index+"]");
-        assertThat(notification).containsEntry("source",null).containsEntry("thumbnailUrl",null);
-        assertThat(notification).doesNotContainKeys("content","message","label","targetPath");
+        assertThat(notification)
+                .containsEntry("source",null)
+                .containsEntry("thumbnailUrl",null)
+                .containsEntry("targetPath",null)
+                .containsEntry("message","通知关联内容已不可访问");
+        assertThat(notification).doesNotContainKeys("content");
+    }
+
+    @Test
+    void shouldListCollaborationNotificationKindsWithoutOrgHeader() {
+        authRequest(worker)
+                .get(INBOX + "/collaboration-kinds")
+                .then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.size()", equalTo(7))
+                .body("data.kind", contains("TASK_READY", "ITEM_COMPLETED", "TASK_ASSIGNED",
+                        "JOIN_APPLICATION", "DELETION_REQUEST", "TASK_REJECTED", "PROJECT_LEADER_TRANSFERRED"));
     }
     private List<Response> underFlowLock(List<Supplier<Response>> requests) throws Exception {
         try(Connection blocker=jdbcTemplate.getDataSource().getConnection();var executor=Executors.newVirtualThreadPerTaskExecutor()) {

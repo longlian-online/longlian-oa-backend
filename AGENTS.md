@@ -8,36 +8,37 @@
 - **认证**: Spring Security + JWT (jjwt 0.11.5)
 - **构建**: Maven 多模块 (app, generator)
 - **缓存**: Redis 缓存
-- **连接池**: Druid
+- **连接池**: HikariCP
 - **文件存储**: 腾讯云 COS (OSS) + 本地存储
 - **邮件**: Spring Mail
 - **API 文档**: Springdoc OpenAPI (Swagger)
 - **链路追踪**: OpenTelemetry
-- **序列化**: Fastjson2
+- **序列化**: Jackson（Spring Boot 原生）
 
 ## 包结构
 
-完整目录与各层职责见 [`docs/structure.md`](docs/structure.md)。Controller 按端别组织，Service 按端别与业务域组织，跨端业务位于 Service 顶层；Mapper、POJO 与公共基础设施按各自职责分层。
+完整目录与各层职责见 [`docs/structure.md`](docs/structure.md)。Controller、DTO、VO 按端别组织；业务与技术能力按 **`usecase/`（跨模块编排与聚合视图）→ `service/`（单业务域核心）→ `infra/`（纯技术基础设施）** 单向分层组织；`pojo/bo/` 按业务域组织；Mapper、Entity 与公共基础设施按各自职责分层。
 
 ## 分层架构约定
 
 ```
-Controller → Service(interface) → ServiceImpl → Mapper(interface)（优先 BaseMapper + LambdaQueryWrapper，必要时使用 SQL 注解/XML）
-     ↓            ↓
-   DTO/VO        BO
+Controller → [UseCase（跨模块编排/聚合视图，按需）] → Service（单领域核心）→ Infra（技术能力）→ Mapper
+     ↓                        ↓                              ↓
+   DTO/VO                     BO                             BO
 ```
 
-- Controller 只做参数提取和调用 Service，不做业务逻辑
-- 有接口与实现分离的 Service，接口在业务域根目录、实现在 impl 子包；直接提供能力的具体类可以位于域根
-- Service 层使用 MyBatis Plus 的 `ServiceImpl<Mapper, Entity>` 基类。Service 只处理本领域，跨模块调用对应 Service，不直接使用其他领域的 Mapper。详细规则见 [`docs/standard.md`](docs/standard.md) 的「Service」章节。
-- Mapper 接口继承 MyBatis Plus 的 `BaseMapper<Entity>`；查询优先在 Java 中使用 `LambdaQueryWrapper`，常规查询不另写 SQL 注解或 XML。仅在 Wrapper 无法清晰表达所需 SQL 或有明确性能需求时使用注解/XML，并说明原因；XML 文件同名放在 `resources/mapper/` 下。详细规则见 [`docs/standard.md`](docs/standard.md) 的「Mapper」章节。
+- Controller 只做参数提取、鉴权声明、DTO/BO/VO 转换（含 `controller/open/` 的 OpenAPI 字段裁剪）和调用下层，不做业务逻辑；简单 CRUD 允许直接调用 `service/`，不造无意义的 `usecase/` 透传类
+- **单向依赖（`usecase → service → infra`）**：`infra/` 零业务依赖；`service/` 只处理本领域核心规则，禁止反向依赖 `usecase/`；跨模块编排与页面聚合视图归入 `usecase/`（不含端别透传层），跨模块副作用优先通过 Spring 事务内事件解耦
+- **接口最小化**：仅多实现/策略扩展点（如 `StorageService`、`OTPStrategyService`、`NotificationService`、`OutboxHandler`）定义接口；单一实现的业务类直接作为具体类位于域根目录，域内辅助类使用 package-private 放在同包内，不新建 1:1 空壳接口与 `impl/` 子包
+- **禁止使用 `com.baomidou.mybatisplus.extension.service.impl.ServiceImpl`（及 `IService`）**：所有数据库操作必须在 Mapper 层实现，由业务层调用语义化的 Mapper 方法；业务层不得直接构造 `LambdaQueryWrapper` / `LambdaUpdateWrapper`。详细规则见 [`docs/standard.md`](docs/standard.md) 的「Service」章节。
+- Mapper 接口继承 MyBatis Plus 的 `BaseMapper<Entity>`；常规查询与条件更新优先在 Mapper 的 `default` 方法中使用 `LambdaQueryWrapper` / `LambdaUpdateWrapper`，不另写 SQL 注解或 XML。仅在 Wrapper 无法清晰表达所需 SQL 或有明确性能需求时使用注解/XML，并说明原因；XML 文件同名放在 `resources/mapper/` 下。详细规则见 [`docs/standard.md`](docs/standard.md) 的「Mapper」章节。
 
 ## 数据库变更规范
 
 详细规范见 [`docs/standard.md`](docs/standard.md) 和 [`db/DEVELOPMENT.md`](db/DEVELOPMENT.md)。
 
 1. 数据库采用 Atlas 声明式管理，`db/schema.sql` 是唯一真实来源
-2. **禁止直接修改 entity 类**，变更流程：修改 `db/schema.sql` → 开发环境执行 `./db/migrate.sh dev apply` 同步数据库 → 使用 `generator` 模块重新生成 entity/mapper/XML
+2. **禁止直接修改 entity 类**，变更流程：修改 `db/schema.sql` → 开发环境执行 `./db/migrate.sh dev apply` 同步数据库 → 使用 `generator` 模块重新生成 entity/mapper（仅需自定义 SQL 时按需维护 `resources/mapper/` 下同名 XML）
 3. generator 模块通过注解驱动代码生成（如 `@ModelEnum` / `@ModelEnums` 生成枚举类）
 4. CI 通过 `db/migrate.sh prod apply` 同步数据库
 
@@ -49,6 +50,7 @@ Controller → Service(interface) → ServiceImpl → Mapper(interface)（优先
 4. 完全信任 Controller 预处理后的入参，Service 层不做重复非空判断、不做分页参数兜底、不做防御性编码
 5. 多入参时定义独立入参类（如 service 层使用 BO 类），以便后续扩展
 6. 注释应说明「为什么这样做」而非「做了什么」（逻辑简单时无需注释）
+7. 返回头像、缩略图、列表封面等需要即时缩放的图片链接时，**必须**通过 `ImageResizePreset`（`AVATAR` / `THUMBNAIL` / `COVER`）配合 `ResourceService.getResourceReadUrl(s)` 统一附加缩放参数，禁止在业务代码中手写 `eo-img.resize=...` 拼接；用户头像与组织头像在所有接口中一律使用 `ImageResizePreset.AVATAR`（`w/64/h/64`），以保证跨页面 URL 一致并复用浏览器缓存；仅详情页原图与附件下载才直接返回未缩放链接
 
 ## 通用返回格式
 
@@ -62,7 +64,7 @@ Result<T>  // code=0 成功, 非0 异常; msg 提示; data 业务数据
 - Controller 的业务方法只返回 VO、分页对象或 `void`，由 `ResultResponseBodyAdvice` 自动包装为 `Result<T>`。
 - 需要覆盖默认成功提示时使用 `@ResponseMessage`；文件下载等原始响应使用 `@NotWrap`。
 - Controller 禁止手动返回 `Result.success(...)`，异常处理器返回的 `Result` 保留原样，避免重复包装。
-- HTTP JSON 响应统一由 Fastjson2 Spring 6 消息转换器序列化，时间格式使用 `yyyy-MM-dd HH:mm:ss`；Jackson 仅保留给缓存等内部兼容场景。
+- HTTP JSON 响应与内部 JSON 读写统一使用 Spring Boot 原生 Jackson（`JacksonConfig`），时间格式使用 `yyyy-MM-dd HH:mm:ss`；POJO/Record 默认省略 `null` 字段（需显式输出 `null` 键的契约类使用 `@JsonInclude(JsonInclude.Include.ALWAYS)`），`@JsonLongIdString` 标注的 Long ID 序列化为字符串；`ResultResponseBodyAdvice` 在命中 `StringHttpMessageConverter` 时将包装后的 `Result` 序列化为 JSON 并声明 `application/json`，保留 Spring Boot 默认转换器顺序。
 
 ## 已有基础设施（可直接复用）
 
@@ -71,11 +73,16 @@ Result<T>  // code=0 成功, 非0 异常; msg 提示; data 业务数据
 | 异步执行 | `@Async` + 虚拟线程（`VirtualThreadTaskExecutor`），如邮件发送 |
 | 认证鉴权 | `JwtAuthenticationFilter` 从 Header 解析 JWT；支持邮箱验证码 + 用户名密码两种登录 |
 | JWT 黑名单 | 登出时 JWT 加入 MariaDB 黑名单表 `token_blacklist` (`TokenBlacklistService`)，按 `expired_at` 实现 TTL 过期 |
-| 文件上传 | `ResourceService` 统一入口，`StorageServiceFactory` 根据配置自动选 OSS/本地 |
+| 文件上传 | `ResourceService` 统一入口，`StorageServiceFactory` 根据配置自动选 OSS/本地；图片读取链接缩放统一使用 `ImageResizePreset`（`AVATAR` / `THUMBNAIL` / `COVER`） |
 | 通知 | `NotificationManager` + `EmailNotificationService`，异步发送邮件 |
 | 链路追踪 | `TraceIdFilter` 生成 TraceId，OpenTelemetry 自动埋点；API 结果计数是 `ApiResultMetrics`（`app.result`） |
 | 定时任务 | `ScheduledTask` 接口定义任务，`ScheduledTaskEngine` 调度引擎（Spring Cron），手动触发通过 `admin/ScheduledTaskController` |
-| 分布式锁 | `RedissonConfig` 提供 `RedissonClient`，`DistributedLockService` 和 `LockService` 封装业务锁 |
+| 分布式锁 | `RedissonConfig` 提供 `RedissonClient`，`DistributedLockService` 和 `infra/lock/LockService` 封装业务锁 |
+| 事务外异步投递 | `infra/outbox/OutboxService` + `OutboxHandler` 扩展点（如邮件通知投递） |
+| 幂等与限流 | `infra/idempotency/IdempotencyService` / `OpenWriteCommandService`、`infra/ratelimit/OpenApiRateLimitService` |
+| 企划权限与可见性 | `service/project/PlanningAccessPolicy` 统一判定企划可见性、管理者权限与打回权限 |
+| 用户摘要与头像 | `service/user/UserSummaryResolver` 批量查询用户并附带 `ImageResizePreset.AVATAR`（64×64）头像链接，返回 `UserSummaryBO` |
+| 分页结果转换 | `common/util/PageResults` 统一转换 MyBatis Plus `Page` 与 `PageResultBO` |
 
 ## 项目中不具备的基础设施（如需使用需从零搭建）
 
@@ -117,8 +124,8 @@ CI 中包含以下检查项：
 
 每个需求**必须**同时完成单元测试和 API 测试的覆盖，未通过测试覆盖的需求不得合并：
 
-1. **单元测试**：对新增/修改的 Service 层业务逻辑编写单元测试，覆盖正常路径和关键异常路径
-2. **API 测试**：对新增/修改的 Controller 接口编写 API 测试，验证请求参数校验、响应结构及核心业务场景
+1. **单元测试**：对新增/修改的 `usecase/`、`service/`、`infra/` 及公共业务逻辑编写单元测试，覆盖正常路径和关键异常路径（零外部依赖，默认 `mvn test` 运行）
+2. **API / 数据层测试**：对新增/修改的 Controller 接口编写 API 测试，对复杂 Mapper 查询/条件更新补齐数据层测试，验证参数校验、响应结构、持久化语义及核心业务场景（`-Papi-test` 运行）
 3. 测试代码与业务代码在同一 PR 中提交，不接受「先合业务代码，后补测试」
 4. CI 中测试检查项必须全部通过，方可合并
 

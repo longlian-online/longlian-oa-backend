@@ -13,10 +13,6 @@ longlian:
   web-url: https://oa.test.longlian.online
   captcha:
     enabled: false
-  datasource:
-    type: mariadb
-  cache:
-    type: redis
 
 server:
   shutdown: graceful
@@ -30,6 +26,12 @@ spring:
     url: jdbc:mariadb://mariadb-test:3306/longlian_oa_test?sslMode=disable&timezone=+08:00
     username: root
     password: testpass
+    hikari:
+      # API 测试会缓存多个 Spring 上下文（各持一个连接池）；HikariCP 默认 minimum-idle=maximum-pool-size=10，
+      # 多上下文同时存活时会占满 MariaDB 默认 max_connections(151)。测试环境按需建连并回收空闲连接。
+      minimum-idle: 1
+      maximum-pool-size: 8
+      idle-timeout: 15000
   sql:
     init:
       mode: never

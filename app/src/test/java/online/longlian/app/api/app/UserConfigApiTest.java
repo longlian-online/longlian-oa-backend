@@ -1,7 +1,6 @@
 package online.longlian.app.api.app;
 
-import com.alibaba.fastjson2.JSON;
-import com.alibaba.fastjson2.JSONObject;
+import com.fasterxml.jackson.databind.JsonNode;
 import online.longlian.app.api.BaseApiTest;
 import online.longlian.app.common.result.ResultCode;
 import org.junit.jupiter.api.Test;
@@ -30,13 +29,13 @@ class UserConfigApiTest extends BaseApiTest {
                 .put(ENDPOINT).then().statusCode(200)
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data", nullValue());
-        assertThat(config(1L)).isEqualTo(JSON.parseObject(
+        assertThat(config(1L)).isEqualTo(readJson(
                 "{\"theme\":\"dark\",\"other\":{\"enabled\":false},\"emailNotificationsEnabled\":true}"));
 
         userRequest(token).body(Map.of("config", Map.of("emailNotificationsEnabled", false)))
                 .patch(ENDPOINT).then().statusCode(200)
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()));
-        assertThat(config(1L)).isEqualTo(JSON.parseObject(
+        assertThat(config(1L)).isEqualTo(readJson(
                 "{\"theme\":\"dark\",\"other\":{\"enabled\":false},\"emailNotificationsEnabled\":false}"));
     }
     @Test
@@ -49,7 +48,7 @@ class UserConfigApiTest extends BaseApiTest {
                 "UPDATE `user` SET config = JSON_MERGE_PATCH(config, JSON_EXTRACT(?, '$')) WHERE id = 1",
                 "{\"theme\":null}");
 
-        assertThat(config(1L)).isEqualTo(JSON.parseObject(
+        assertThat(config(1L)).isEqualTo(readJson(
                 "{\"other\":{\"enabled\":false},\"emailNotificationsEnabled\":false}"));
     }
 
@@ -63,8 +62,8 @@ class UserConfigApiTest extends BaseApiTest {
                 .put(ENDPOINT).then().statusCode(200)
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()));
 
-        assertThat(config(1L).getBoolean("emailNotificationsEnabled")).isFalse();
-        assertThat(config(2L)).isEqualTo(new JSONObject());
+        assertThat(config(1L).get("emailNotificationsEnabled").asBoolean()).isFalse();
+        assertThat(config(2L)).isEqualTo(readJson("{}"));
         String otherToken = loginAs("configother", "123456");
         userRequest(otherToken).queryParam("userId", "1").get(ENDPOINT).then().statusCode(200)
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()))
@@ -83,7 +82,7 @@ class UserConfigApiTest extends BaseApiTest {
             userRequest(token).body(body).patch(ENDPOINT).then().statusCode(200)
                     .body("code", equalTo(ResultCode.PARAM_ERROR.getCode()));
         }
-        assertThat(config(1L)).isEqualTo(JSON.parseObject("{\"theme\":\"dark\"}"));
+        assertThat(config(1L)).isEqualTo(readJson("{\"theme\":\"dark\"}"));
     }
 
     @Test
@@ -96,8 +95,8 @@ class UserConfigApiTest extends BaseApiTest {
                 .body("code", equalTo(ResultCode.UNAUTHORIZED.getCode()));
     }
 
-    private JSONObject config(long userId) {
-        return JSON.parseObject(jdbcTemplate.queryForObject(
+    private JsonNode config(long userId) {
+        return readJson(jdbcTemplate.queryForObject(
                 "SELECT config FROM `user` WHERE id = ?", String.class, userId));
     }
 }

@@ -1,0 +1,132 @@
+package online.longlian.app.arch;
+
+import com.baomidou.mybatisplus.extension.service.IService;
+import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.JavaMethod;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.core.importer.ImportOption;
+import online.longlian.app.common.result.Result;
+import online.longlian.app.usecase.mytask.ClaimedTaskLoadService;
+import online.longlian.app.usecase.notification.AdminReviewNotificationPublisher;
+import online.longlian.app.usecase.notification.InboxNotificationService;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+
+/**
+ * 架构守门测试：固化 usecase / service / infra 三层单向依赖、禁止 ServiceImpl/IService 以及 Controller 响应包装规范。
+ */
+class ArchitectureRulesTest {
+
+    private static JavaClasses productionClasses;
+
+    @BeforeAll
+    static void loadProductionClasses() {
+        productionClasses = new ClassFileImporter()
+                .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+                .importPackages("online.longlian.app");
+    }
+
+    @Test
+    void infraLayerShouldNotDependOnBusinessOrControllerLayers() {
+        noClasses()
+                .that().resideInAPackage("..app.infra..")
+                .should().dependOnClassesThat()
+                .resideInAnyPackage("..app.service..", "..app.usecase..", "..app.controller..")
+                .check(productionClasses);
+    }
+
+    @Test
+    void serviceLayerShouldNotDependOnUsecaseOrControllerLayers() {
+        // 存量 3 个跨模块通知/负载查询依赖待后续事件解耦后收口；禁止新增任何 service → usecase 或 controller 依赖。
+        noClasses()
+                .that().resideInAPackage("..app.service..")
+                .should().dependOnClassesThat(
+                        resideInAnyPackage("..app.usecase..", "..app.controller..")
+                                .and(com.tngtech.archunit.base.DescribedPredicate.not(
+                                        assignableTo(ClaimedTaskLoadService.class)
+                                                .or(assignableTo(InboxNotificationService.class))
+                                                .or(assignableTo(AdminReviewNotificationPublisher.class)))))
+                .check(productionClasses);
+    }
+
+    @Test
+    void usecaseLayerShouldNotDependOnControllerLayer() {
+        noClasses()
+                .that().resideInAPackage("..app.usecase..")
+                .should().dependOnClassesThat()
+                .resideInAPackage("..app.controller..")
+                .check(productionClasses);
+    }
+
+    @Test
+    void businessLayersShouldNotUseMyBatisPlusServiceImplOrIService() {
+        noClasses()
+                .that().resideInAnyPackage("..app.usecase..", "..app.service..", "..app.infra..")
+                .should().beAssignableTo(ServiceImpl.class)
+                .orShould().beAssignableTo(IService.class)
+                .check(productionClasses);
+    }
+
+    @Test
+    void controllerEndpointsShouldNotReturnResultDirectly() {
+        methods()
+                .that().areDeclaredInClassesThat().resideInAPackage("..app.controller..")
+                .and().areAnnotatedWith(RequestMapping.class)
+                .or().areAnnotatedWith(GetMapping.class)
+                .or().areAnnotatedWith(PostMapping.class)
+                .or().areAnnotatedWith(PutMapping.class)
+                .or().areAnnotatedWith(DeleteMapping.class)
+                .or().areAnnotatedWith(PatchMapping.class)
+                .should().notHaveRawReturnType(Result.class)
+                .check(productionClasses);
+    }
+
+    @Test
+    void syncEventListenersShouldNotDependOnExternalIoClients() {
+        noClasses()
+                .that(haveSynchronousEventListener())
+                .should().dependOnClassesThat()
+                .resideInAnyPackage(
+                        "..app.infra.webhook..",
+                        "..app.infra.mail..",
+                        "..app.infra.storage..",
+                        "java.net.http..",
+                        "org.springframework.web.client..",
+                        "okhttp3..")
+                .because("同步 @EventListener 在发布方事务内同线程执行，严禁直接发起外部网络或远程 IO；请改写 Outbox 或使用 @TransactionalEventListener(AFTER_COMMIT) + @Async")
+                .check(productionClasses);
+    }
+
+    private static DescribedPredicate<JavaClass> haveSynchronousEventListener() {
+        return new DescribedPredicate<>("have a synchronous @EventListener method (without @Async)") {
+            @Override
+            public boolean test(JavaClass javaClass) {
+                if (javaClass.isAnnotatedWith(Async.class)) {
+                    return false;
+                }
+                for (JavaMethod method : javaClass.getMethods()) {
+                    if (method.isAnnotatedWith(EventListener.class) && !method.isAnnotatedWith(Async.class)) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+        };
+    }
+}

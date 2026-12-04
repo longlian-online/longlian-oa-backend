@@ -1,6 +1,7 @@
 package online.longlian.app.pojo.dto;
 
-import com.alibaba.fastjson2.JSON;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import online.longlian.app.common.config.JacksonConfig;
 import online.longlian.app.pojo.dto.app.OrgIdDTO;
 import online.longlian.app.pojo.dto.app.ProjectItemNodeCreateDTO;
 import online.longlian.app.pojo.dto.orgadmin.TaskTemplateNodeDTO;
@@ -13,23 +14,32 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class DtoLongIdDeserializationTest {
 
+    private final ObjectMapper objectMapper = JacksonConfig.createObjectMapper();
+
     @Test
-    void shouldReadStringIdAsLong() {
-        OrgIdDTO dto = JSON.parseObject("{\"orgId\":\"123\"}", OrgIdDTO.class);
+    void shouldReadStringIdAsLong() throws Exception {
+        OrgIdDTO dto = objectMapper.readValue("{\"orgId\":\"123\"}", OrgIdDTO.class);
 
         assertThat(dto.getOrgId()).isEqualTo(123L);
     }
 
     @Test
-    void shouldReadNumericIdAsLong() {
-        OrgIdDTO dto = JSON.parseObject("{\"orgId\":123}", OrgIdDTO.class);
+    void shouldReadNumericIdAsLong() throws Exception {
+        OrgIdDTO dto = objectMapper.readValue("{\"orgId\":123}", OrgIdDTO.class);
 
         assertThat(dto.getOrgId()).isEqualTo(123L);
     }
 
     @Test
-    void shouldReadNestedStringIdsAsLong() {
-        ProjectItemNodeCreateDTO dto = JSON.parseObject("""
+    void shouldReadSnowflakeStringIdBeyondJsSafeInteger() throws Exception {
+        OrgIdDTO dto = objectMapper.readValue("{\"orgId\":\"9007199254740993\"}", OrgIdDTO.class);
+
+        assertThat(dto.getOrgId()).isEqualTo(9007199254740993L);
+    }
+
+    @Test
+    void shouldReadNestedStringIdsAsLong() throws Exception {
+        ProjectItemNodeCreateDTO dto = objectMapper.readValue("""
                 {"baseTaskId":"9","sort":1,"parallelSort":1,"assigneeId":"7"}
                 """, ProjectItemNodeCreateDTO.class);
 
@@ -38,8 +48,8 @@ class DtoLongIdDeserializationTest {
     }
 
     @Test
-    void shouldReadOrgAdminStringIdAsLong() {
-        TaskTemplateNodeDTO dto = JSON.parseObject("{\"baseTaskId\":\"9\",\"sort\":1}", TaskTemplateNodeDTO.class);
+    void shouldReadOrgAdminStringIdAsLong() throws Exception {
+        TaskTemplateNodeDTO dto = objectMapper.readValue("{\"baseTaskId\":\"9\",\"sort\":1}", TaskTemplateNodeDTO.class);
 
         assertThat(dto.getBaseTaskId()).isEqualTo(9L);
     }

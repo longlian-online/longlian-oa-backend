@@ -18,8 +18,11 @@ public class ProjectMemberVO {
     @Schema(description = "成员头像URL")
     private String avatarUrl;
 
-    @Schema(description = "是否企划负责人")
+    @Schema(description = "是否企划创建者")
     private Boolean isCreator;
+
+    @Schema(description = "是否企划负责人")
+    private Boolean isLeader;
     private LocalDateTime lastSubmittedAt;
     private Integer completedCount;
 }

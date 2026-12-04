@@ -1,12 +1,11 @@
 package online.longlian.app.api.app;
 
-import com.alibaba.fastjson2.JSON;
-import com.alibaba.fastjson2.JSONObject;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import io.restassured.response.Response;
 import online.longlian.app.api.BaseApiTest;
 import online.longlian.app.common.result.ResultCode;
-import online.longlian.app.service.audit.UserOperationLogService;
+import online.longlian.app.infra.audit.UserOperationLogService;
 import online.longlian.app.mapper.ItemTaskFlowMapper;
 import online.longlian.app.pojo.entity.ItemTaskFlow;
 import online.longlian.common.enumeration.UserOperationType;
@@ -15,7 +14,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -43,13 +42,15 @@ import static org.mockito.Mockito.doAnswer;
 /** API assertions deliberately read committed rows, including the audit and membership side effects. */
 public class TaskOwnerReviewApiTest extends BaseApiTest {
 
-    @SpyBean
+    private static final String REASON = "请修正成果后重新提交";
+
+    @MockitoSpyBean
     private ItemTaskFlowMapper itemTaskFlowMapper;
 
     @Autowired
     private SqlSessionTemplate sqlSession;
 
-    @SpyBean
+    @MockitoSpyBean
     private UserOperationLogService operationLogService;
 
     @Test
@@ -190,7 +191,7 @@ public class TaskOwnerReviewApiTest extends BaseApiTest {
     void shouldAllowAssigneeToAbandonWithoutReasonEvenWhenAlsoProjectCreator(boolean projectCreator) {
         Tokens tokens = createWorkflow();
         if (projectCreator) {
-            jdbcTemplate.update("UPDATE project SET creator_id = 2 WHERE id = 1");
+            jdbcTemplate.update("UPDATE project SET creator_id = 2, leader_id = 2 WHERE id = 1");
         }
         assertCode(authRequest(tokens.worker()).body(Map.of("expectedRevision", "0"))
                 .post(path("abandon")), ResultCode.SUCCESS);
@@ -457,7 +458,7 @@ public class TaskOwnerReviewApiTest extends BaseApiTest {
                 "{\"expectedRevision\":\"0\"}", "{\"expectedRevision\":\"0\",\"reviewComment\":null}",
                 "{\"expectedRevision\":\"0\",\"reviewComment\":\"\"}",
                 "{\"expectedRevision\":\"0\",\"reviewComment\":\"  \\n\\t \"}",
-                JSON.toJSONString(Map.of("expectedRevision", "0", "reviewComment", "字".repeat(501))))
+                writeJson(Map.of("expectedRevision", "0", "reviewComment", "字".repeat(501))))
                 .map(json -> Arguments.of("reject", json));
         return Stream.concat(invalidRevisions, invalidReviewComments);
     }
@@ -845,7 +846,7 @@ public class TaskOwnerReviewApiTest extends BaseApiTest {
                 await(beforeLock);
                 jdbcTemplate.update(changedIdentity.equals("membership")
                         ? "UPDATE organization_member SET status = 0 WHERE id = 1"
-                        : "UPDATE project SET creator_id = 2 WHERE id = 1");
+                        : "UPDATE project SET creator_id = 2, leader_id = 2 WHERE id = 1");
                 disabled = snapshot();
             } finally {
                 resume.countDown();
@@ -911,6 +912,158 @@ public class TaskOwnerReviewApiTest extends BaseApiTest {
         }
     }
 
+    /** 未完成任务不能随退出遗留，删除成员关联和暂存均须回滚或保留。 */
+    @Test
+    void shouldRejectLeavingWithClaimedTaskAndKeepMembershipAndDraft() {
+        Tokens tokens = createWorkflow();
+        jdbcTemplate.update("UPDATE task_instance SET draft_metadata = '{}', draft_updated_at = NOW() WHERE id = 1");
+
+        assertCode(leave(tokens.worker()), ResultCode.OPERATION_FAIL);
+
+        assertWorkshopMembership(2L, true);
+        assertInstance(1, 2, 2L, 0);
+        assertThat(instance(1).get("draft_metadata")).isEqualTo("{}");
+    }
+
+    /** 等前置阶段的任务仍是未完成责任，不得通过退出规避。 */
+    @Test
+    void shouldRejectLeavingWithTaskWaitingForPreviousStage() {
+        Tokens tokens = createWorkflow();
+        jdbcTemplate.update("UPDATE item_task_node SET sort = 2 WHERE id = 1");
+        insertSlot(2, 1, 1, 1, null);
+
+        assertCode(leave(tokens.worker()), ResultCode.OPERATION_FAIL);
+        assertWorkshopMembership(2L, true);
+    }
+
+    /** 其他人的任务不应阻止当前成员退出。 */
+    @Test
+    void shouldAllowLeavingWhenOnlyOtherMemberHasClaimedTasks() {
+        Tokens tokens = createWorkflow();
+        jdbcTemplate.update("UPDATE task_instance SET assignee_id = 1 WHERE id = 1");
+
+        assertCode(leave(tokens.worker()), ResultCode.SUCCESS);
+
+        assertWorkshopMembership(2L, false);
+        assertInstance(1, 2, 1L, 0);
+    }
+
+    /** 同一用户在其他企划承担的任务不应阻止退出当前企划。 */
+    @Test
+    void shouldAllowLeavingWithClaimedTaskInAnotherProject() {
+        Tokens tokens = createWorkflow();
+        createOtherProject();
+        jdbcTemplate.update("UPDATE task_instance SET project_id = 2, item_id = 2, item_task_node_id = 2, task_flow_id = 2 WHERE id = 1");
+
+        assertCode(leave(tokens.worker()), ResultCode.SUCCESS);
+
+        assertWorkshopMembership(2L, false);
+        assertInstance(1, 2, 2L, 0);
+    }
+
+    /** 退出后被打回仍由本人选择返修，重新提交不自动恢复企划成员关系。 */
+    @Test
+    void shouldAllowFormerMemberToResubmitRejectedTaskWithoutRejoining() {
+        Tokens tokens = createWorkflow();
+        assertCode(submit(tokens.worker(), 1), ResultCode.SUCCESS);
+        assertCode(leave(tokens.worker()), ResultCode.SUCCESS);
+        assertCode(operate(tokens.owner(), "reject", revision(), REASON), ResultCode.SUCCESS);
+        assertWorkshopMembership(2L, false);
+        assertTodoCount(tokens.worker(), 1);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM user_notification WHERE recipient_user_id = 2 AND kind = 6",
+                Integer.class)).isEqualTo(1);
+
+        assertCode(submit(tokens.worker(), 1), ResultCode.SUCCESS);
+
+        assertWorkshopMembership(2L, false);
+        assertInstance(1, 3, 2L, 3);
+        assertTodoCount(tokens.worker(), 0);
+        assertThat(submissions()).hasSize(2);
+        assertThat(submissions().getFirst().get("submitter_id")).isEqualTo(2L);
+        assertCount(5);
+    }
+
+    /** 放弃只释放责任；旧成果、附件和打回意见可交给新执行人参考，版本署名不转移。 */
+    @Test
+    void shouldKeepRejectedWorkWhenFormerMemberAbandonsAndAnotherMemberClaims() {
+        Tokens tokens = createWorkflow();
+        String fields = "[{\"key\":\"result\",\"label\":\"成果\",\"type\":\"text\",\"required\":false,\"options\":[]},"
+                + "{\"key\":\"file\",\"label\":\"附件\",\"type\":\"file\",\"required\":false,\"options\":[]}]";
+        jdbcTemplate.update("UPDATE item_task_node SET meta_schema = ? WHERE id = 1", fields);
+        jdbcTemplate.update("INSERT INTO resource "
+                + "(id, org_id, storage_type, storage_key, file_name, file_ext, file_size, file_mime, "
+                + "biz_type, biz_id, process_status, creator_id) "
+                + "VALUES (901, 1, 1, 'task_submit/901.txt', '成果.txt', 'txt', 10, 'text/plain', 'task_submit', 0, 3, 2)");
+        assertCode(authRequest(tokens.worker()).body(Map.of("values", Map.of(
+                "result", "原执行人的成果", "file", Map.of("fileId", "901")))).post(path("submit")), ResultCode.SUCCESS);
+        assertCode(leave(tokens.worker()), ResultCode.SUCCESS);
+        assertCode(operate(tokens.owner(), "reject", revision(), REASON), ResultCode.SUCCESS);
+        List<Map<String, Object>> rejectedWork = submissions();
+        jdbcTemplate.update("UPDATE task_instance SET draft_metadata = '{}', draft_updated_at = NOW() WHERE id = 1");
+
+        assertCode(cancel(tokens.worker(), revision()), ResultCode.SUCCESS);
+
+        assertInstance(1, 1, null, 3);
+        assertThat(instance(1).get("claimed_at")).isNull();
+        assertThat(instance(1).get("draft_metadata")).isNull();
+        assertThat(instance(1).get("draft_updated_at")).isNull();
+        assertThat(submissions()).isEqualTo(rejectedWork);
+        assertWorkshopMembership(2L, false);
+        assertCount(4);
+        assertTodoCount(tokens.worker(), 0);
+        createTestUser(3L, "successor", "123456", "successor@example.com");
+        createOrganizationMember(3L, 1L, 3L, "ORG_USER");
+        String successor = loginAs("successor", "123456");
+        assertCode(authRequest(successor).post(path("claim")), ResultCode.SUCCESS);
+        assertInstance(1, 2, 3L, 4);
+        assertWorkshopMembership(3L, true);
+        authRequest(successor).get(path("submissions")).then()
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data[0].status", equalTo("REJECTED"))
+                .body("data[0].submitter.id", equalTo("2"))
+                .body("data[0].reviewComment", equalTo(REASON))
+                .body("data[0].fields[1].file.availability", equalTo("available"));
+        authRequest(successor).get(path("attachments/901/download")).then()
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
+        assertCode(submit(successor, 1), ResultCode.SUCCESS);
+        assertThat(submissions()).hasSize(2);
+        assertThat(submissions().getFirst()).isEqualTo(rejectedWork.getFirst());
+        assertThat(submissions().getLast().get("submitter_id")).isEqualTo(3L);
+        assertWorkshopMembership(2L, false);
+    }
+
+    /** 退出后的重置沿用返修规则，不重新加入企划，也不妨碍随后放弃。 */
+    @Test
+    void shouldAllowFormerMemberToResetAndAbandonWithoutRejoining() {
+        Tokens tokens = createWorkflow();
+        assertCode(submit(tokens.worker(), 1), ResultCode.SUCCESS);
+        assertCode(leave(tokens.worker()), ResultCode.SUCCESS);
+
+        assertCode(authRequest(tokens.worker()).post(path("reset")), ResultCode.SUCCESS);
+        assertWorkshopMembership(2L, false);
+        assertCode(cancel(tokens.worker(), revision()), ResultCode.SUCCESS);
+        assertInstance(1, 1, null, 3);
+        assertThat(submissions()).hasSize(1);
+        assertCount(4);
+    }
+
+    private Response leave(String token) {
+        return authRequest(token).delete("/app/projects/1/workshop");
+    }
+
+    private void assertTodoCount(String token, int expected) {
+        authRequest(token).queryParam("bucket", "SUBMITTABLE").get("/app/task/instance/mine").then()
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.total", equalTo(expected));
+    }
+
+    private void assertWorkshopMembership(long userId, boolean expected) {
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM project_workshop WHERE project_id = 1 AND user_id = ? AND deleted_at IS NULL",
+                Integer.class, userId)).isEqualTo(expected ? 1 : 0);
+    }
+
     private Tokens createWorkflow() {
         createUserWithOrganization(1L, "owner", "123456", "owner@example.com", 1L, 1L, "ORG_USER");
         createTestUser(2L, "worker", "123456", "worker@example.com");
@@ -918,8 +1071,8 @@ public class TaskOwnerReviewApiTest extends BaseApiTest {
         jdbcTemplate.update("UPDATE organization_member SET submit_count = 4 WHERE id = 2");
         jdbcTemplate.update("INSERT INTO project_type (id, org_id, name, status, creator_id) VALUES (1, 1, '类型', 1, 1)");
         jdbcTemplate.update("INSERT INTO project "
-                + "(id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id) "
-                + "VALUES (1, 1, 1, '企划', 'owner-review', '{}', 0, '描述', 1, 1)");
+                + "(id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id, leader_id) "
+                + "VALUES (1, 1, 1, '企划', 'owner-review', '{}', 0, '描述', 1, 1, 1)");
         jdbcTemplate.update("INSERT INTO item (id, project_id, title, task_template_id, creator_id) "
                 + "VALUES (1, 1, '项目', 0, 1)");
         jdbcTemplate.update("INSERT INTO base_task (id, org_id, name, meta_schema, status, creator_id) "
@@ -941,8 +1094,8 @@ public class TaskOwnerReviewApiTest extends BaseApiTest {
 
     private void createOtherProject() {
         jdbcTemplate.update("INSERT INTO project "
-                + "(id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id) "
-                + "VALUES (2, 1, 1, '另一企划', 'other-review', '{}', 0, '描述', 1, 1)");
+                + "(id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id, leader_id) "
+                + "VALUES (2, 1, 1, '另一企划', 'other-review', '{}', 0, '描述', 1, 1, 1)");
         jdbcTemplate.update("INSERT INTO item (id, project_id, title, task_template_id, creator_id) VALUES (2, 2, '另一项目', 0, 1)");
         jdbcTemplate.update("INSERT INTO item_task_flow (id, item_id, project_id, task_template_id, name) VALUES (2, 2, 2, 1, '另一任务流')");
         jdbcTemplate.update("INSERT INTO item_task_node "
@@ -1016,7 +1169,7 @@ public class TaskOwnerReviewApiTest extends BaseApiTest {
 
     private void assertAudit(String action, String reviewComment, String expectedRevision, String revision, int operationType) {
         List<Map<String, Object>> matching = ownerAudits().stream()
-                .filter(row -> action.equals(JSON.parseObject(row.get("request_body").toString()).getString("action")))
+                .filter(row -> action.equals(readJson(row.get("request_body").toString()).get("action").asText()))
                 .toList();
         assertThat(matching).hasSize(1);
         Map<String, Object> audit = matching.getFirst();
@@ -1024,17 +1177,17 @@ public class TaskOwnerReviewApiTest extends BaseApiTest {
         assertThat(((Number) audit.get("project_id")).longValue()).isEqualTo(1L);
         assertThat(((Number) audit.get("item_id")).longValue()).isEqualTo(1L);
         assertThat(((Number) audit.get("operation_type")).intValue()).isEqualTo(operationType);
-        JSONObject payload = JSON.parseObject(audit.get("request_body").toString());
-        assertThat(payload.getString("action")).isEqualTo(action);
-        assertThat(payload).doesNotContainKey("reason");
+        JsonNode payload = readJson(audit.get("request_body").toString());
+        assertThat(payload.get("action").asText()).isEqualTo(action);
+        assertThat(payload.has("reason")).isFalse();
         if (action.equals("OWNER_REJECT")) {
-            assertThat(payload.getString("reviewComment")).isEqualTo(reviewComment);
+            assertThat(payload.get("reviewComment").asText()).isEqualTo(reviewComment);
         } else {
-            assertThat(payload).doesNotContainKey("reviewComment");
+            assertThat(payload.has("reviewComment")).isFalse();
         }
-        assertThat(payload.getLong("assigneeId")).isEqualTo(2L);
-        assertThat(payload.getString("expectedRevision")).isEqualTo(expectedRevision);
-        assertThat(payload.getString("revision")).isEqualTo(revision);
+        assertThat(payload.get("assigneeId").asLong()).isEqualTo(2L);
+        assertThat(payload.get("expectedRevision").asText()).isEqualTo(expectedRevision);
+        assertThat(payload.get("revision").asText()).isEqualTo(revision);
     }
 
     private void pauseFirstLock(CountDownLatch beforeLock, CountDownLatch resume) {

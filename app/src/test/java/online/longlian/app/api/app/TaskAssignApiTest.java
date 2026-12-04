@@ -1,17 +1,17 @@
 package online.longlian.app.api.app;
 
-import com.alibaba.fastjson2.JSONObject;
+import com.fasterxml.jackson.databind.JsonNode;
 import io.restassured.response.Response;
 import online.longlian.app.api.BaseApiTest;
 import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.common.util.MailUtil;
-import online.longlian.app.service.outbox.OutboxDispatcher;
+import online.longlian.app.infra.outbox.OutboxDispatcher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -29,7 +29,7 @@ public class TaskAssignApiTest extends BaseApiTest {
 
     @Autowired
     private OutboxDispatcher outboxDispatcher;
-    @MockBean
+    @MockitoBean
     private MailUtil mailUtil;
 
     private String owner;
@@ -40,16 +40,13 @@ public class TaskAssignApiTest extends BaseApiTest {
         createUserWithOrganization(1L, "assignowner", "123456", "assignowner@example.com", 1L, 1L, "ORG_USER");
         createTestUser(2L, "assignmember", "123456", "assignmember@example.com");
         createOrganizationMember(2L, 1L, 2L, "ORG_USER");
-        jdbcTemplate.update("INSERT INTO project_type (id, org_id, name, status, creator_id) VALUES (1, 1, '类型', 1, 1)");
-        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, creator_id) VALUES (1, 1, 1, '分配企划', 1)");
-        jdbcTemplate.update("INSERT INTO item (id, project_id, title, task_template_id, creator_id) VALUES (1, 1, '分配项目', 0, 1)");
-        jdbcTemplate.update("INSERT INTO base_task (id, org_id, name, meta_schema, status, creator_id) VALUES (1, 1, '翻译', '[]', 1, 1)");
-        jdbcTemplate.update("INSERT INTO item_task_flow (id, item_id, project_id, task_template_id, name) VALUES (1, 1, 1, 0, '任务流')");
-        jdbcTemplate.update("INSERT INTO item_task_node "
-                + "(id, item_task_flow_id, item_id, project_id, base_task_id, name, meta_schema, sort, parallel_sort) "
-                + "VALUES (1, 1, 1, 1, 1, '翻译', '[]', 1, 1)");
-        jdbcTemplate.update("INSERT INTO task_instance "
-                + "(id, project_id, item_id, item_task_node_id, task_flow_id, status) VALUES (1, 1, 1, 1, 1, 1)");
+        projectFixture().createProjectType(1L, 1L, "类型", 1L);
+        projectFixture().createProject(1L, 1L, 1L, "分配企划", 1L);
+        workflowFixture().createItem(1L, 1L, "分配项目", 0L, 1L);
+        workflowFixture().createBaseTask(1L, 1L, "翻译", 1L);
+        workflowFixture().createItemTaskFlow(1L, 1L, 1L, 0L, "任务流");
+        workflowFixture().createItemTaskNode(1L, 1L, 1L, 1L, 1L, "翻译", 1, 1);
+        workflowFixture().createTaskInstance(1L, 1L, 1L, 1L, 1L, 1);
         owner = loginAs("assignowner", "123456");
         member = loginAs("assignmember", "123456");
     }
@@ -76,10 +73,10 @@ public class TaskAssignApiTest extends BaseApiTest {
         assertThat(((Number) notification.get("kind")).intValue()).isEqualTo(3);
         assertThat(notification.get("source_id")).isEqualTo(1L);
         Map<String, Object> email = jdbcTemplate.queryForMap("SELECT * FROM outbox_message");
-        JSONObject payload = payloadOf(email);
-        assertThat(payload.getString("kind")).isEqualTo("TASK_ASSIGNED");
-        assertThat(payload.getLong("recipientUserId")).isEqualTo(2L);
-        assertThat(payload.getLong("sourceId")).isEqualTo(1L);
+        JsonNode payload = payloadOf(email);
+        assertThat(payload.get("kind").asText()).isEqualTo("TASK_ASSIGNED");
+        assertThat(payload.get("recipientUserId").asLong()).isEqualTo(2L);
+        assertThat(payload.get("sourceId").asLong()).isEqualTo(1L);
         assertThat(String.valueOf(email.get("dedupe_key"))).isEqualTo(String.valueOf(notification.get("id")));
 
         authRequest(member).get("/app/notifications").then().statusCode(200)
@@ -90,10 +87,10 @@ public class TaskAssignApiTest extends BaseApiTest {
 
         outboxDispatcher.dispatch(testNow().plusSeconds(1));
         verify(mailUtil).send(argThat(mail -> "assignmember@example.com".equals(mail.receiver())
-                && "longlian-oa 任务分配".equals(mail.title())
+                && "任务分配".equals(mail.title())
                 && mail.content().contains("已分配给你，无需手动领取。")
-                && mail.content().contains("type=TASK_ASSIGNED")
-                && mail.content().contains("taskInstanceId=1")));
+                && mail.content().contains("target=/dashboard/planning/")
+                && mail.content().contains("taskInstanceId%3D1")));
     }
 
 
@@ -206,10 +203,10 @@ public class TaskAssignApiTest extends BaseApiTest {
         return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM user_notification", Integer.class);
     }
 
-    private static JSONObject payloadOf(Map<String, Object> row) {
+    private static JsonNode payloadOf(Map<String, Object> row) {
         Object payload = row.get("payload");
         String json = payload instanceof byte[] bytes
                 ? new String(bytes, StandardCharsets.UTF_8) : String.valueOf(payload);
-        return JSONObject.parseObject(json);
+        return readJson(json);
     }
 }

@@ -11,31 +11,33 @@ import online.longlian.app.common.annotation.UserSession;
 import online.longlian.app.common.enumeration.OrganizationDeclaration;
 import online.longlian.app.common.resolver.SessionContext;
 import online.longlian.app.pojo.bo.common.PageParamsBO;
-import online.longlian.app.pojo.bo.app.project.ProjectMemberListParamsBO;
-import online.longlian.app.pojo.bo.app.project.ProjectMemberResultBO;
+import online.longlian.app.pojo.bo.project.ProjectMemberListParamsBO;
+import online.longlian.app.pojo.bo.project.ProjectMemberResultBO;
 import online.longlian.app.pojo.dto.common.PageRequestDTO;
 import online.longlian.app.pojo.vo.app.ProjectMemberVO;
 import online.longlian.app.pojo.bo.common.PageResultBO;
-import online.longlian.app.pojo.bo.app.project.ProjectCreateParamsBO;
-import online.longlian.app.pojo.bo.app.project.ProjectDeleteParamsBO;
-import online.longlian.app.pojo.bo.app.project.ProjectDetailResultBO;
-import online.longlian.app.pojo.bo.app.project.ProjectListParamsBO;
-import online.longlian.app.pojo.bo.app.project.ProjectListResultBO;
-import online.longlian.app.pojo.bo.app.project.ProjectUpdateParamsBO;
-import online.longlian.app.pojo.bo.app.projectworkshop.ProjectWorkshopAddParamsBO;
-import online.longlian.app.pojo.bo.app.projectworkshop.ProjectWorkshopRemoveParamsBO;
+import online.longlian.app.pojo.bo.project.ProjectCreateParamsBO;
+import online.longlian.app.pojo.bo.project.ProjectDeleteParamsBO;
+import online.longlian.app.pojo.bo.project.ProjectDetailResultBO;
+import online.longlian.app.pojo.bo.project.ProjectListParamsBO;
+import online.longlian.app.pojo.bo.project.ProjectListResultBO;
+import online.longlian.app.pojo.bo.project.ProjectTransferLeaderParamsBO;
+import online.longlian.app.pojo.bo.project.ProjectUpdateParamsBO;
+import online.longlian.app.pojo.bo.project.workshop.ProjectWorkshopAddParamsBO;
+import online.longlian.app.pojo.bo.project.workshop.ProjectWorkshopRemoveParamsBO;
 import online.longlian.app.pojo.dto.app.DeletionReasonDTO;
-import online.longlian.app.service.deletion.DeletionRequestService;
+import online.longlian.app.usecase.deletion.DeletionRequestService;
 import online.longlian.app.pojo.dto.app.ProjectCreateDTO;
 import online.longlian.app.pojo.dto.app.ProjectListDTO;
+import online.longlian.app.pojo.dto.app.ProjectTransferLeaderDTO;
 import online.longlian.app.pojo.dto.app.ProjectUpdateDTO;
-import online.longlian.app.pojo.bo.app.project.ProjectTypeInfoResultBO;
+import online.longlian.app.pojo.bo.project.ProjectTypeInfoResultBO;
 import online.longlian.app.pojo.vo.app.ProjectDetailInfoVO;
 import online.longlian.app.pojo.vo.app.ProjectInfoVO;
 import online.longlian.app.pojo.vo.app.ProjectTypeInfoVO;
 import online.longlian.app.pojo.vo.common.PageResultVO;
 import online.longlian.app.pojo.vo.common.ProjectTypeCustomFieldVO;
-import online.longlian.app.service.app.project.ProjectService;
+import online.longlian.app.service.project.ProjectService;
 import org.springframework.beans.BeanUtils;
 import org.springframework.web.bind.annotation.*;
 
@@ -81,8 +83,8 @@ public class ProjectController {
         summary = "获取企划详情",
         description = """
                 返回企划详细信息、进度统计及当前用户权限标记。
-                isCreator 只表示创建者身份；canManage 表示可执行负责人操作（创建者或本组织启用中的所有者、管理员）。
-                删除企划在有项目时仍须提交审核。加入、退出工坊按创建者身份处理。
+                isCreator 表示创建者身份；isLeader 表示当前企划负责人身份；canManage 表示可执行负责人操作（负责人或本组织启用中的所有者、管理员）。
+                删除企划在有项目时仍须提交审核。加入、退出工坊按负责人身份处理。
                 """
     )
     @Parameter(name = "projectId", description = "企划ID")
@@ -173,6 +175,21 @@ public class ProjectController {
                         .thumbnailFileId(projectUpdateDTO.getThumbnailFileId())
                         .status(projectUpdateDTO.getStatus())
                         .build());
+    }
+
+    @Operation(summary = "转移企划负责人", description = "仅当前企划负责人、组织所有者或组织管理员可将负责人身份转移给本组织启用中的其他成员，并自动将其加入工坊")
+    @Parameter(name = "projectId", description = "企划ID")
+    @PutMapping("/{projectId}/leader")
+    @ResponseMessage("转移成功")
+    public void transferLeader(@UserSession(OrganizationDeclaration.REQUIRED) SessionContext sessionContext,
+                               @PathVariable Long projectId,
+                               @RequestBody @Valid ProjectTransferLeaderDTO dto) {
+        projectService.transferLeader(ProjectTransferLeaderParamsBO.builder()
+                .projectId(projectId)
+                .orgId(sessionContext.orgId())
+                .operatorId(sessionContext.userId())
+                .newLeaderId(dto.getLeaderId())
+                .build());
     }
 
     @Operation(summary = "删除企划", description = "仅企划负责人可删除。企划下仍有项目时请改为提交删除申请")

@@ -4,8 +4,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
-import online.longlian.app.service.outbox.OutboxDispatcher;
-import online.longlian.app.service.resource.ResourceDeprecationService;
+import online.longlian.app.infra.outbox.OutboxDispatcher;
+import online.longlian.app.infra.storage.ResourceDeprecationService;
 
 import java.time.LocalDateTime;
 
