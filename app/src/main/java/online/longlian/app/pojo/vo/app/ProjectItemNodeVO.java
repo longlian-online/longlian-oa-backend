@@ -6,6 +6,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import online.longlian.common.enumeration.ItemNodeState;
+import online.longlian.common.enumeration.TaskInstanceStatus;
 
 @Data
 @NoArgsConstructor
@@ -28,6 +29,9 @@ public class ProjectItemNodeVO {
 
     @Schema(description = "节点状态")
     private ItemNodeState state;
+
+    @Schema(description = "任务实例状态（PENDING 待接取、CLAIMED 已接取、COMPLETED 已完成）")
+    private TaskInstanceStatus taskStatus;
 
     @Schema(description = "并行子任务数量")
     private Integer parallelCount;
