@@ -1,15 +1,19 @@
 package online.longlian.app.controller.open;
 
+import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
-import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.util.OpenCursorCodec;
+import online.longlian.app.common.util.OpenQuerySupport;
+import online.longlian.app.pojo.bo.open.OpenCursorBO;
+import online.longlian.app.pojo.bo.workflow.plaza.PlazaProjectGroupResultBO;
+import online.longlian.app.pojo.bo.workflow.plaza.PlazaTaskResultBO;
 import online.longlian.app.pojo.bo.workflow.plaza.TaskPlazaKeysetParamsBO;
 import online.longlian.app.pojo.bo.workflow.plaza.TaskPlazaKeysetResultBO;
-import online.longlian.app.pojo.bo.open.OpenCursorBO;
-import online.longlian.app.pojo.bo.open.OpenPageResultBO;
-import online.longlian.app.pojo.bo.open.OpenTaskPlazaListParamsBO;
-import online.longlian.app.pojo.bo.workflow.plaza.PlazaProjectGroupResultBO;
+import online.longlian.app.pojo.dto.open.OpenTaskPlazaListDTO;
+import online.longlian.app.pojo.vo.open.OpenPageVO;
+import online.longlian.app.pojo.vo.open.OpenPlazaProjectGroupVO;
+import online.longlian.app.pojo.vo.open.OpenPlazaTaskVO;
 import online.longlian.app.usecase.taskplaza.TaskPlazaService;
 import org.springframework.stereotype.Service;
 
@@ -32,8 +36,9 @@ public class OpenTaskPlazaService {
 
     private final TaskPlazaService taskPlazaService;
 
-    public OpenPageResultBO<PlazaProjectGroupResultBO> getTaskPlaza(OpenTaskPlazaListParamsBO params) {
-        OpenCursorBO cursor = params.cursor();
+    public OpenPageVO<OpenPlazaProjectGroupVO> getTaskPlaza(Long orgId, OpenTaskPlazaListDTO dto) {
+        OpenCursorBO cursor = OpenQuerySupport.parseCursor(dto.getCursor());
+        int limit = OpenQuerySupport.resolveLimit(dto.getLimit());
         if (cursor != null && cursor.afterUpdatedAtMillis() == null) {
             // 交叉端点的游标缺少时间分量，按参数错误拒绝
             throw new AppException(ResultCode.PARAM_ERROR, "游标格式错误");
@@ -41,14 +46,48 @@ public class OpenTaskPlazaService {
         LocalDateTime afterUpdatedAt = cursor == null ? null : toDateTime(cursor.afterUpdatedAtMillis());
         Long afterProjectId = cursor == null ? null : cursor.afterId();
         TaskPlazaKeysetResultBO page = taskPlazaService.getTaskPlazaKeyset(new TaskPlazaKeysetParamsBO(
-                params.orgId(), params.baseTaskId(), params.keyword(), params.stageScope(),
-                afterUpdatedAt, afterProjectId, params.limit()));
+                orgId, dto.getBaseTaskId(), dto.getKeyword(), dto.getStageScope(),
+                afterUpdatedAt, afterProjectId, limit));
+        List<OpenPlazaProjectGroupVO> groups = page.groups().stream().map(this::toGroupVO).toList();
         if (!page.hasMore() || page.lastProjectId() == null) {
-            return new OpenPageResultBO<>(page.groups(), null, false);
+            return new OpenPageVO<>(groups, null, false);
         }
         String nextCursor = OpenCursorCodec.encode(new OpenCursorBO(
                 page.lastProjectId(), toMillis(page.lastProjectUpdatedAt())));
-        return new OpenPageResultBO<>(page.groups(), nextCursor, true);
+        return new OpenPageVO<>(groups, nextCursor, true);
+    }
+
+    private OpenPlazaProjectGroupVO toGroupVO(PlazaProjectGroupResultBO bo) {
+        OpenPlazaProjectGroupVO vo = new OpenPlazaProjectGroupVO();
+        vo.setProjectId(bo.getProjectId());
+        vo.setTitle(bo.getTitle());
+        vo.setTypeName(bo.getTypeName());
+        vo.setCoverUrl(bo.getCoverUrl());
+        vo.setThumbnailUrl(bo.getThumbnailUrl());
+        vo.setPendingCount(bo.getPendingCount());
+        vo.setItemCount(bo.getItemCount());
+        vo.setTasks(bo.getTasks() == null ? List.of()
+                : bo.getTasks().stream().map(this::toTaskVO).toList());
+        return vo;
+    }
+
+    private OpenPlazaTaskVO toTaskVO(PlazaTaskResultBO bo) {
+        OpenPlazaTaskVO vo = new OpenPlazaTaskVO();
+        vo.setInstanceId(bo.getInstanceId());
+        vo.setItemId(bo.getItemId());
+        vo.setItemTitle(bo.getItemTitle());
+        vo.setNodeName(bo.getNodeName());
+        vo.setStageIndex(bo.getStageIndex());
+        vo.setStageTotal(bo.getStageTotal());
+        vo.setParallelTotal(bo.getParallelTotal());
+        vo.setFilledSlots(bo.getFilledSlots());
+        vo.setPendingSlots(bo.getPendingSlots());
+        vo.setSlotIndex(bo.getSlotIndex());
+        vo.setSlotTotal(bo.getSlotTotal());
+        vo.setSerialStep(bo.getSerialStep());
+        vo.setCreatedAt(bo.getCreatedAt());
+        vo.setIsCurrentStage(bo.getIsCurrentStage());
+        return vo;
     }
 
     private LocalDateTime toDateTime(Long epochMillis) {

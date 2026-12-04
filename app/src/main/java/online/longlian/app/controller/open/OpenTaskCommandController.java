@@ -8,16 +8,10 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.security.OpenApiPrincipal;
 import online.longlian.app.common.util.OpenIdempotencySupport;
+import online.longlian.app.infra.idempotency.OpenWriteCommandService;
 import online.longlian.app.pojo.bo.open.IdempotencyCheckParamsBO;
-import online.longlian.app.pojo.bo.open.OpenTaskAbandonParamsBO;
-import online.longlian.app.pojo.bo.open.OpenTaskClaimParamsBO;
-import online.longlian.app.pojo.bo.open.OpenTaskClaimResultBO;
-import online.longlian.app.pojo.bo.open.OpenTaskSubmitParamsBO;
 import online.longlian.app.pojo.dto.open.OpenTaskAbandonDTO;
 import online.longlian.app.pojo.dto.open.OpenTaskSubmitDTO;
-import online.longlian.app.pojo.vo.open.OpenTaskClaimVO;
-import online.longlian.app.pojo.vo.open.OpenTaskSubmitVO;
-import online.longlian.app.infra.idempotency.OpenWriteCommandService;
 import online.longlian.common.enumeration.IdempotencySource;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -49,13 +43,8 @@ public class OpenTaskCommandController {
                             @PathVariable Long instanceId) {
         IdempotencyCheckParamsBO checkParams =
                 OpenIdempotencySupport.buildParams(request, IdempotencySource.OPEN_API, principal.keyId());
-        return openWriteCommandService.execute(checkParams, () -> {
-            OpenTaskClaimResultBO bo = openTaskCommandService.claimTask(new OpenTaskClaimParamsBO(
-                    instanceId, principal.userId(), principal.orgId()));
-            OpenTaskClaimVO vo = new OpenTaskClaimVO();
-            vo.setAutoJoinedProject(bo.autoJoinedProject());
-            return vo;
-        });
+        return openWriteCommandService.execute(checkParams,
+                () -> openTaskCommandService.claimTask(instanceId, principal.userId(), principal.orgId()));
     }
 
     @Operation(summary = "放弃任务",
@@ -69,8 +58,8 @@ public class OpenTaskCommandController {
         IdempotencyCheckParamsBO checkParams =
                 OpenIdempotencySupport.buildParams(request, IdempotencySource.OPEN_API, principal.keyId());
         return openWriteCommandService.execute(checkParams, () -> {
-            openTaskCommandService.abandonTask(new OpenTaskAbandonParamsBO(
-                    instanceId, principal.userId(), principal.orgId(), dto.getExpectedRevision()));
+            openTaskCommandService.abandonTask(
+                    instanceId, principal.userId(), principal.orgId(), dto.getExpectedRevision());
             return null;
         });
     }
@@ -85,12 +74,8 @@ public class OpenTaskCommandController {
                              @Valid @RequestBody OpenTaskSubmitDTO dto) {
         IdempotencyCheckParamsBO checkParams =
                 OpenIdempotencySupport.buildParams(request, IdempotencySource.OPEN_API, principal.keyId());
-        return openWriteCommandService.execute(checkParams, () -> {
-            OpenTaskSubmitParamsBO params = new OpenTaskSubmitParamsBO(
-                    instanceId, principal.userId(), principal.orgId(), dto.getValues());
-            OpenTaskSubmitVO vo = new OpenTaskSubmitVO();
-            vo.setVersionNo(openTaskCommandService.submitTask(params).versionNo());
-            return vo;
-        });
+        return openWriteCommandService.execute(checkParams,
+                () -> openTaskCommandService.submitTask(
+                        instanceId, principal.userId(), principal.orgId(), dto.getValues()));
     }
 }
