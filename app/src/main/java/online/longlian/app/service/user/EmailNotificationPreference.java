@@ -39,7 +39,7 @@ final class EmailNotificationPreference {
         } catch (JsonProcessingException exception) {
             return DEFAULT;
         }
-        if (root == null || !root.isObject()) {
+        if (!root.isObject()) {
             return DEFAULT;
         }
         boolean enabled = parseEnabled(root.get(GLOBAL_ENABLED_KEY));
@@ -77,7 +77,7 @@ final class EmailNotificationPreference {
             Map.Entry<String, JsonNode> entry = fields.next();
             Long orgId = parsePositiveOrgId(entry.getKey());
             JsonNode orgNode = entry.getValue();
-            if (orgId == null || orgNode == null || !orgNode.isObject()) {
+            if (orgId == null || !orgNode.isObject()) {
                 continue;
             }
             boolean enabled = parseEnabled(orgNode.get(GLOBAL_ENABLED_KEY));
@@ -90,9 +90,6 @@ final class EmailNotificationPreference {
     }
 
     private static Long parsePositiveOrgId(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
         try {
             long parsed = Long.parseLong(raw);
             return parsed > 0 ? parsed : null;

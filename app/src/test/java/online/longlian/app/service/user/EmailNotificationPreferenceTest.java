@@ -97,8 +97,27 @@ class EmailNotificationPreferenceTest {
     }
 
     @Test
-    void shouldIgnoreNonObjectOrganizationNotificationsNode() {
-        var parsed = EmailNotificationPreference.parse("{\"organizationNotifications\":[]}", OBJECT_MAPPER);
-        assertThat(parsed.organizationPreferences()).isEmpty();
+    void shouldIgnoreNonObjectOrEmptyOrganizationNotificationsNode() {
+        assertThat(EmailNotificationPreference.parse("{\"organizationNotifications\":[]}", OBJECT_MAPPER)
+                .organizationPreferences()).isEmpty();
+        assertThat(EmailNotificationPreference.parse("{\"organizationNotifications\":{}}", OBJECT_MAPPER)
+                .organizationPreferences()).isEmpty();
+        assertThat(EmailNotificationPreference.parse(
+                "{\"organizationNotifications\":{\"\":{\"emailNotificationsEnabled\":false},\"10001\":{}}}", OBJECT_MAPPER)
+                .organizationPreferences()).isEmpty();
+    }
+
+    @Test
+    void shouldHandleNullCollectionsOnRecipientResultBo() {
+        var recipient = new online.longlian.app.pojo.bo.user.UserEmailNotificationRecipientResultBO(
+                "user@example.com", true, null, null);
+        assertThat(recipient.rejectsKind(InboxNotificationKind.TASK_READY)).isFalse();
+        assertThat(recipient.rejectsOrg(1L)).isFalse();
+        assertThat(recipient.rejectsOrgKind(1L, InboxNotificationKind.TASK_READY)).isFalse();
+
+        var withNullDisabledKinds = new online.longlian.app.pojo.bo.user.UserEmailNotificationRecipientResultBO(
+                "user@example.com", true, java.util.Set.of(),
+                java.util.Map.of(1L, new OrganizationEmailNotificationPreferenceBO(true, null)));
+        assertThat(withNullDisabledKinds.rejectsOrgKind(1L, InboxNotificationKind.TASK_READY)).isFalse();
     }
 }
