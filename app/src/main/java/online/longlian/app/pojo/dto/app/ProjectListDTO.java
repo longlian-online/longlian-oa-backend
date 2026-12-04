@@ -23,7 +23,7 @@ public class ProjectListDTO extends PageRequestDTO {
     @Schema(description = "企划类型")
     private String projectType;
 
-    @Schema(description = "排序字段")
+    @Schema(description = "排序字段：CREATE-创建时间，UPDATE-最近有新项目，RECENT_SUBMISSION-最近提交任务")
     private SortByTime sortByTime;
 
     @Schema(description = "排序方式")

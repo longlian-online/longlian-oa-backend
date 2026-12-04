@@ -8,6 +8,7 @@ import online.longlian.app.pojo.bo.notification.NotificationSourceResolveParamsB
 import online.longlian.app.pojo.bo.notification.NotificationSourceResultBO;
 import online.longlian.app.pojo.bo.notification.NotificationTaskSlotBO;
 import online.longlian.app.pojo.entity.OutboxMessage;
+import online.longlian.app.pojo.bo.user.OrganizationEmailNotificationPreferenceBO;
 import online.longlian.app.pojo.bo.user.UserEmailNotificationRecipientResultBO;
 import online.longlian.app.infra.outbox.OutboxPermanentException;
 import online.longlian.app.infra.outbox.OutboxSkipException;
@@ -307,6 +308,51 @@ class InboxEmailOutboxHandlerTest {
     }
 
     @Test
+    void shouldEnforceFourLevelGateOrderForEmailNotificationPreferences() {
+        when(userService.getEmailNotificationRecipient(4L)).thenReturn(
+                new UserEmailNotificationRecipientResultBO("user@example.com", false,
+                        java.util.EnumSet.of(InboxNotificationKind.TASK_READY),
+                        Map.of(1L, new OrganizationEmailNotificationPreferenceBO(
+                                false, java.util.EnumSet.of(InboxNotificationKind.TASK_READY)))));
+        assertThatThrownBy(() -> handler.deliver(message(1L, InboxNotificationKind.TASK_READY, 202L), EXECUTE_TIME))
+                .isInstanceOf(OutboxSkipException.class).hasMessage("收件人已关闭邮件通知");
+
+        when(userService.getEmailNotificationRecipient(4L)).thenReturn(
+                new UserEmailNotificationRecipientResultBO("user@example.com", true,
+                        java.util.EnumSet.of(InboxNotificationKind.TASK_READY),
+                        Map.of(1L, new OrganizationEmailNotificationPreferenceBO(
+                                false, java.util.EnumSet.of(InboxNotificationKind.TASK_READY)))));
+        assertThatThrownBy(() -> handler.deliver(message(1L, InboxNotificationKind.TASK_READY, 202L), EXECUTE_TIME))
+                .isInstanceOf(OutboxSkipException.class).hasMessage("收件人已关闭该类型通知");
+
+        when(userService.getEmailNotificationRecipient(4L)).thenReturn(
+                new UserEmailNotificationRecipientResultBO("user@example.com", true, java.util.Set.of(),
+                        Map.of(1L, new OrganizationEmailNotificationPreferenceBO(
+                                false, java.util.EnumSet.of(InboxNotificationKind.TASK_READY)))));
+        assertThatThrownBy(() -> handler.deliver(message(1L, InboxNotificationKind.TASK_READY, 202L), EXECUTE_TIME))
+                .isInstanceOf(OutboxSkipException.class).hasMessage("收件人已关闭该组织邮件通知");
+
+        verifyNoInteractions(resolver, mailUtil);
+    }
+
+    @Test
+    void shouldSkipMailWhenOrganizationDisablesKindWithoutAffectingOtherOrganizations() throws Exception {
+        var recipient = new UserEmailNotificationRecipientResultBO("user@example.com", true, java.util.Set.of(),
+                Map.of(1L, new OrganizationEmailNotificationPreferenceBO(
+                        true, java.util.EnumSet.of(InboxNotificationKind.TASK_READY))));
+        when(userService.getEmailNotificationRecipient(4L)).thenReturn(recipient);
+
+        assertThatThrownBy(() -> handler.deliver(message(1L, InboxNotificationKind.TASK_READY, 202L), EXECUTE_TIME))
+                .isInstanceOf(OutboxSkipException.class).hasMessage("收件人已关闭该组织该类型通知");
+        verifyNoInteractions(resolver, mailUtil);
+
+        when(resolver.resolve(any())).thenReturn(Map.of(9L, source("企划", "项目",
+                new NotificationTaskSlotBO("翻译", 1, 1, null))));
+        handler.deliver(message(2L, InboxNotificationKind.TASK_READY, 202L), EXECUTE_TIME);
+        assertThat(sent().receiver()).isEqualTo("user@example.com");
+    }
+
+    @Test
     void shouldSkipTaskReadyWhenSlotIsMissing() {
         when(resolver.resolve(any())).thenReturn(Map.of(9L, source("企划", "项目", null)));
         when(userService.getEmailNotificationRecipient(4L)).thenReturn(recipient());
@@ -468,8 +514,12 @@ class InboxEmailOutboxHandlerTest {
     }
 
     private OutboxMessage message(InboxNotificationKind kind, long sourceId) throws Exception {
+        return message(1L, kind, sourceId);
+    }
+
+    private OutboxMessage message(long orgId, InboxNotificationKind kind, long sourceId) throws Exception {
         return OutboxMessage.builder().type(OutboxMessageType.INBOX_EMAIL)
-                .payload(objectMapper.writeValueAsString(new InboxEmailPayload(9L, 1L, 4L, kind, sourceId))).build();
+                .payload(objectMapper.writeValueAsString(new InboxEmailPayload(9L, orgId, 4L, kind, sourceId))).build();
     }
 
     private static UserEmailNotificationRecipientResultBO recipient() {

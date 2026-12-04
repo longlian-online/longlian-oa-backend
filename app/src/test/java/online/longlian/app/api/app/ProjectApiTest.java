@@ -39,6 +39,51 @@ public class ProjectApiTest extends BaseApiTest {
     }
 
     @Test
+    void shouldSortProjectsByCreateUpdateAndRecentSubmission() {
+        createUserWithOrganization(1L, "orgadmin", "123456", "orgadmin@example.com", 1L, 1L, "ORG_ADMIN");
+        jdbcTemplate.update("INSERT INTO project_type (id, org_id, name, creator_id) VALUES (1, 1, '漫画', 1)");
+        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, creator_id, leader_id, created_at, updated_at) VALUES "
+                + "(10, 1, 1, '企划10', 1, 1, '2026-09-01 12:00:00', '2026-11-01 12:00:00'), "
+                + "(20, 1, 1, '企划20', 1, 1, '2026-09-01 12:00:00', '2026-11-02 12:00:00'), "
+                + "(30, 1, 1, '企划30', 1, 1, '2026-09-02 12:00:00', '2026-11-03 12:00:00'), "
+                + "(40, 1, 1, '企划40', 1, 1, '2026-09-02 12:00:00', '2026-11-04 12:00:00')");
+        // 企划10最新项目在 10-03，企划20在 10-01；企划30仅有已删除项目，不应优先；企划40无项目但 updated_at 最新，也不应优先
+        jdbcTemplate.update("INSERT INTO item (id, project_id, title, task_template_id, creator_id, created_at, deleted_at) VALUES "
+                + "(1, 20, '第1话', 1, 1, '2026-10-01 12:00:00', NULL), "
+                + "(2, 10, '第1话', 1, 1, '2026-10-03 12:00:00', NULL), "
+                + "(3, 30, '已删项目', 1, 1, '2026-10-05 12:00:00', '2026-10-06 12:00:00')");
+        // 企划20最近提交在 10-04，企划10在 10-02；企划30仅有已删除提交，不应优先
+        jdbcTemplate.update("INSERT INTO task_submission (id, project_id, item_id, task_instance_id, item_task_node_id, submitter_id, created_at, deleted_at) VALUES "
+                + "(1, 10, 2, 1, 1, 1, '2026-10-02 12:00:00', NULL), "
+                + "(2, 20, 1, 2, 2, 1, '2026-10-04 12:00:00', NULL), "
+                + "(3, 30, 3, 3, 3, 1, '2026-10-05 12:00:00', '2026-10-06 12:00:00')");
+        String token = loginAs("orgadmin", "123456");
+
+        // 默认最新创建（同时间按 ID 倒序）
+        authRequest(token).get("/app/projects").then().statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.list.id", equalTo(List.of("40", "30", "20", "10")));
+
+        // 最早创建（同时间按 ID 升序）
+        authRequest(token).queryParam("sortByTime", "CREATE").queryParam("orderDir", "ASC")
+                .get("/app/projects").then().statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.list.id", equalTo(List.of("10", "20", "30", "40")));
+
+        // 最近更新（按最近有新项目，无项目按创建时间倒序兜底）
+        authRequest(token).queryParam("sortByTime", "UPDATE").queryParam("orderDir", "DESC")
+                .get("/app/projects").then().statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.list.id", equalTo(List.of("10", "20", "40", "30")));
+
+        // 最近提交（按最近任务提交，无提交按创建时间倒序兜底）
+        authRequest(token).queryParam("sortByTime", "RECENT_SUBMISSION").queryParam("orderDir", "DESC")
+                .get("/app/projects").then().statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.list.id", equalTo(List.of("20", "10", "40", "30")));
+    }
+
+    @Test
     void shouldExposeCurrentOrganizationOwnerSubmissionAndKeepOtherOrganizationsSeparate() {
         createUserWithOrganization(1L, "viewer", "123456", "viewer@example.com", 1L, 1L, "ORG_USER");
         createOrganization(2L, "组织2");

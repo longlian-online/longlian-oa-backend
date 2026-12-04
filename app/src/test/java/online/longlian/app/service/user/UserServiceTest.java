@@ -147,6 +147,49 @@ class UserServiceTest {
     }
 
     @Test
+    void shouldResolveOrganizationNotificationPreferencesIndependently() {
+        String config = """
+                {
+                  "emailNotificationsEnabled": true,
+                  "notificationKinds": {
+                    "TASK_READY": false,
+                    "ITEM_COMPLETED": true
+                  },
+                  "organizationNotifications": {
+                    "10": {
+                      "emailNotificationsEnabled": false
+                    },
+                    "20": {
+                      "notificationKinds": {
+                        "TASK_READY": true,
+                        "ITEM_COMPLETED": false
+                      }
+                    }
+                  }
+                }
+                """;
+        when(userMapper.selectById(1L)).thenReturn(User.builder().id(1L).email("user@example.com")
+                .config(config).build());
+
+        var recipient = service.getEmailNotificationRecipient(1L);
+
+        assertThat(recipient.isEmailNotificationsEnabled()).isTrue();
+        assertThat(recipient.rejectsKind(InboxNotificationKind.TASK_READY)).isTrue();
+        assertThat(recipient.rejectsKind(InboxNotificationKind.ITEM_COMPLETED)).isFalse();
+
+        assertThat(recipient.rejectsOrg(10L)).isTrue();
+        assertThat(recipient.rejectsOrg(20L)).isFalse();
+        assertThat(recipient.rejectsOrg(30L)).isFalse();
+        assertThat(recipient.rejectsOrg(null)).isFalse();
+
+        assertThat(recipient.rejectsOrgKind(20L, InboxNotificationKind.ITEM_COMPLETED)).isTrue();
+        assertThat(recipient.rejectsOrgKind(20L, InboxNotificationKind.TASK_READY)).isFalse();
+        assertThat(recipient.rejectsOrgKind(20L, InboxNotificationKind.TASK_ASSIGNED)).isFalse();
+        assertThat(recipient.rejectsOrgKind(30L, InboxNotificationKind.ITEM_COMPLETED)).isFalse();
+        assertThat(recipient.rejectsOrgKind(null, InboxNotificationKind.ITEM_COMPLETED)).isFalse();
+    }
+
+    @Test
     void shouldRejectConfigOperationsWhenUserNoLongerExists() {
         UserConfigParamsBO params = new UserConfigParamsBO(1L, Map.of("emailNotificationsEnabled", false));
         assertThatThrownBy(() -> service.replaceConfig(params))
