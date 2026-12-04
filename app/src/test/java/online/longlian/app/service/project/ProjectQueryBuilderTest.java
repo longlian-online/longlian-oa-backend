@@ -10,6 +10,7 @@ import online.longlian.app.pojo.bo.project.ProjectListParamsBO;
 import online.longlian.app.pojo.bo.project.admin.ProjectAdminListParamsBO;
 import online.longlian.app.pojo.bo.workflow.basetask.BaseTaskListParamsBO;
 import online.longlian.app.pojo.bo.workflow.template.TaskTemplateListParamsBO;
+import online.longlian.app.pojo.dto.app.ProjectListDTO;
 import online.longlian.app.pojo.entity.BaseTask;
 import online.longlian.app.pojo.entity.Project;
 import online.longlian.app.pojo.entity.TaskTemplate;
@@ -70,5 +71,9 @@ class ProjectQueryBuilderTest {
         TaskTemplateQueryBuilder tqb = new TaskTemplateQueryBuilder();
         assertThat(tqb.buildListQuery(TaskTemplateListParamsBO.builder()
                 .orgId(1L).sortBy(TaskTemplateSortBy.CREATED_AT).orderDir(SortDirection.ASC).build())).isNotNull();
+
+        ProjectListDTO left = new ProjectListDTO();
+        ProjectListDTO right = new ProjectListDTO();
+        assertThat(left).isEqualTo(right).isNotEqualTo(new Object());
     }
 }
