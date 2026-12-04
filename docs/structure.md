@@ -230,7 +230,7 @@ Mapper 接口位于 `app/src/main/java/online/longlian/app/mapper/`，XML 只放
 | `common/properties/` | 应用、存储与跨域等类型化配置属性 |
 | `common/resolver/` | 控制器会话参数解析及会话上下文定义 |
 | `common/result/` | 统一返回体 `Result` 与结果码 `ResultCode` |
-| `common/security/` | 用户与管理员认证策略、认证 Provider、Token 类型、用户详情与当前用户上下文 |
+| `common/security/` | 用户与管理员认证策略、认证主体与用户详情、组织作用域、认证异常与当前用户上下文 |
 | `common/util/` | JWT、邮件、随机码、TraceId 和下载文件名等工具 |
 
 ## MCP 入口
