@@ -215,6 +215,67 @@ class OrganizationStaffTemplateServiceTest {
         verify(mapper).deleteById(10L);
     }
 
+    @Test
+    void shouldRejectDuplicateNameOnUpdateAndOverlongFields() {
+        OrganizationStaffTemplate existing = sampleEntity(10L, 1L, "旧名称", (byte) 0);
+        when(mapper.selectById(10L)).thenReturn(existing);
+        when(mapper.existsByOrgIdAndName(1L, "重复名", 10L)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.updateTemplate(OrganizationStaffTemplateUpdateParamsBO.builder()
+                .templateId(10L).orgId(1L).name("重复名").itemTemplate("{taskName}").build()))
+                .isInstanceOf(AppException.class)
+                .extracting("code")
+                .isEqualTo(ResultCode.OPERATION_FAIL.getCode());
+
+        assertThatThrownBy(() -> service.createTemplate(OrganizationStaffTemplateCreateParamsBO.builder()
+                .orgId(1L).creatorId(9L).name("   ").itemTemplate("{taskName}").build()))
+                .isInstanceOf(AppException.class)
+                .extracting("code")
+                .isEqualTo(ResultCode.PARAM_ERROR.getCode());
+
+        assertThatThrownBy(() -> service.createTemplate(OrganizationStaffTemplateCreateParamsBO.builder()
+                .orgId(1L).creatorId(9L).name("名".repeat(51)).itemTemplate("{taskName}").build()))
+                .isInstanceOf(AppException.class)
+                .extracting("code")
+                .isEqualTo(ResultCode.PARAM_ERROR.getCode());
+
+        assertThatThrownBy(() -> service.createTemplate(OrganizationStaffTemplateCreateParamsBO.builder()
+                .orgId(1L).creatorId(9L).name("模板").itemTemplate("x".repeat(501)).build()))
+                .isInstanceOf(AppException.class)
+                .extracting("code")
+                .isEqualTo(ResultCode.PARAM_ERROR.getCode());
+
+        assertThatThrownBy(() -> service.createTemplate(OrganizationStaffTemplateCreateParamsBO.builder()
+                .orgId(1L).creatorId(9L).name("模板").description("d".repeat(201)).itemTemplate("{taskName}").build()))
+                .isInstanceOf(AppException.class)
+                .extracting("code")
+                .isEqualTo(ResultCode.PARAM_ERROR.getCode());
+
+        assertThatThrownBy(() -> service.createTemplate(OrganizationStaffTemplateCreateParamsBO.builder()
+                .orgId(1L).creatorId(9L).name("模板").memberSeparator(",".repeat(33)).itemTemplate("{taskName}").build()))
+                .isInstanceOf(AppException.class)
+                .extracting("code")
+                .isEqualTo(ResultCode.PARAM_ERROR.getCode());
+    }
+
+    @Test
+    void shouldSupportListDtoEqualityAndGetAndListOrgTemplates() {
+        var dto1 = new online.longlian.app.pojo.dto.orgadmin.OrganizationStaffTemplateListDTO();
+        dto1.setKeyword("k");
+        var dto2 = new online.longlian.app.pojo.dto.orgadmin.OrganizationStaffTemplateListDTO();
+        dto2.setKeyword("k");
+        assertThat(dto1).isEqualTo(dto2);
+        assertThat(dto1.canEqual(dto2)).isTrue();
+        assertThat(dto1.canEqual("other")).isFalse();
+
+        OrganizationStaffTemplate entity = sampleEntity(10L, 1L, "模板A", (byte) 1);
+        when(mapper.selectById(10L)).thenReturn(entity);
+        when(mapper.selectListByOrgOrdered(1L)).thenReturn(List.of(entity));
+
+        assertThat(service.getTemplate(1L, 10L).getName()).isEqualTo("模板A");
+        assertThat(service.listOrgTemplates(1L)).hasSize(1);
+    }
+
     private OrganizationStaffTemplate sampleEntity(Long id, Long orgId, String name, byte isDefault) {
         return OrganizationStaffTemplate.builder()
                 .id(id).orgId(orgId).name(name).description("")

@@ -119,6 +119,10 @@ class OrganizationMembershipServiceTest {
 
         Map<Long, String> map = service.getStaffNameMap(10L, List.of(1L, 2L));
         assertThat(map).containsExactlyEntriesOf(Map.of(1L, "署名A"));
+
+        when(organizationMemberMapper.selectStaffNamesByOrgIdAndUserIds(10L, List.of(3L)))
+                .thenReturn(List.of());
+        assertThat(service.getStaffNameMap(10L, List.of(3L))).isEmpty();
     }
 
     /** 空 ID 列表不触发成员和用户查询。 */

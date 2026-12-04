@@ -22,13 +22,6 @@ import java.util.List;
 @Mapper
 public interface OrganizationMemberMapper extends BaseMapper<OrganizationMember> {
 
-    default OrganizationMember selectByOrgIdAndUserId(Long orgId, Long userId) {
-        return selectOne(new LambdaQueryWrapper<OrganizationMember>()
-                .eq(OrganizationMember::getOrgId, orgId)
-                .eq(OrganizationMember::getUserId, userId)
-                .last("LIMIT 1"));
-    }
-
     default int updateStaffName(Long memberId, String staffName, LocalDateTime updatedAt) {
         return update(null, new LambdaUpdateWrapper<OrganizationMember>()
                 .eq(OrganizationMember::getId, memberId)

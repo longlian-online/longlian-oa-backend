@@ -20,8 +20,14 @@ class OrganizationStaffTemplateMapperTest extends BaseApiTest {
     @Autowired
     private OrganizationStaffTemplateMapper staffTemplateMapper;
 
+    @Autowired
+    private OrganizationMemberMapper organizationMemberMapper;
+
     @Test
     void shouldOrderFilterCountAndToggleDefaultCorrectly() {
+        assertThat(organizationMemberMapper.selectStaffNamesByOrgIdAndUserIds(10L, List.of())).isEmpty();
+        assertThat(organizationMemberMapper.selectStaffNamesByOrgIdAndUserIds(10L, null)).isEmpty();
+
         LocalDateTime t1 = LocalDateTime.of(2026, 12, 1, 10, 0);
         LocalDateTime t2 = LocalDateTime.of(2026, 12, 2, 10, 0);
         LocalDateTime t3 = LocalDateTime.of(2026, 12, 3, 10, 0);
@@ -49,6 +55,11 @@ class OrganizationStaffTemplateMapperTest extends BaseApiTest {
         assertThat(descPage.getTotal()).isEqualTo(3L);
         assertThat(descPage.getRecords()).extracting(OrganizationStaffTemplate::getId)
                 .containsExactly(3L, 2L, 1L);
+
+        Page<OrganizationStaffTemplate> ascPage = staffTemplateMapper.selectPageByOrg(
+                new Page<>(1, 10), 10L, null, SortDirection.ASC);
+        assertThat(ascPage.getRecords()).extracting(OrganizationStaffTemplate::getId)
+                .containsExactly(1L, 2L, 3L);
 
         // 切换默认标记
         LocalDateTime now = LocalDateTime.of(2026, 12, 4, 12, 0);
