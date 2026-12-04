@@ -6,4 +6,5 @@ public class RedisConstants {
     public static final String REFRESH_HASH = "auth:refresh:";
     public static final String REFRESH_USER = "auth:user-sessions:";
     public static final String REFRESH_REVOKED = "auth:refresh-revoked:";
+    public static final String RESOURCE_READ_METADATA = "longlian:resource:read-meta:";
 }
