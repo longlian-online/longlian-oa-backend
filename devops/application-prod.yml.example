@@ -25,10 +25,6 @@ longlian:
   web-url: https://oa.example.com
   # 站内通知邮件打开统计像素。与测试服不同，未配置则不插入。
   inbox-notification-pixel-url: ""
-  datasource:
-    type: mariadb
-  cache:
-    type: redis
   captcha:
     # 可选：使用已有 FCaptcha 或单独启动 docker-compose.fcaptcha.yml 后再启用。
     enabled: false
@@ -105,7 +101,7 @@ springdoc:
     enabled: true
 
 storage:
-  # LOCAL | OSS | COS
+  # LOCAL | COS
   type: LOCAL
   # 存储服务生成的预签名 URL 有效期（秒）
   presigned-url-ttl-seconds: 300
@@ -127,12 +123,6 @@ storage:
   local:
     signing-secret: ${jwt.secret}
     directory: /app/data/storage
-  oss:
-    bucket: ""
-    region: ""
-    secret-id: ""
-    secret-key: ""
-    base-url: ""
   cos:
     bucket: ""
     region: ""

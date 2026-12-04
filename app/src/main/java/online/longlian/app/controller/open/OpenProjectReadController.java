@@ -7,17 +7,11 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.security.OpenApiPrincipal;
-import online.longlian.app.common.util.OpenQuerySupport;
+import online.longlian.app.pojo.bo.project.ProjectAttachmentDownloadParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectAttachmentDownloadResultBO;
+import online.longlian.app.pojo.bo.project.ProjectAttachmentListParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectAttachmentResultBO;
 import online.longlian.app.pojo.bo.project.ProjectDetailResultBO;
-import online.longlian.app.pojo.bo.project.ProjectTypeInfoResultBO;
-import online.longlian.app.pojo.bo.open.OpenPageResultBO;
-import online.longlian.app.pojo.bo.open.OpenProjectItemBO;
-import online.longlian.app.pojo.bo.open.OpenProjectItemListParamsBO;
-import online.longlian.app.pojo.bo.open.OpenProjectMemberBO;
-import online.longlian.app.pojo.bo.open.OpenProjectMemberListParamsBO;
-import online.longlian.app.pojo.bo.open.OpenCursorBO;
 import online.longlian.app.pojo.dto.open.OpenProjectItemListDTO;
 import online.longlian.app.pojo.dto.open.OpenProjectMemberListDTO;
 import online.longlian.app.pojo.vo.open.OpenPageVO;
@@ -29,8 +23,6 @@ import online.longlian.app.pojo.vo.open.OpenProjectTypeVO;
 import online.longlian.app.pojo.vo.open.OpenReadUrlVO;
 import online.longlian.app.service.project.ProjectAttachmentService;
 import online.longlian.app.service.project.ProjectService;
-import online.longlian.app.pojo.bo.project.ProjectAttachmentDownloadParamsBO;
-import online.longlian.app.pojo.bo.project.ProjectAttachmentListParamsBO;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -81,21 +73,7 @@ public class OpenProjectReadController {
             @AuthenticationPrincipal OpenApiPrincipal principal,
             @PathVariable Long projectId,
             @Valid OpenProjectMemberListDTO dto) {
-        OpenPageResultBO<OpenProjectMemberBO> page = openProjectMemberService.listProjectMembers(
-                new OpenProjectMemberListParamsBO(projectId, principal.orgId(),
-                        OpenQuerySupport.parseCursor(dto.getCursor()),
-                        OpenQuerySupport.resolveLimit(dto.getLimit())));
-        List<OpenProjectMemberVO> items = page.list().stream().map(bo -> {
-            OpenProjectMemberVO vo = new OpenProjectMemberVO();
-            vo.setUserId(bo.userId());
-            vo.setNickname(bo.nickname());
-            vo.setJoinedAt(bo.joinedAt());
-            vo.setCreator(bo.creator());
-            vo.setCompletedCount(bo.completedCount());
-            vo.setLastSubmittedAt(bo.lastSubmittedAt());
-            return vo;
-        }).toList();
-        return new OpenPageVO<>(items, page.nextCursor(), page.hasMore());
+        return openProjectMemberService.listProjectMembers(projectId, principal.orgId(), dto);
     }
 
     @Operation(summary = "启用中的企划类型列表")
@@ -113,24 +91,7 @@ public class OpenProjectReadController {
             @AuthenticationPrincipal OpenApiPrincipal principal,
             @PathVariable Long projectId,
             @Valid OpenProjectItemListDTO dto) {
-        OpenPageResultBO<OpenProjectItemBO> page = openProjectItemService.listProjectItems(
-                new OpenProjectItemListParamsBO(projectId, principal.orgId(),
-                        OpenQuerySupport.parseCursor(dto.getCursor()),
-                        OpenQuerySupport.parseUpdatedSince(dto.getUpdatedSince()),
-                        OpenQuerySupport.resolveLimit(dto.getLimit())));
-        List<OpenProjectItemVO> items = page.list().stream().map(bo -> {
-            OpenProjectItemVO vo = new OpenProjectItemVO();
-            vo.setId(bo.id());
-            vo.setTitle(bo.title());
-            vo.setStatus(bo.status() == null ? null : bo.status().getDesc());
-            vo.setCurrentNodeName(bo.currentNodeName());
-            vo.setProgressPercent(bo.progressPercent());
-            vo.setHasSubmissionRecord(bo.hasSubmissionRecord());
-            vo.setCreatedAt(bo.createdAt());
-            vo.setUpdatedAt(bo.updatedAt());
-            return vo;
-        }).toList();
-        return new OpenPageVO<>(items, page.nextCursor(), page.hasMore());
+        return openProjectItemService.listProjectItems(projectId, principal.orgId(), dto);
     }
 
     @Operation(summary = "企划附件列表", description = "仅元信息，读取链接按次签发")

@@ -21,7 +21,6 @@ import online.longlian.common.enumeration.Status;
 import online.longlian.common.enumeration.TaskTemplateScope;
 import online.longlian.app.service.workflow.basetask.BaseTaskService;
 import online.longlian.app.infra.lock.LockService;
-import online.longlian.common.service.DistributedLockService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -86,7 +85,7 @@ public class TaskTemplateService {
 
     public void updateTaskTemplate(TaskTemplateUpdateParamsBO params) {
         String lockKey = "org:template:edit:" + params.getTemplateId();
-        try (DistributedLockService.Lock lock = lockService.tryAcquireOrThrow(lockKey, 0, 5, TimeUnit.SECONDS)) {
+        try (LockService.Lock lock = lockService.tryAcquireOrThrow(lockKey, 0, 5, TimeUnit.SECONDS)) {
             taskTemplateHandler.updateTaskTemplate(params);
         }
     }

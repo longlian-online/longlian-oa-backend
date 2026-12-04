@@ -1,5 +1,8 @@
 package online.longlian.app.api;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
@@ -44,6 +47,31 @@ public abstract class BaseApiTest {
 
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Shanghai");
     private static final AtomicLong ID_SEQ = new AtomicLong(100_000L);
+    protected static final ObjectMapper TEST_OBJECT_MAPPER = new ObjectMapper();
+
+    protected static JsonNode readJson(String json) {
+        try {
+            return TEST_OBJECT_MAPPER.readTree(json);
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("测试 JSON 解析失败", exception);
+        }
+    }
+
+    protected static String writeJson(Object value) {
+        try {
+            return TEST_OBJECT_MAPPER.writeValueAsString(value);
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("测试 JSON 序列化失败", exception);
+        }
+    }
+
+    protected static byte[] writeJsonBytes(Object value) {
+        try {
+            return TEST_OBJECT_MAPPER.writeValueAsBytes(value);
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("测试 JSON 序列化失败", exception);
+        }
+    }
 
     protected LocalDateTime testNow() {
         return LocalDateTime.now(BUSINESS_ZONE);

@@ -1,37 +1,20 @@
 package online.longlian.app.common.config;
 
-import com.alibaba.fastjson2.support.spring6.http.converter.FastJsonHttpMessageConverter;
+import online.longlian.app.common.interceptor.CaptchaInterceptor;
+import online.longlian.app.common.interceptor.OrganizationScopeInterceptor;
 import online.longlian.app.common.resolver.UserSessionArgumentResolver;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.MediaType;
-import org.springframework.http.converter.HttpMessageConverter;
-import org.springframework.http.converter.StringHttpMessageConverter;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 
 import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 
 class WebMvcConfigTest {
-
-    @Test
-    void shouldUseFastjsonBeforeStringConverter() {
-        List<HttpMessageConverter<?>> converters = new ArrayList<>(List.of(
-                new StringHttpMessageConverter(),
-                new MappingJackson2HttpMessageConverter()
-        ));
-
-        new WebMvcConfig(null, null, null).extendMessageConverters(converters);
-
-        assertThat(converters).first().isInstanceOf(FastJsonHttpMessageConverter.class);
-        assertThat(converters).noneMatch(MappingJackson2HttpMessageConverter.class::isInstance);
-        assertThat(converters).anyMatch(StringHttpMessageConverter.class::isInstance);
-        FastJsonHttpMessageConverter fastJson = (FastJsonHttpMessageConverter) converters.get(0);
-        assertThat(fastJson.getSupportedMediaTypes()).containsExactly(MediaType.APPLICATION_JSON);
-    }
 
     @Test
     void shouldRegisterSessionResolver() {
@@ -44,11 +27,15 @@ class WebMvcConfigTest {
     }
 
     @Test
-    void shouldAppendFastjsonWhenStringConverterIsMissing() {
-        List<HttpMessageConverter<?>> converters = new ArrayList<>();
+    void shouldRegisterOrganizationScopeAndCaptchaInterceptors() {
+        OrganizationScopeInterceptor orgInterceptor = mock(OrganizationScopeInterceptor.class);
+        CaptchaInterceptor captchaInterceptor = mock(CaptchaInterceptor.class);
+        InterceptorRegistry registry = mock(InterceptorRegistry.class);
 
-        new WebMvcConfig(null, null, null).extendMessageConverters(converters);
+        new WebMvcConfig(null, orgInterceptor, captchaInterceptor).addInterceptors(registry);
 
-        assertThat(converters).singleElement().isInstanceOf(FastJsonHttpMessageConverter.class);
+        var order = inOrder(registry);
+        order.verify(registry).addInterceptor(orgInterceptor);
+        order.verify(registry).addInterceptor(captchaInterceptor);
     }
 }

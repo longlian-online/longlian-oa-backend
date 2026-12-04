@@ -66,7 +66,7 @@ class TaskResourceServiceTest {
         Resource pending = uploaded(1L);
         pending.setProcessStatus(FileProcessStatus.Pending);
         when(resourceMapper.selectList(any())).thenReturn(List.of(pending));
-        when(storageFactory.get(StorageType.OSS)).thenReturn(storageService);
+        when(storageFactory.get(StorageType.COS)).thenReturn(storageService);
         doThrow(new AppException(ResultCode.OPERATION_FAIL)).when(storageService).probe(any());
 
         assertThatThrownBy(() -> bind(List.of(1L)))
@@ -79,7 +79,7 @@ class TaskResourceServiceTest {
         Resource pending = uploaded(1L);
         pending.setProcessStatus(FileProcessStatus.Pending);
         when(resourceMapper.selectList(any())).thenReturn(List.of(pending));
-        when(storageFactory.get(StorageType.OSS)).thenReturn(storageService);
+        when(storageFactory.get(StorageType.COS)).thenReturn(storageService);
         when(resourceMapper.update(isNull(), any())).thenReturn(0);
 
         assertThatThrownBy(() -> bind(List.of(1L)))
@@ -310,7 +310,7 @@ class TaskResourceServiceTest {
     private Resource uploaded(Long id) {
         return Resource.builder().id(id).orgId(ORG_ID).creatorId(CREATOR_ID)
                 .bizType("task_submit").bizId(0L).processStatus(FileProcessStatus.Uploaded)
-                .storageType(StorageType.OSS).storageKey("task_submit/" + id + ".pdf")
+                .storageType(StorageType.COS).storageKey("task_submit/" + id + ".pdf")
                 .fileName(id + ".pdf").fileExt("pdf").fileSize(2048L).fileMime("application/pdf").build();
     }
 

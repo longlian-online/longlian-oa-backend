@@ -28,6 +28,10 @@ class TaskFormServiceTest {
                 .isInstanceOf(AppException.class);
         assertThatThrownBy(() -> service.validateFields(List.of(new TaskFormFieldBO("pick", "Label", "select", false, List.of()))))
                 .isInstanceOf(AppException.class);
+        assertThatThrownBy(() -> service.validateFields(List.of(new TaskFormFieldBO("pick", "Label", "select", false, List.of(" ")))))
+                .isInstanceOf(AppException.class);
+        assertThatThrownBy(() -> service.validateFields(List.of(new TaskFormFieldBO("pick", "Label", "select", false, List.of("A", "A")))))
+                .isInstanceOf(AppException.class);
         assertThatThrownBy(() -> service.validateFields(List.of(new TaskFormFieldBO("title", "Label", "text", false, List.of("bad")))))
                 .isInstanceOf(AppException.class);
     }
@@ -101,7 +105,11 @@ class TaskFormServiceTest {
     @Test
     void shouldRejectCorruptedFieldSnapshotsWithoutParserExceptions() {
         String invalidOptions = "[{\"key\":\"pick\",\"label\":\"选择\",\"type\":\"select\",\"required\":false,\"options\":[1]}]";
-        for (String stored : List.of(invalidOptions, "[", "{}", "[{}]")) {
+        String nonTextKey = "[{\"key\":1,\"label\":\"选择\",\"type\":\"select\",\"required\":false,\"options\":[]}]";
+        String nonBooleanRequired = "[{\"key\":\"pick\",\"label\":\"选择\",\"type\":\"select\",\"required\":\"false\",\"options\":[]}]";
+        String nonArrayOptions = "[{\"key\":\"pick\",\"label\":\"选择\",\"type\":\"select\",\"required\":false,\"options\":\"A\"}]";
+        for (String stored : java.util.Arrays.asList(
+                null, " ", invalidOptions, nonTextKey, nonBooleanRequired, nonArrayOptions, "[", "{}", "[{}]", "[1]", "[] extra")) {
             assertThatThrownBy(() -> service.parseFields(stored)).isInstanceOf(AppException.class);
         }
     }
@@ -122,7 +130,7 @@ class TaskFormServiceTest {
     @Test
     void shouldRejectCorruptedSubmissionSnapshotsWithoutParserExceptions() {
         List<TaskFormFieldBO> fields = List.of(field("title", "text", true));
-        for (String stored : List.of("[]", "{", "{\"title\":123}")) {
+        for (String stored : java.util.Arrays.asList(null, " ", "[]", "{", "{\"title\":\"ok\"} extra", "{\"title\":123}")) {
             assertThatThrownBy(() -> service.parseValues(fields, stored)).isInstanceOf(AppException.class);
         }
     }

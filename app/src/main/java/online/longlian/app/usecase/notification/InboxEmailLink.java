@@ -49,6 +49,17 @@ final class InboxEmailLink {
         return new IllegalStateException("longlian.web-url 无效", cause);
     }
 
+    static String href(String origin, long orgId, String targetPath, long notificationId) {
+        if (targetPath == null || !targetPath.startsWith("/dashboard/")) {
+            throw new IllegalStateException("来源不可用");
+        }
+        return UriComponentsBuilder.fromUriString(origin + "/go")
+                .queryParam("orgId", orgId)
+                .queryParam("notificationId", notificationId)
+                .queryParam("target", targetPath)
+                .encode().build().toUriString();
+    }
+
     static String href(String origin, InboxNotificationKind kind, long orgId,
                        NotificationSourceResultBO source, long sourceId, long notificationId) {
         if (kind == InboxNotificationKind.JOIN_APPLICATION || kind == InboxNotificationKind.DELETION_REQUEST) {
@@ -57,6 +68,17 @@ final class InboxEmailLink {
                     .queryParam("type", kind.name())
                     .queryParam("orgId", orgId)
                     .queryParam(idName, sourceId)
+                    .queryParam("notificationId", notificationId)
+                    .encode().build().toUriString();
+        }
+        if (kind == InboxNotificationKind.PROJECT_LEADER_TRANSFERRED) {
+            if (source.getProjectId() == null) {
+                throw new IllegalStateException("来源不可用");
+            }
+            return UriComponentsBuilder.fromUriString(origin + "/go")
+                    .queryParam("type", kind.name())
+                    .queryParam("orgId", orgId)
+                    .queryParam("projectId", source.getProjectId())
                     .queryParam("notificationId", notificationId)
                     .encode().build().toUriString();
         }

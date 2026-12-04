@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
+import online.longlian.app.pojo.bo.notification.CollaborationNotificationKindMetaBO;
 import online.longlian.app.pojo.bo.notification.NotificationListParamsBO;
 import online.longlian.app.pojo.bo.notification.NotificationPageResultBO;
 import online.longlian.app.pojo.bo.notification.NotificationReadAllParamsBO;
@@ -37,9 +38,14 @@ import org.springframework.transaction.annotation.Transactional;
 public class InboxNotificationService {
     private final UserNotificationMapper userNotificationMapper;
     private final NotificationSourceResolver sourceResolver;
+    private final CollaborationNotificationRegistry collaborationNotificationRegistry;
     private final ResourceService resourceService;
     private final Clock clock;
     private final InboxEmailOutboxWriter inboxEmailOutboxWriter;
+
+    public List<CollaborationNotificationKindMetaBO> listCollaborationKinds() {
+        return collaborationNotificationRegistry.listKinds();
+    }
 
     public NotificationStatusResultBO getStatus(NotificationStatusParamsBO params) {
         UserNotification unread = userNotificationMapper.selectOne(inbox(params.getOrgId(), params.getUserId())
@@ -87,7 +93,8 @@ public class InboxNotificationService {
                     .map(ResourceReadUrlGetResultBO::getUrl).filter(url -> url != null && !url.isBlank())
                     .findFirst().orElse(null);
             return new NotificationResultBO(row.getId(), row.getKind(), row.getSourceId(), row.getCreatedAt(),
-                    row.getReadAt(), source.getSource(), ImageResizePreset.THUMBNAIL.apply(thumbnail));
+                    row.getReadAt(), source.getSource(), ImageResizePreset.THUMBNAIL.apply(thumbnail),
+                    source.getLabel(), source.getMessage(), source.getTargetPath(), source.getAvatarFallback());
         }).toList();
         return new NotificationPageResultBO(list, hasNext, unreadCount);
     }

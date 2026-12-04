@@ -3,14 +3,15 @@ package online.longlian.app.controller.open;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.util.OpenCursorCodec;
+import online.longlian.app.common.util.OpenQuerySupport;
+import online.longlian.app.infra.storage.ResourceService;
 import online.longlian.app.mapper.ProjectMapper;
 import online.longlian.app.pojo.bo.common.ResourceReadUrlGetResultBO;
 import online.longlian.app.pojo.bo.open.OpenCursorBO;
-import online.longlian.app.pojo.bo.open.OpenPageResultBO;
-import online.longlian.app.pojo.bo.open.OpenProjectBO;
-import online.longlian.app.pojo.bo.open.OpenProjectListParamsBO;
+import online.longlian.app.pojo.dto.open.OpenProjectListDTO;
 import online.longlian.app.pojo.entity.Project;
-import online.longlian.app.infra.storage.ResourceService;
+import online.longlian.app.pojo.vo.open.OpenPageVO;
+import online.longlian.app.pojo.vo.open.OpenProjectVO;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -37,40 +38,43 @@ public class OpenProjectService {
     private final ProjectMapper projectMapper;
     private final ResourceService resourceService;
 
-    public OpenPageResultBO<OpenProjectBO> listProjects(OpenProjectListParamsBO params) {
+    public OpenPageVO<OpenProjectVO> listProjects(Long userId, Long orgId, OpenProjectListDTO dto) {
+        int limit = OpenQuerySupport.resolveLimit(dto.getLimit());
+        OpenCursorBO cursor = OpenQuerySupport.parseCursor(dto.getCursor());
+        LocalDateTime updatedSince = OpenQuerySupport.parseUpdatedSince(dto.getUpdatedSince());
         LambdaQueryWrapper<Project> wrapper = new LambdaQueryWrapper<Project>()
-                .eq(Project::getOrgId, params.orgId())
+                .eq(Project::getOrgId, orgId)
                 .orderByAsc(Project::getUpdatedAt)
                 .orderByAsc(Project::getId)
-                .last("LIMIT " + (params.limit() + 1));
-        if (params.updatedSince() != null) {
-            wrapper.ge(Project::getUpdatedAt, params.updatedSince());
+                .last("LIMIT " + (limit + 1));
+        if (updatedSince != null) {
+            wrapper.ge(Project::getUpdatedAt, updatedSince);
         }
-        if (params.cursor() != null) {
-            LocalDateTime cursorTime = toDateTime(params.cursor().afterUpdatedAtMillis());
+        if (cursor != null) {
+            LocalDateTime cursorTime = toDateTime(cursor.afterUpdatedAtMillis());
             wrapper.and(w -> w.gt(Project::getUpdatedAt, cursorTime)
                     .or(inner -> inner.eq(Project::getUpdatedAt, cursorTime)
-                            .gt(Project::getId, params.cursor().afterId())));
+                            .gt(Project::getId, cursor.afterId())));
         }
         List<Project> rows = projectMapper.selectList(wrapper);
-        boolean hasMore = rows.size() > params.limit();
+        boolean hasMore = rows.size() > limit;
         if (hasMore) {
-            rows = rows.subList(0, params.limit());
+            rows = rows.subList(0, limit);
         }
         if (rows.isEmpty()) {
-            return new OpenPageResultBO<>(List.of(), null, false);
+            return new OpenPageVO<>(List.of(), null, false);
         }
         Map<Long, String> readUrls = batchReadUrls(rows);
-        List<OpenProjectBO> items = rows.stream()
-                .map(project -> toBO(project, readUrls, params.userId()))
+        List<OpenProjectVO> items = rows.stream()
+                .map(project -> toVO(project, readUrls, userId))
                 .toList();
         if (!hasMore) {
-            return new OpenPageResultBO<>(items, null, false);
+            return new OpenPageVO<>(items, null, false);
         }
         Project last = rows.get(rows.size() - 1);
         String nextCursor = OpenCursorCodec.encode(
                 new OpenCursorBO(last.getId(), toMillis(last.getUpdatedAt())));
-        return new OpenPageResultBO<>(items, nextCursor, true);
+        return new OpenPageVO<>(items, nextCursor, true);
     }
 
     private LocalDateTime toDateTime(Long epochMillis) {
@@ -102,17 +106,17 @@ public class OpenProjectService {
         return result;
     }
 
-    private OpenProjectBO toBO(Project project, Map<Long, String> readUrls, Long userId) {
-        return new OpenProjectBO(
-                project.getId(),
-                project.getTitle(),
-                project.getAlias(),
-                readUrls.get(project.getCoverFileId()),
-                readUrls.get(project.getThumbnailFileId()),
-                project.getStatus(),
-                Objects.equals(project.getCreatorId(), userId),
-                project.getCreatedAt(),
-                project.getUpdatedAt()
-        );
+    private OpenProjectVO toVO(Project project, Map<Long, String> readUrls, Long userId) {
+        OpenProjectVO vo = new OpenProjectVO();
+        vo.setId(project.getId());
+        vo.setTitle(project.getTitle());
+        vo.setAlias(project.getAlias());
+        vo.setCoverUrl(readUrls.get(project.getCoverFileId()));
+        vo.setThumbnailUrl(readUrls.get(project.getThumbnailFileId()));
+        vo.setStatus(project.getStatus());
+        vo.setCreator(Objects.equals(project.getCreatorId(), userId));
+        vo.setCreatedAt(project.getCreatedAt());
+        vo.setUpdatedAt(project.getUpdatedAt());
+        return vo;
     }
 }

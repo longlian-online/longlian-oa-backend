@@ -37,7 +37,7 @@ public class ResourceServiceTest {
     private StorageServiceFactory storageServiceFactory;
 
     @Mock
-    private OssStorageService ossStorageService;
+    private StorageService storageService;
 
     @InjectMocks
     private ResourceService resourceService;
@@ -45,8 +45,8 @@ public class ResourceServiceTest {
     @BeforeEach
     void setUp() {
         StorageProperties storageProperties = new StorageProperties();
-        storageProperties.setType(StorageType.OSS);
-        storageProperties.setOss(new StorageProperties.OssConfig());
+        storageProperties.setType(StorageType.COS);
+        storageProperties.setCos(new StorageProperties.CosConfig());
         resourceService = new ResourceService(resourceMapper, storageServiceFactory,
                 new CdnUrlSigner("https://cdn.example", "test-secret", Clock.systemUTC()),
                 new LocalFileUrlSigner("test-local-signing-secret-32-bytes", storageProperties, Clock.systemUTC()),
@@ -59,8 +59,8 @@ public class ResourceServiceTest {
         PresignedUploadUrlResultBO presignedUploadUrlResult = PresignedUploadUrlResultBO.builder()
                 .uploadUrl("xxxxxx").key("xxxxxx").contentDisposition("attachment; filename=\"file.txt\"").build();
         Mockito.when(resourceMapper.insert(Mockito.any(Resource.class))).thenReturn(1);
-        Mockito.when(storageServiceFactory.get(Mockito.any())).thenReturn(ossStorageService);
-        Mockito.when(ossStorageService.generatePresignedUploadUrl(Mockito.any())).thenReturn(presignedUploadUrlResult);
+        Mockito.when(storageServiceFactory.get(Mockito.any())).thenReturn(storageService);
+        Mockito.when(storageService.generatePresignedUploadUrl(Mockito.any())).thenReturn(presignedUploadUrlResult);
 
         Assertions.assertDoesNotThrow(() -> resourceService.create(params));
     }
@@ -71,8 +71,8 @@ public class ResourceServiceTest {
         ResourceCreateParamsBO params = new ResourceCreateParamsBO(1L, 1L, "我的文件.docx", "docx", 100L,
                 "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "task_submit");
         Mockito.when(resourceMapper.insert(Mockito.any(Resource.class))).thenReturn(1);
-        Mockito.when(storageServiceFactory.get(Mockito.any())).thenReturn(ossStorageService);
-        Mockito.when(ossStorageService.generatePresignedUploadUrl(Mockito.any()))
+        Mockito.when(storageServiceFactory.get(Mockito.any())).thenReturn(storageService);
+        Mockito.when(storageService.generatePresignedUploadUrl(Mockito.any()))
                 .thenAnswer(invocation -> {
                     PresignedUploadUrlParamsBO uploadParams = invocation.getArgument(0);
                     return PresignedUploadUrlResultBO.builder()
@@ -85,7 +85,7 @@ public class ResourceServiceTest {
 
         ArgumentCaptor<PresignedUploadUrlParamsBO> uploadParams =
                 ArgumentCaptor.forClass(PresignedUploadUrlParamsBO.class);
-        Mockito.verify(ossStorageService).generatePresignedUploadUrl(uploadParams.capture());
+        Mockito.verify(storageService).generatePresignedUploadUrl(uploadParams.capture());
         assertThat(uploadParams.getValue().getContentDisposition())
                 .startsWith("attachment; filename=\"____.docx\"; filename*=UTF-8''%E6%88%91")
                 .endsWith(".docx");
@@ -98,8 +98,8 @@ public class ResourceServiceTest {
         ResourceCreateParamsBO params = new ResourceCreateParamsBO(1L, 1L, "avatar.png", "png", 100L,
                 "image/png", "avatar");
         Mockito.when(resourceMapper.insert(Mockito.any(Resource.class))).thenReturn(1);
-        Mockito.when(storageServiceFactory.get(Mockito.any())).thenReturn(ossStorageService);
-        Mockito.when(ossStorageService.generatePresignedUploadUrl(Mockito.any()))
+        Mockito.when(storageServiceFactory.get(Mockito.any())).thenReturn(storageService);
+        Mockito.when(storageService.generatePresignedUploadUrl(Mockito.any()))
                 .thenAnswer(invocation -> {
                     PresignedUploadUrlParamsBO uploadParams = invocation.getArgument(0);
                     return PresignedUploadUrlResultBO.builder()
@@ -277,8 +277,8 @@ public class ResourceServiceTest {
 
     private void allowCreate() {
         Mockito.when(resourceMapper.insert(Mockito.any(Resource.class))).thenReturn(1);
-        Mockito.when(storageServiceFactory.get(Mockito.any())).thenReturn(ossStorageService);
-        Mockito.when(ossStorageService.generatePresignedUploadUrl(Mockito.any()))
+        Mockito.when(storageServiceFactory.get(Mockito.any())).thenReturn(storageService);
+        Mockito.when(storageService.generatePresignedUploadUrl(Mockito.any()))
                 .thenReturn(PresignedUploadUrlResultBO.builder().uploadUrl("xxxxxx").key("k").build());
     }
 }

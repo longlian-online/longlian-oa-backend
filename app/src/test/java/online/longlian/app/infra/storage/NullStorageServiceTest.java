@@ -66,7 +66,7 @@ class StorageServiceFactoryTest {
     void get_unknownType_throws() {
         StorageServiceFactory factory = new StorageServiceFactory(Collections.emptyList());
 
-        assertThatThrownBy(() -> factory.get(StorageType.OSS))
+        assertThatThrownBy(() -> factory.get(StorageType.COS))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("未找到对应的存储策略");
     }

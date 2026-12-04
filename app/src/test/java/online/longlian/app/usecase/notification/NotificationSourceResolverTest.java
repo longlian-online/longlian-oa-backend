@@ -7,6 +7,7 @@ import online.longlian.app.pojo.bo.notification.NotificationSourceResolveParamsB
 import online.longlian.app.pojo.bo.notification.NotificationSourceResultBO;
 import online.longlian.app.pojo.bo.workflow.task.ItemStageNodeStatusBO;
 import online.longlian.app.pojo.entity.*;
+import online.longlian.app.usecase.notification.spec.*;
 import online.longlian.common.enumeration.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,7 +33,16 @@ class NotificationSourceResolverTest {
 
     @BeforeEach
     void setUp() {
-        resolver = new NotificationSourceResolver(tasks, submissions, items, projects, applications, deletions, users);
+        TaskNotificationQuerySupport querySupport = new TaskNotificationQuerySupport(tasks, items, projects);
+        CollaborationNotificationRegistry registry = new CollaborationNotificationRegistry(List.of(
+                new TaskReadyNotificationSpec(querySupport),
+                new TaskAssignedNotificationSpec(querySupport),
+                new TaskRejectedNotificationSpec(submissions, querySupport),
+                new ItemCompletedNotificationSpec(querySupport),
+                new JoinApplicationNotificationSpec(applications, users),
+                new DeletionRequestNotificationSpec(deletions, users, querySupport),
+                new ProjectLeaderTransferredNotificationSpec(querySupport)));
+        resolver = new NotificationSourceResolver(registry);
     }
 
     @Test
@@ -160,9 +170,9 @@ class NotificationSourceResolverTest {
         assertThat(result.get(2L).getSource().getTaskSlot()).isNull();
         assertThat(result.get(3L).getSource()).isEqualTo(result.get(1L).getSource());
         assertThat(result.get(1L).getImageResourceIds()).containsExactly(20L, 21L);
-        verify(tasks).selectBatchIds(List.of(7L));
-        verify(items).selectBatchIds(anyCollection());
-        verify(projects).selectList(any());
+        verify(tasks, times(2)).selectBatchIds(List.of(7L));
+        verify(items, atLeastOnce()).selectBatchIds(anyCollection());
+        verify(projects, atLeastOnce()).selectList(any());
     }
 
     @Test

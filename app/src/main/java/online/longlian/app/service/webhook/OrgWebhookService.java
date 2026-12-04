@@ -39,7 +39,6 @@ import online.longlian.common.enumeration.OutboxMessageStatus;
 import online.longlian.common.enumeration.OutboxMessageType;
 import online.longlian.common.enumeration.WebhookDeliveryStatus;
 import online.longlian.common.enumeration.WebhookEndpointStatus;
-import online.longlian.common.service.DistributedLockService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -126,7 +125,7 @@ public class OrgWebhookService {
         LocalDateTime now = LocalDateTime.now(clock);
         Long endpointId = IdWorker.getId();
 
-        try (DistributedLockService.Lock ignored = lockService.tryAcquireOrThrow(
+        try (LockService.Lock ignored = lockService.tryAcquireOrThrow(
                 "webhook:create:" + params.orgId(), 5, TimeUnit.SECONDS)) {
             long count = endpointMapper.selectCount(new LambdaQueryWrapper<WebhookEndpoint>()
                     .eq(WebhookEndpoint::getOrgId, params.orgId()));

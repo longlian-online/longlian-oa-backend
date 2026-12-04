@@ -32,7 +32,6 @@ import online.longlian.app.infra.otp.OTPServiceFactory;
 import online.longlian.common.enumeration.OTPStatus;
 import online.longlian.common.enumeration.OTPType;
 import online.longlian.common.enumeration.Status;
-import online.longlian.common.service.DistributedLockService;
 import online.longlian.common.enumeration.ApplicationStatus;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeEach;
@@ -80,13 +79,13 @@ class OrganizationMemberServiceTest {
 
     private OrganizationMemberService service;
     private RecordingTransactionManager transactions;
-    private DistributedLockService.Lock lock;
+    private LockService.Lock lock;
 
     @BeforeEach
     void setUp() {
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), OrganizationMember.class);
         transactions = new RecordingTransactionManager();
-        lock = mock(DistributedLockService.Lock.class);
+        lock = mock(LockService.Lock.class);
         lenient().when(lockService.tryAcquireOrThrow("org:member:role:1", 0, TimeUnit.SECONDS)).thenReturn(lock);
         lenient().when(organizationMemberMapper.selectOne(any())).thenReturn(operator(InviteConstants.ROLE_ORG_OWNER, Status.ENABLED));
         service = new OrganizationMemberService(clock, groupApplicationMapper, organizationMemberMapper,

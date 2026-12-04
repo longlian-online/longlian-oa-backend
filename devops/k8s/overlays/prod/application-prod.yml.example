@@ -22,10 +22,6 @@ longlian:
   web-url: https://oa.longlian.online
   # 站内通知邮件打开统计像素。与测试服不同，未配置则不插入。
   inbox-notification-pixel-url: ""
-  datasource:
-    type: mariadb
-  cache:
-    type: redis
   captcha:
     enabled: false
     server-url: https://captcha.example.com
@@ -103,7 +99,7 @@ springdoc:
     enabled: true
 
 storage:
-  # LOCAL | OSS | COS
+  # LOCAL | COS
   type: LOCAL
   # 存储服务生成的预签名 URL 有效期（秒）
   presigned-url-ttl-seconds: 300
@@ -125,12 +121,6 @@ storage:
   local:
     signing-secret: ${jwt.secret}
     directory: /app/data/storage
-  oss:
-    bucket: ""
-    region: ""
-    secret-id: ""
-    secret-key: ""
-    base-url: ""
   cos:
     bucket: ""
     region: ""

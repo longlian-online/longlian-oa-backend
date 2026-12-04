@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import online.longlian.app.common.constants.RedisConstants;
-import online.longlian.common.service.DistributedLockService;
+import online.longlian.app.infra.lock.LockService;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
@@ -25,10 +25,10 @@ public class RefreshSessionStore {
 
     private final StringRedisTemplate redis;
     private final ObjectMapper objectMapper;
-    private final DistributedLockService locks;
+    private final LockService locks;
 
     public CreatedRefresh create(long userId, long createdAt, Duration ttl, Supplier<String> refreshTokens) {
-        try (DistributedLockService.Lock ignored = acquire(userId)) {
+        try (LockService.Lock ignored = acquire(userId)) {
             String refreshToken = refreshTokens.get();
             String sessionId = UUID.randomUUID().toString();
             RefreshSessionRecord record = new RefreshSessionRecord();
@@ -47,7 +47,7 @@ public class RefreshSessionStore {
         if (preview == null) {
             return RefreshStatus.rejected();
         }
-        try (DistributedLockService.Lock ignored = acquire(preview.getUserId())) {
+        try (LockService.Lock ignored = acquire(preview.getUserId())) {
             RefreshSessionRecord session = read(sessionId);
             if (session == null) {
                 return RefreshStatus.rejected(); // skipcq: TCV-001 锁等待期间会话可能已被并发删除
@@ -84,7 +84,7 @@ public class RefreshSessionStore {
     }
 
     public void deleteOne(String sessionId, long userId) {
-        try (DistributedLockService.Lock ignored = acquire(userId)) {
+        try (LockService.Lock ignored = acquire(userId)) {
             RefreshSessionRecord record = read(sessionId);
             if (record == null || record.getUserId() != userId) {
                 return;
@@ -95,7 +95,7 @@ public class RefreshSessionStore {
 
     /** 密码变更先挡住旧会话，再让访问凭证黑名单覆盖已经发出的访问凭证。 */
     public void revoke(long userId, long revokedAt, Duration ttl) {
-        try (DistributedLockService.Lock ignored = acquire(userId)) {
+        try (LockService.Lock ignored = acquire(userId)) {
             redis.opsForValue().set(RedisConstants.REFRESH_REVOKED + userId, Long.toString(revokedAt), ttl);
             deleteAllUnlocked(userId);
         }
@@ -191,8 +191,8 @@ public class RefreshSessionStore {
         }
     }
 
-    private DistributedLockService.Lock acquire(long userId) {
-        DistributedLockService.Lock lock = locks.tryAcquire(
+    private LockService.Lock acquire(long userId) {
+        LockService.Lock lock = locks.tryAcquire(
                 "auth:refresh-user:" + userId, 2, TimeUnit.SECONDS);
         if (lock == null) {
             throw new IllegalStateException("刷新会话更新繁忙，请重试"); // skipcq: TCV-001 锁竞争失败没有稳定的测试触发方式

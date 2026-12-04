@@ -3,8 +3,6 @@ package online.longlian.app.pojo.entity;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import io.swagger.annotations.ApiModel;
-import io.swagger.annotations.ApiModelProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -26,7 +24,6 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 @TableName("project_workshop")
-@ApiModel(value = "ProjectWorkshop对象", description = "企划-工坊关联表（用户添加企划）")
 public class ProjectWorkshop implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -37,7 +34,6 @@ public class ProjectWorkshop implements Serializable {
     /**
      * 企划ID
      */
-    @ApiModelProperty("企划ID")
     @TableField("project_id")
     private Long projectId;
 
@@ -45,7 +41,6 @@ public class ProjectWorkshop implements Serializable {
      * 添加人ID
      */
     @TableField("user_id")
-    @ApiModelProperty("添加人ID")
     private Long userId;
 
     @TableField("created_at")

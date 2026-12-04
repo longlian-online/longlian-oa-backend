@@ -1449,6 +1449,14 @@ public class ProjectApiTest extends BaseApiTest {
                 .body("data.canManage", equalTo(true))
                 .body("data.inWorkshop", equalTo(true));
 
+        // 转移后自动生成站内通知与邮件 outbox 记录
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM user_notification WHERE recipient_user_id = 2 AND kind = 7 AND source_id = 1",
+                Integer.class)).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM outbox_message WHERE type = 1 AND payload LIKE '%PROJECT_LEADER_TRANSFERRED%'",
+                Integer.class)).isEqualTo(1);
+
         // 原创建者详情页：isCreator=true, isLeader=false, canManage=false
         authRequest(creatorToken)
                 .get("/app/projects/1")

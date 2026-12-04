@@ -3,8 +3,6 @@ package online.longlian.app.pojo.entity;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import io.swagger.annotations.ApiModel;
-import io.swagger.annotations.ApiModelProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -27,7 +25,6 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 @TableName("project_type")
-@ApiModel(value = "ProjectType对象", description = "企划类型表")
 public class ProjectType implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -36,42 +33,36 @@ public class ProjectType implements Serializable {
      * 企划类型ID
      */
     @TableId("id")
-    @ApiModelProperty("企划类型ID")
     private Long id;
 
     /**
      * 所属组织ID
      */
     @TableField("org_id")
-    @ApiModelProperty("所属组织ID")
     private Long orgId;
 
     /**
      * 类型名称（如：漫画/小说/美术/视频）
      */
     @TableField("name")
-    @ApiModelProperty("类型名称（如：漫画/小说/美术/视频）")
     private String name;
 
     /**
      * 优先级，仅用户端类型列表按值降序
      */
     @TableField("priority")
-    @ApiModelProperty("优先级，仅用户端类型列表按值降序")
     private Integer priority;
 
     /**
      * 状态 1-启用 0-禁用
      */
     @TableField("status")
-    @ApiModelProperty("状态 1-启用 0-禁用")
     private Status status;
 
     /**
      * 创建人ID
      */
     @TableField("creator_id")
-    @ApiModelProperty("创建人ID")
     private Long creatorId;
 
     @TableField("created_at")

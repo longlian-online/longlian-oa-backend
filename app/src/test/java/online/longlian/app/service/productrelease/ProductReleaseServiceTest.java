@@ -19,7 +19,6 @@ import online.longlian.app.pojo.entity.ProductRelease;
 import online.longlian.app.pojo.entity.UserProductReleaseState;
 import online.longlian.app.infra.lock.LockService;
 import online.longlian.common.enumeration.ProductReleaseStatus;
-import online.longlian.common.service.DistributedLockService;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -74,7 +73,7 @@ class ProductReleaseServiceTest {
     @BeforeEach
     void setUp() {
         lenient().when(lockService.tryAcquireOrThrow(any(), anyLong(), any(TimeUnit.class)))
-                .thenReturn(mock(DistributedLockService.Lock.class));
+                .thenReturn(mock(LockService.Lock.class));
         lenient().when(transactionManager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
         service = new ProductReleaseService(
                 productReleaseMapper,

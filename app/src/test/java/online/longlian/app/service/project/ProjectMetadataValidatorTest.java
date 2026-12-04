@@ -14,7 +14,7 @@ class ProjectMetadataValidatorTest {
     /** 可选字段不代表允许类型转换、非法颜色或未知标签字段。 */
     @ParameterizedTest
     @ValueSource(strings = {
-            "{", "null", "[]", "\"text\"", "{}", "{\"tags\":null}", "{\"tags\":{}}",
+            "{", "", " ", "{\"tags\":[]} extra", "null", "[]", "\"text\"", "{}", "{\"tags\":null}", "{\"tags\":{}}",
             "{\"tags\":[null]}", "{\"tags\":[\"text\"]}", "{\"tags\":[{}]}",
             "{\"tags\":[{\"value\":\"smile_snow\"}]}",
             "{\"tags\":[{\"key\":\" \t\",\"value\":\"\"}]}",

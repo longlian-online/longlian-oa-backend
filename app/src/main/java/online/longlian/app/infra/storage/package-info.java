@@ -7,7 +7,7 @@
  *   <li>{@link ResourceDeprecationService} - 资源引用弃置标记与查询</li>
  *   <li>{@link UnboundResourceCleanupService} - 未绑定/已废弃资源回收与大小核对</li>
  *   <li>{@link ImageResizePreset} - 图片缩放预设（AVATAR / THUMBNAIL / COVER）</li>
- *   <li>{@link StorageService} - 底层对象存储策略接口（COS / OSS / Local / Null）</li>
+ *   <li>{@link StorageService} - 底层对象存储策略接口（COS / Local / Null）</li>
  * </ul>
  * 包内其余非 {@code public} 类型为域内协作实现，不供跨域直接调用。
  */

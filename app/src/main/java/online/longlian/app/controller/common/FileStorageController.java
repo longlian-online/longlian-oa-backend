@@ -33,7 +33,7 @@ import java.time.Clock;
 import java.time.Duration;
 
 @Slf4j
-@Tag(name = "文件上传接口", description = "文件预签名上传(用户端/管理端共用)，支持本地存储/OSS/COS")
+@Tag(name = "文件上传接口", description = "文件预签名上传(用户端/管理端共用)，支持本地存储/COS")
 @RequestMapping("/common/file")
 @RestController
 @RequiredArgsConstructor

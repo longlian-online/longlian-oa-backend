@@ -18,7 +18,7 @@ import static org.mockito.Mockito.when;
 class StoragePresignedTtlTest {
 
     @Test
-    void shouldSupportCustomTtlOnCosOssAndDefaultStorageService() throws Exception {
+    void shouldSupportCustomTtlOnCosAndDefaultStorageService() {
         StorageProperties props = new StorageProperties();
         props.setPresignedUrlTtlSeconds(3600L);
         props.setCos(new StorageProperties.CosConfig());
@@ -27,28 +27,14 @@ class StoragePresignedTtlTest {
         props.getCos().setRegion("ap-guangzhou");
         props.getCos().setBucket("cos-bucket-1250000000");
 
-        props.setOss(new StorageProperties.OssConfig());
-        props.getOss().setSecretId("sid");
-        props.getOss().setSecretKey("skey");
-        props.getOss().setRegion("ap-shanghai");
-        props.getOss().setBucket("oss-bucket-1250000000");
-
-        CosStorageService cosService = new CosStorageService(props);
+        CosStorageService cosService = new CosStorageService(
+                props.getCos(), props.getPresignedUrlTtlSeconds());
         try {
             assertThat(cosService.getResourceReadUrl("k/a.png", 604800L))
                     .contains("cos-bucket-1250000000")
                     .contains("k/a.png");
         } finally {
             cosService.destroy();
-        }
-
-        OssStorageService ossService = new OssStorageService(props);
-        try {
-            assertThat(ossService.getResourceReadUrl("k/a.png", 604800L))
-                    .contains("oss-bucket-1250000000")
-                    .contains("k/a.png");
-        } finally {
-            ossService.destroy();
         }
 
         StorageService fallback = mock(StorageService.class);

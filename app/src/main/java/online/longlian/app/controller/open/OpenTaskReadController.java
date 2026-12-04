@@ -8,12 +8,6 @@ import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.security.OpenApiPrincipal;
 import online.longlian.app.pojo.bo.project.ProjectAttachmentDownloadResultBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskAttachmentDownloadParamsBO;
-import online.longlian.app.pojo.bo.open.OpenSubmissionFieldBO;
-import online.longlian.app.pojo.bo.open.OpenSubmissionVersionBO;
-import online.longlian.app.pojo.bo.open.OpenTaskDetailBO;
-import online.longlian.app.pojo.bo.open.OpenTaskDetailParamsBO;
-import online.longlian.app.pojo.bo.open.OpenTaskSubmissionsParamsBO;
-import online.longlian.app.pojo.bo.open.OpenTaskSubmissionBO;
 import online.longlian.app.pojo.vo.open.OpenReadUrlVO;
 import online.longlian.app.pojo.vo.open.OpenSubmissionVersionVO;
 import online.longlian.app.pojo.vo.open.OpenTaskDetailVO;
@@ -45,9 +39,7 @@ public class OpenTaskReadController {
     public OpenTaskDetailVO getTaskDetail(
             @AuthenticationPrincipal OpenApiPrincipal principal,
             @PathVariable Long instanceId) {
-        OpenTaskDetailBO bo = openTaskQueryService.getTaskDetail(
-                new OpenTaskDetailParamsBO(instanceId, principal.orgId()));
-        return toDetailVO(bo);
+        return openTaskQueryService.getTaskDetail(instanceId, principal.orgId());
     }
 
     @Operation(summary = "任务提交版本列表", description = "版本号倒序全量返回；附件只含名称与大小")
@@ -55,11 +47,7 @@ public class OpenTaskReadController {
     public List<OpenSubmissionVersionVO> listSubmissions(
             @AuthenticationPrincipal OpenApiPrincipal principal,
             @PathVariable Long instanceId) {
-        return openTaskQueryService.listSubmissions(
-                        new OpenTaskSubmissionsParamsBO(instanceId, principal.orgId()))
-                .stream()
-                .map(this::toVersionVO)
-                .toList();
+        return openTaskQueryService.listSubmissions(instanceId, principal.orgId());
     }
 
     @Operation(summary = "任务附件读取链接", description = "按次签发，返回读取地址与到期时间")
@@ -75,52 +63,5 @@ public class OpenTaskReadController {
                         .orgId(principal.orgId())
                         .build());
         return new OpenReadUrlVO(bo.getReadUrl(), bo.getExpireAt());
-    }
-
-    private OpenTaskDetailVO toDetailVO(OpenTaskDetailBO bo) {
-        OpenTaskDetailVO vo = new OpenTaskDetailVO();
-        vo.setTaskInstanceId(bo.instanceId());
-        vo.setName(bo.name());
-        vo.setStage(bo.stage());
-        vo.setSlotIndex(bo.slotIndex());
-        vo.setSlotTotal(bo.slotTotal());
-        vo.setSerialStep(bo.serialStep());
-        vo.setItemId(bo.itemId());
-        vo.setItemTitle(bo.itemTitle());
-        vo.setProjectId(bo.projectId());
-        vo.setProjectTitle(bo.projectTitle());
-        vo.setStatus(bo.status());
-        vo.setRevision(bo.revision());
-        if (bo.assignee() != null) {
-            vo.setAssignee(new OpenTaskDetailVO.TaskAssigneeVO(bo.assignee().userId(), bo.assignee().nickname()));
-        }
-        OpenTaskSubmissionBO submission = bo.submission();
-        vo.setSubmission(new OpenTaskDetailVO.TaskSubmissionVO(
-                submission.state(), submission.submittedAt(), toFieldVOs(submission.values())));
-        vo.setSubmissionCount(bo.submissionCount());
-        return vo;
-    }
-
-    private OpenSubmissionVersionVO toVersionVO(OpenSubmissionVersionBO bo) {
-        OpenSubmissionVersionVO vo = new OpenSubmissionVersionVO();
-        vo.setVersionNo(bo.versionNo());
-        vo.setSubmittedAt(bo.submittedAt());
-        if (bo.submitter() != null) {
-            vo.setSubmitter(new OpenSubmissionVersionVO.SubmitterVO(bo.submitter().userId(), bo.submitter().nickname()));
-        }
-        vo.setValues(toFieldVOs(bo.values()));
-        return vo;
-    }
-
-    private List<OpenTaskDetailVO.TaskFieldValueVO> toFieldVOs(List<OpenSubmissionFieldBO> fields) {
-        if (fields == null) {
-            return List.of();
-        }
-        return fields.stream()
-                .map(field -> new OpenTaskDetailVO.TaskFieldValueVO(
-                        field.key(), field.label(), field.type(), field.text(),
-                        field.file() == null ? null : new OpenTaskDetailVO.TaskFileValueVO(
-                                field.file().fileId(), field.file().name(), field.file().size())))
-                .toList();
     }
 }

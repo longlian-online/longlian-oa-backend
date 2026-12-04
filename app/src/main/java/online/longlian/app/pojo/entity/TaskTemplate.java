@@ -3,8 +3,6 @@ package online.longlian.app.pojo.entity;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import io.swagger.annotations.ApiModel;
-import io.swagger.annotations.ApiModelProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -28,7 +26,6 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 @TableName("task_template")
-@ApiModel(value = "TaskTemplate对象", description = "任务模板表")
 public class TaskTemplate implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -37,27 +34,23 @@ public class TaskTemplate implements Serializable {
      * 任务模板ID
      */
     @TableId("id")
-    @ApiModelProperty("任务模板ID")
     private Long id;
 
     /**
      * 所属组织ID
      */
     @TableField("org_id")
-    @ApiModelProperty("所属组织ID")
     private Long orgId;
 
     /**
      * 任务模板名称
      */
     @TableField("name")
-    @ApiModelProperty("任务模板名称")
     private String name;
 
     /**
      * 模板说明
      */
-    @ApiModelProperty("模板说明")
     @TableField("description")
     private String description;
 
@@ -65,28 +58,24 @@ public class TaskTemplate implements Serializable {
      * 状态 1-启用 0-禁用
      */
     @TableField("status")
-    @ApiModelProperty("状态 1-启用 0-禁用")
     private Status status;
 
     /**
      * 1-个人模板 2-组织通用模板
      */
     @TableField("scope")
-    @ApiModelProperty("1-个人模板 2-组织通用模板")
     private TaskTemplateScope scope;
 
     /**
      * 关联的项目数
      */
     @TableField("ref_count")
-    @ApiModelProperty("关联的项目数")
     private Integer refCount;
 
     /**
      * 创建人ID
      */
     @TableField("creator_id")
-    @ApiModelProperty("创建人ID")
     private Long creatorId;
 
     @TableField("created_at")

@@ -35,6 +35,9 @@ import online.longlian.app.service.organization.OrganizationMembershipService;
 import online.longlian.app.service.project.type.ProjectTypeCustomFormService;
 import online.longlian.app.service.workflow.task.ProjectMemberSubmissionStats;
 import online.longlian.app.usecase.mytask.ClaimedTaskLoadService;
+import online.longlian.app.usecase.notification.InboxNotificationService;
+import online.longlian.app.pojo.bo.notification.NotificationBatchCreateParamsBO;
+import online.longlian.common.enumeration.InboxNotificationKind;
 import online.longlian.app.pojo.entity.ProjectWorkshop;
 import online.longlian.app.infra.storage.ResourceService;
 import online.longlian.common.enumeration.Status;
@@ -91,6 +94,8 @@ class ProjectServiceTest {
     private ClaimedTaskLoadService claimedTaskLoadService;
     @Mock
     private ProjectMemberSubmissionStats projectMemberSubmissionStats;
+    @Mock
+    private InboxNotificationService inboxNotificationService;
 
     private ProjectService service;
 
@@ -119,6 +124,7 @@ class ProjectServiceTest {
                 projectMemberSubmissionStats,
                 org.mockito.Mockito.mock(online.longlian.app.infra.event.DomainEventBus.class),
                 org.mockito.Mockito.mock(online.longlian.app.service.user.UserSummaryResolver.class),
+                inboxNotificationService,
                 Clock.fixed(Instant.parse("2026-09-19T00:00:00Z"), ZoneOffset.UTC)
         );
         lenient().when(organizationMembershipService.isEnabledAdministrator(any(), any())).thenReturn(false);
@@ -624,7 +630,7 @@ class ProjectServiceTest {
     }
 
     @Test
-    void getProjectList_searchUsesDatabasePaginationAndOnlyReordersReturnedMetadata() {
+    void getProjectList_searchUsesDatabasePaginationAndOnlyReordersReturnedMetadata() throws Exception {
         String original = "{\"tags\":[{\"key\":\"author\",\"value\":\"山田\"},{\"key\":\"series\",\"value\":\"星海\"}]}";
         Project project = Project.builder().id(1L).metadata(original).build();
         ProjectSearchResultBO row = new ProjectSearchResultBO();
@@ -644,8 +650,9 @@ class ProjectServiceTest {
         assertThat(searchCaptor.getValue().getOrgId()).isEqualTo(7L);
         assertThat(searchCaptor.getValue().getKeyword()).isEqualTo("星海");
         assertThat(result.getTotal()).isEqualTo(12);
-        assertThat(com.alibaba.fastjson2.JSON.parseObject(result.getList().getFirst().getMetadata())
-                .getJSONArray("tags").getJSONObject(0).getString("key")).isEqualTo("series");
+        assertThat(new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree(result.getList().getFirst().getMetadata())
+                .get("tags").get(0).get("key").asText()).isEqualTo("series");
         assertThat(project.getMetadata()).isEqualTo(original);
         verify(projectMapper, never()).selectPage(any(), any());
     }
@@ -862,6 +869,16 @@ class ProjectServiceTest {
         assertThat(workshopCaptor.getValue().getProjectId()).isEqualTo(100L);
         assertThat(workshopCaptor.getValue().getUserId()).isEqualTo(5L);
         assertThat(workshopCaptor.getValue().getOrgId()).isEqualTo(1L);
+
+        ArgumentCaptor<NotificationBatchCreateParamsBO> notifyCaptor =
+                ArgumentCaptor.forClass(NotificationBatchCreateParamsBO.class);
+        verify(inboxNotificationService).createBatch(notifyCaptor.capture());
+        assertThat(notifyCaptor.getValue().getOrgId()).isEqualTo(1L);
+        assertThat(notifyCaptor.getValue().getNotifications()).singleElement().satisfies(item -> {
+            assertThat(item.getRecipientUserId()).isEqualTo(5L);
+            assertThat(item.getKind()).isEqualTo(InboxNotificationKind.PROJECT_LEADER_TRANSFERRED);
+            assertThat(item.getSourceId()).isEqualTo(100L);
+        });
     }
 
     @Test
@@ -875,6 +892,18 @@ class ProjectServiceTest {
         verify(organizationMembershipService).requireAssignableMember(5L, 1L);
         verify(projectMapper).update(any(), any(LambdaUpdateWrapper.class));
         verify(projectProgressHandler).addToWorkshop(any());
+        verify(inboxNotificationService).createBatch(any());
+    }
+
+    @Test
+    void transferLeader_byOrgAdminToSelf_skipsSelfNotification() {
+        when(projectMapper.selectByIdForUpdate(100L)).thenReturn(enabledProject(2L));
+        when(organizationMembershipService.isEnabledAdministrator(9L, 1L)).thenReturn(true);
+
+        service.transferLeader(ProjectTransferLeaderParamsBO.builder()
+                .projectId(100L).orgId(1L).operatorId(9L).newLeaderId(9L).build());
+
+        verify(inboxNotificationService, never()).createBatch(any());
     }
 
     @Test

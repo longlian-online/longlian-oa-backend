@@ -23,7 +23,6 @@ import online.longlian.app.pojo.entity.ProductRelease;
 import online.longlian.app.pojo.entity.UserProductReleaseState;
 import online.longlian.app.infra.lock.LockService;
 import online.longlian.common.enumeration.ProductReleaseStatus;
-import online.longlian.common.service.DistributedLockService;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -360,7 +359,7 @@ public class ProductReleaseService {
      * 发布和撤回要先看到当前已发布版本再写入。锁包住事务，避免事务开始后才拿锁而读到锁前的快照。
      */
     private <T> T withPublishLock(Supplier<T> action) {
-        try (DistributedLockService.Lock lock = lockService.tryAcquireOrThrow(PUBLISH_LOCK, 3, TimeUnit.SECONDS)) {
+        try (LockService.Lock lock = lockService.tryAcquireOrThrow(PUBLISH_LOCK, 3, TimeUnit.SECONDS)) {
             return inTransaction(action);
         }
     }

@@ -1,6 +1,6 @@
 package online.longlian.app.common.handler;
 
-import com.alibaba.fastjson2.JSON;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -31,6 +31,7 @@ public class AuthenticationEntryPointImpl implements AuthenticationEntryPoint {
 
     private final RequestMappingHandlerMapping requestMappingHandlerMapping;
     private final ApiResultMetrics apiResultMetrics;
+    private final ObjectMapper objectMapper;
 
     @Value("${spring.ai.mcp.server.streamable-http.mcp-endpoint:/mcp}")
     private String mcpEndpoint = "/mcp";
@@ -55,7 +56,7 @@ public class AuthenticationEntryPointImpl implements AuthenticationEntryPoint {
                 response.setContentType(CommonConstants.CONTENT_TYPE);
                 response.setStatus(HttpStatus.OK.value());
                 apiResultMetrics.record(request, ResultCode.NOT_FOUND.getCode());
-                response.getWriter().write(JSON.toJSONString(Result.fail(ResultCode.NOT_FOUND)));
+                response.getWriter().write(objectMapper.writeValueAsString(Result.fail(ResultCode.NOT_FOUND)));
                 return;
             }
         } catch (Exception e) {
@@ -63,7 +64,7 @@ public class AuthenticationEntryPointImpl implements AuthenticationEntryPoint {
             response.setContentType(CommonConstants.CONTENT_TYPE);
             response.setStatus(HttpStatus.OK.value());
             apiResultMetrics.record(request, ResultCode.FAIL.getCode());
-            response.getWriter().write(JSON.toJSONString(Result.fail(ResultCode.FAIL)));
+            response.getWriter().write(objectMapper.writeValueAsString(Result.fail(ResultCode.FAIL)));
             return;
         }
 
@@ -78,6 +79,6 @@ public class AuthenticationEntryPointImpl implements AuthenticationEntryPoint {
         response.setContentType(CommonConstants.CONTENT_TYPE);
         response.setStatus(HttpStatus.OK.value());
         apiResultMetrics.record(request, code);
-        response.getWriter().write(JSON.toJSONString(Result.fail(code, msg)));
+        response.getWriter().write(objectMapper.writeValueAsString(Result.fail(code, msg)));
     }
 }

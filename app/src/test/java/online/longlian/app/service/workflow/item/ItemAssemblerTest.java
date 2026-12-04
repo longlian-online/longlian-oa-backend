@@ -2,8 +2,10 @@ package online.longlian.app.service.workflow.item;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import online.longlian.app.mapper.BaseTaskMapper;
 import online.longlian.app.mapper.ItemTaskNodeMapper;
 import online.longlian.app.mapper.TaskInstanceMapper;
+import online.longlian.app.pojo.entity.BaseTask;
 import online.longlian.app.pojo.entity.Item;
 import online.longlian.app.pojo.entity.TaskInstance;
 import online.longlian.app.pojo.entity.ItemTaskNode;
@@ -32,6 +34,8 @@ class ItemAssemblerTest {
     private ItemTaskNodeMapper itemTaskNodeMapper;
     @Mock
     private TaskInstanceMapper taskInstanceMapper;
+    @Mock
+    private BaseTaskMapper baseTaskMapper;
 
     private ItemAssembler assembler;
 
@@ -39,7 +43,7 @@ class ItemAssemblerTest {
     void setUp() {
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), ItemTaskNode.class);
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), TaskInstance.class);
-        assembler = new ItemAssembler(itemTaskNodeMapper, taskInstanceMapper);
+        assembler = new ItemAssembler(itemTaskNodeMapper, taskInstanceMapper, baseTaskMapper);
     }
 
     @Test
@@ -47,19 +51,24 @@ class ItemAssemblerTest {
         assertThat(assembler.assembleList(Collections.emptyList())).isEmpty();
         verify(itemTaskNodeMapper, never()).selectList(any());
         verify(taskInstanceMapper, never()).selectList(any());
+        verify(baseTaskMapper, never()).selectBatchIds(any());
     }
 
     @Test
     void assembleList_nodeWithoutInstances_isLocked() {
         when(itemTaskNodeMapper.selectList(any())).thenReturn(List.of(
-                ItemTaskNode.builder().id(10L).itemId(1L).name("锁定").sort(1).parallelSort(1).build()));
+                ItemTaskNode.builder().id(10L).itemId(1L).baseTaskId(100L).name("锁定").sort(1).parallelSort(1).build()));
         when(taskInstanceMapper.selectList(any())).thenReturn(List.of());
+        when(baseTaskMapper.selectBatchIds(List.of(100L))).thenReturn(List.of(
+                BaseTask.builder().id(100L).name("翻译").icon("Languages").build()));
 
         List<ProjectItemListResultBO> result = assembler.assembleList(List.of(
                 Item.builder().id(1L).title("项目").build()));
 
         assertThat(result).singleElement().satisfies(item ->
-                assertThat(item.getNodes()).singleElement().satisfies(node ->
-                        assertThat(node.getState()).isEqualTo(ItemNodeState.LOCKED)));
+                assertThat(item.getNodes()).singleElement().satisfies(node -> {
+                    assertThat(node.getState()).isEqualTo(ItemNodeState.LOCKED);
+                    assertThat(node.getBaseTaskIcon()).isEqualTo("Languages");
+                }));
     }
 }

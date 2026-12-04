@@ -4,7 +4,7 @@
     <parent>
         <groupId>online.longlian</groupId>
         <artifactId>longlian-oa-backend</artifactId>
-        <version>1.0.65-SNAPSHOT</version>
+        <version>1.0.66-SNAPSHOT</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
     <artifactId>common</artifactId>
@@ -21,16 +21,8 @@
             <artifactId>lombok</artifactId>
         </dependency>
         <dependency>
-            <groupId>org.redisson</groupId>
-            <artifactId>redisson-spring-boot-starter</artifactId>
-        </dependency>
-        <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-annotations</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.alibaba.fastjson2</groupId>
-            <artifactId>fastjson2</artifactId>
         </dependency>
     </dependencies>
 
