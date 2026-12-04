@@ -1,88 +1,143 @@
 package online.longlian.app.common.config;
 
-import com.alibaba.druid.pool.DruidDataSource;
 import com.baomidou.mybatisplus.annotation.DbType;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
-import org.mariadb.jdbc.Configuration;
+import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.Test;
+import org.mariadb.jdbc.Configuration;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
 import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.boot.jdbc.DatabaseDriver;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.core.env.PropertySource;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
 
 import javax.sql.DataSource;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.SQLException;
 import java.time.ZoneId;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class DatabaseConfigTest {
 
-    /** 已提交的运行模板必须显式选择 MariaDB，避免环境间仍使用旧 MySQL 协议。 */
+    private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
+            .withConfiguration(AutoConfigurations.of(DataSourceAutoConfiguration.class));
+
+    /** 已提交的运行模板必须使用 MariaDB JDBC URL 且不再保留废弃的多数据源切换项。 */
     @Test
     void shouldUseMariaDbInApplicationConfigurations() throws IOException, SQLException {
         for (String resource : new String[]{"application.yml.example", "application-test.yml"}) {
-            List<PropertySource<?>> sources = new YamlPropertySourceLoader()
-                    .load(resource, new ClassPathResource(resource));
-
-            assertThat(sources).isNotEmpty();
-            PropertySource<?> source = sources.getFirst();
-            assertThat(source.getProperty("longlian.datasource.type")).isEqualTo("mariadb");
-            String jdbcUrl = source.getProperty("spring.datasource.url").toString();
-            assertThat(jdbcUrl)
-                    .startsWith("jdbc:mariadb://")
-                    .contains("timezone=+08:00")
-                    .doesNotContain("timezone=%2B08:00");
-            String timezone = Configuration.parse(jdbcUrl).timezone();
-            assertThat(timezone).isEqualTo("+08:00");
-            assertThatCode(() -> ZoneId.of(timezone)).doesNotThrowAnyException();
+            assertMariaDbConfiguration(resource, new ClassPathResource(resource));
+        }
+        for (String relativePath : new String[]{
+                "devops/application-prod.yml.example",
+                "devops/k8s/overlays/prod/application-prod.yml.example"
+        }) {
+            assertMariaDbConfiguration(relativePath, new FileSystemResource(findRepoFile(relativePath)));
         }
     }
 
-    /** MariaDB 数据源必须使用专用驱动，避免驱动和 JDBC 协议发生隐式兼容。 */
+    /** Spring Boot 必须通过 spring.datasource.* 自动配置默认 HikariCP 并识别 MariaDB 驱动。 */
     @Test
-    void shouldConfigureMariaDbDataSource() {
-        DataSource dataSource = new DataSourceConfig().mariadbDataSource(
-                "jdbc:mariadb://localhost:3306/longlian_oa",
-                "longlian",
-                "secret"
-        );
+    void shouldAutoConfigureHikariDataSourceForMariaDb() {
+        contextRunner
+                .withPropertyValues(
+                        "spring.datasource.url=jdbc:mariadb://localhost:3306/longlian_oa?sslMode=disable&timezone=+08:00",
+                        "spring.datasource.username=longlian",
+                        "spring.datasource.password=secret",
+                        "spring.datasource.hikari.maximum-pool-size=16",
+                        "spring.datasource.hikari.pool-name=longlian-oa-pool"
+                )
+                .run(context -> {
+                    assertThat(context).hasSingleBean(DataSource.class);
+                    DataSource dataSource = context.getBean(DataSource.class);
+                    assertThat(dataSource).isInstanceOf(HikariDataSource.class);
 
-        assertThat(dataSource).isInstanceOf(DruidDataSource.class);
-        DruidDataSource druidDataSource = (DruidDataSource) dataSource;
-        assertThat(druidDataSource.getDriverClassName()).isEqualTo("org.mariadb.jdbc.Driver");
-        assertThat(druidDataSource.getUrl()).startsWith("jdbc:mariadb://");
-        assertThat(druidDataSource.getUsername()).isEqualTo("longlian");
-        assertThat(druidDataSource.getPassword()).isEqualTo("secret");
-        druidDataSource.close();
+                    HikariDataSource hikariDataSource = (HikariDataSource) dataSource;
+                    assertThat(hikariDataSource.getDriverClassName()).isEqualTo("org.mariadb.jdbc.Driver");
+                    assertThat(hikariDataSource.getJdbcUrl())
+                            .isEqualTo("jdbc:mariadb://localhost:3306/longlian_oa?sslMode=disable&timezone=+08:00");
+                    assertThat(hikariDataSource.getUsername()).isEqualTo("longlian");
+                    assertThat(hikariDataSource.getPassword()).isEqualTo("secret");
+                    assertThat(hikariDataSource.getMaximumPoolSize()).isEqualTo(16);
+                    assertThat(hikariDataSource.getPoolName()).isEqualTo("longlian-oa-pool");
+                });
     }
 
-    /** 分页插件必须显式使用 MariaDB 方言，避免依赖 MySQL 兼容分支。 */
+    /** 测试环境会缓存多个 Spring 上下文，必须限制单池空闲连接数，避免耗尽 MariaDB 默认 max_connections。 */
+    @Test
+    void shouldBoundHikariPoolInTestProfile() throws IOException {
+        List<PropertySource<?>> sources = new YamlPropertySourceLoader()
+                .load("application-test.yml", new ClassPathResource("application-test.yml"));
+
+        assertThat(sources).isNotEmpty();
+        PropertySource<?> source = sources.getFirst();
+        Object minimumIdle = source.getProperty("spring.datasource.hikari.minimum-idle");
+        Object maximumPoolSize = source.getProperty("spring.datasource.hikari.maximum-pool-size");
+        Object idleTimeout = source.getProperty("spring.datasource.hikari.idle-timeout");
+
+        assertThat(minimumIdle).isInstanceOf(Number.class);
+        assertThat(maximumPoolSize).isInstanceOf(Number.class);
+        assertThat(idleTimeout).isInstanceOf(Number.class);
+
+        int minIdle = ((Number) minimumIdle).intValue();
+        int maxPool = ((Number) maximumPoolSize).intValue();
+        long idleTimeoutMs = ((Number) idleTimeout).longValue();
+        assertThat(minIdle).isBetween(0, 2);
+        assertThat(maxPool).isGreaterThan(minIdle).isLessThanOrEqualTo(8);
+        assertThat(idleTimeoutMs).isGreaterThanOrEqualTo(10_000L);
+    }
+
+    /** 分页插件必须固定使用 MariaDB 方言，不再保留运行时切换分支。 */
     @Test
     void shouldUseMariaDbPaginationDialect() {
-        MybatisPlusConfig config = new MybatisPlusConfig();
-        ReflectionTestUtils.setField(config, "datasourceType", "mariadb");
-
-        MybatisPlusInterceptor interceptor = config.mybatisPlusInterceptor();
+        MybatisPlusInterceptor interceptor = new MybatisPlusConfig().mybatisPlusInterceptor();
 
         assertThat(interceptor.getInterceptors()).singleElement()
                 .isInstanceOfSatisfying(PaginationInnerInterceptor.class,
                         pagination -> assertThat(pagination.getDbType()).isEqualTo(DbType.MARIADB));
     }
 
-    /** 旧 MySQL 类型必须显式失败，避免部署时静默回退到错误方言。 */
-    @Test
-    void shouldRejectLegacyMySqlDialect() {
-        MybatisPlusConfig config = new MybatisPlusConfig();
-        ReflectionTestUtils.setField(config, "datasourceType", "mysql");
+    private static void assertMariaDbConfiguration(String name, Resource resource) throws IOException, SQLException {
+        List<PropertySource<?>> sources = new YamlPropertySourceLoader().load(name, resource);
 
-        assertThatThrownBy(config::mybatisPlusInterceptor)
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("不支持的数据库类型: mysql");
+        assertThat(sources).isNotEmpty();
+        PropertySource<?> source = sources.getFirst();
+        assertThat(source.getProperty("longlian.datasource.type")).isNull();
+        assertThat(source.getProperty("sqlite.datasource.url")).isNull();
+
+        Object urlProperty = source.getProperty("spring.datasource.url");
+        assertThat(urlProperty).isNotNull();
+        String jdbcUrl = urlProperty.toString();
+        assertThat(jdbcUrl)
+                .startsWith("jdbc:mariadb://")
+                .contains("timezone=+08:00")
+                .doesNotContain("timezone=%2B08:00");
+        assertThat(DatabaseDriver.fromJdbcUrl(jdbcUrl)).isEqualTo(DatabaseDriver.MARIADB);
+
+        String timezone = Configuration.parse(jdbcUrl).timezone();
+        assertThat(timezone).isEqualTo("+08:00");
+        assertThatCode(() -> ZoneId.of(timezone)).doesNotThrowAnyException();
+    }
+
+    private static Path findRepoFile(String relativePath) {
+        Path currentDirectory = Path.of("").toAbsolutePath();
+        while (currentDirectory != null) {
+            Path candidate = currentDirectory.resolve(relativePath);
+            if (Files.isRegularFile(candidate)) {
+                return candidate;
+            }
+            currentDirectory = currentDirectory.getParent();
+        }
+        throw new IllegalStateException("未找到配置文件: " + relativePath);
     }
 }

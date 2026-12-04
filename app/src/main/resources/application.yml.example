@@ -29,9 +29,6 @@ longlian:
   web-url: http://localhost:5173
   # 站内通知邮件打开统计像素。测试服和正式服不同，未配置则不插入。不把地址写进仓库。
   inbox-notification-pixel-url: ""
-  datasource:
-    # mariadb | sqlite。改 sqlite 时必须同时填写下方 sqlite.datasource.url
-    type: mariadb
   cache:
     # redis | local。local 仅适合单机，多实例必须 redis
     type: redis
@@ -64,7 +61,7 @@ spring:
     # 优雅停机等待上限，需大于最慢接口的可接受耗时
     timeout-per-shutdown-phase: 30s
 
-  # MariaDB。仅 longlian.datasource.type=mariadb 时生效
+  # MariaDB（由 Spring Boot 自动配置默认 HikariCP 连接池，可按需通过 spring.datasource.hikari.* 调优）
   datasource:
     url: jdbc:mariadb://localhost:10001/longlian_oa_dev?sslMode=disable&timezone=+08:00
     username: root
@@ -93,11 +90,6 @@ spring:
             enable: false
           ssl:
             enable: true
-
-# 仅 longlian.datasource.type=sqlite 时需要。默认注释掉，避免误连
-# sqlite:
-#   datasource:
-#     url: jdbc:sqlite:./data/longlian.db
 
 mybatis-plus:
   global-config:
