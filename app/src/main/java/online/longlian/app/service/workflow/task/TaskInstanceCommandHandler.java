@@ -5,6 +5,10 @@ import online.longlian.app.service.workflow.task.stage.StageUnlockPolicy;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
@@ -43,6 +47,9 @@ import java.util.Map;
 @RequiredArgsConstructor
 class TaskInstanceCommandHandler {
 
+    private static final TypeReference<Map<String, Object>> DRAFT_VALUES_TYPE = new TypeReference<>() {
+    };
+
     private final TaskInstanceMapper taskInstanceMapper;
     private final TaskSubmissionMapper taskSubmissionMapper;
     private final ItemTaskNodeMapper itemTaskNodeMapper;
@@ -50,6 +57,7 @@ class TaskInstanceCommandHandler {
     private final Clock clock;
     private final TaskFormService taskFormService;
     private final ResourceService resourceService;
+    private final ObjectMapper objectMapper;
 
     /**
      * 校验任务当前是否处于可接取状态（只读前置校验，不加行锁）。
@@ -178,9 +186,7 @@ class TaskInstanceCommandHandler {
             throw new AppException(ResultCode.OPERATION_FAIL, "没有可提交的暂存");
         }
         List<TaskFormFieldBO> fields = taskFormService.parseFields(node.getMetaSchema());
-        TaskFormValuesResultBO validated = taskFormService.validateValues(
-                fields,
-                com.alibaba.fastjson2.JSON.parseObject(instance.getDraftMetadata()));
+        TaskFormValuesResultBO validated = taskFormService.parseValues(fields, instance.getDraftMetadata());
         LocalDateTime now = LocalDateTime.now(clock);
         markSubmitted(instance, userId, now, now, TaskInstanceStatus.CLAIMED, false);
         TaskSubmission submission = insertSubmission(instance, userId, validated.serialize(), now, now);
@@ -199,20 +205,27 @@ class TaskInstanceCommandHandler {
             return List.of();
         }
         List<Long> ids = new ArrayList<>();
-        collectFileIds(com.alibaba.fastjson2.JSON.parse(metadata), ids);
+        try {
+            collectFileIds(objectMapper.readTree(metadata), ids);
+        } catch (JsonProcessingException ignored) {
+            return List.of();
+        }
         return ids.stream().distinct().toList();
     }
 
-    private void collectFileIds(Object value, List<Long> ids) {
-        if (!(value instanceof Map<?, ?> map)) {
+    private void collectFileIds(JsonNode value, List<Long> ids) {
+        if (value == null || !value.isObject()) {
             return;
         }
-        Object fileId = map.get("fileId");
-        if (fileId instanceof String text && !text.isEmpty() && text.chars().allMatch(Character::isDigit)) {
-            ids.add(Long.valueOf(text));
-            return;
+        JsonNode fileId = value.get("fileId");
+        if (fileId != null && fileId.isTextual()) {
+            String text = fileId.asText();
+            if (!text.isEmpty() && text.chars().allMatch(Character::isDigit)) {
+                ids.add(Long.valueOf(text));
+                return;
+            }
         }
-        map.values().forEach(child -> collectFileIds(child, ids));
+        value.elements().forEachRemaining(child -> collectFileIds(child, ids));
     }
 
     /** 没有暂存、空内容或存的是 JSON null 时返回空对象，不当成读取失败。 */
@@ -222,9 +235,12 @@ class TaskInstanceCommandHandler {
             return new LinkedHashMap<>();
         }
         try {
-            com.alibaba.fastjson2.JSONObject values = com.alibaba.fastjson2.JSON.parseObject(metadata);
-            return values == null ? new LinkedHashMap<>() : values;
-        } catch (RuntimeException exception) {
+            JsonNode root = objectMapper.readTree(metadata);
+            if (root == null || !root.isObject()) {
+                return new LinkedHashMap<>();
+            }
+            return objectMapper.convertValue(root, DRAFT_VALUES_TYPE);
+        } catch (JsonProcessingException | IllegalArgumentException exception) {
             return new LinkedHashMap<>();
         }
     }

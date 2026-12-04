@@ -107,7 +107,8 @@ class UserServiceTest {
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), GroupApplication.class);
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), Organization.class);
         UserProfileHandler profileHandler = new UserProfileHandler(
-                organizationMapper, organizationMemberMapper, resourceService, userMapper, organizationMembershipService);
+                organizationMapper, organizationMemberMapper, resourceService, userMapper,
+                organizationMembershipService, online.longlian.app.common.config.JacksonConfig.createObjectMapper());
         UserSecurityHandler securityHandler = new UserSecurityHandler(
                 passwordEncoder, userMapper, otpServiceFactory, sessionService, tokenBlacklistService, openApiKeyService);
         UserOnboardingHandler onboardingHandler = new UserOnboardingHandler(
@@ -160,6 +161,48 @@ class UserServiceTest {
                 .isInstanceOf(AppException.class)
                 .extracting("code")
                 .isEqualTo(ResultCode.USER_NOT_EXIT.getCode());
+    }
+
+    @Test
+    void shouldHandleBlankMalformedAndNullPatchConfigViaJackson() throws Exception {
+        when(userMapper.selectById(1L)).thenReturn(User.builder().id(1L).email("u@example.com").config(" ").build());
+        assertThat(service.getConfig(1L).getConfig()).isEmpty();
+        assertThat(service.getEmailNotificationRecipient(1L).isEmailNotificationsEnabled()).isTrue();
+
+        when(userMapper.selectById(3L)).thenReturn(User.builder().id(3L).email("u3@example.com")
+                .config("{\"theme\":\"dark\"}").build());
+        assertThat(service.getConfig(3L).getConfig()).containsEntry("theme", "dark");
+
+        when(userMapper.selectById(4L)).thenReturn(User.builder().id(4L).email("u4@example.com")
+                .config("null").build());
+        assertThat(service.getConfig(4L).getConfig()).isEmpty();
+
+        when(userMapper.selectById(2L)).thenReturn(User.builder().id(2L).email("u2@example.com").config("{broken").build());
+        assertThat(service.getEmailNotificationRecipient(2L).isEmailNotificationsEnabled()).isTrue();
+        assertThatThrownBy(() -> service.getConfig(2L)).isInstanceOf(IllegalStateException.class);
+
+        when(userMapper.patchConfig(eq(1L), any())).thenReturn(1);
+        java.util.Map<String, Object> patch = new java.util.LinkedHashMap<>();
+        patch.put("theme", null);
+        service.patchConfig(new UserConfigParamsBO(1L, patch));
+        verify(userMapper).patchConfig(1L, "{\"theme\":null}");
+
+        when(userMapper.replaceConfig(1L, "{\"theme\":\"light\"}")).thenReturn(1);
+        service.replaceConfig(new UserConfigParamsBO(1L, Map.of("theme", "light")));
+        verify(userMapper).replaceConfig(1L, "{\"theme\":\"light\"}");
+
+        when(userMapper.selectById(99L)).thenReturn(null);
+        assertThat(service.getEmailNotificationRecipient(99L)).isNull();
+
+        com.fasterxml.jackson.databind.ObjectMapper failingMapper = mock(com.fasterxml.jackson.databind.ObjectMapper.class);
+        when(failingMapper.writeValueAsString(any()))
+                .thenThrow(new com.fasterxml.jackson.core.JsonProcessingException("broken") { });
+        UserProfileHandler failingHandler = new UserProfileHandler(
+                organizationMapper, organizationMemberMapper, resourceService, userMapper,
+                organizationMembershipService, failingMapper);
+        assertThatThrownBy(() -> failingHandler.replaceConfig(new UserConfigParamsBO(1L, Map.of("k", "v"))))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("用户配置序列化失败");
     }
 
     @Test
@@ -571,6 +614,36 @@ class UserServiceTest {
                         org.assertj.core.api.Assertions.tuple(10L, "with avatar",
                                 "https://cdn.example/avatar.png?eo-img.resize=w/64/h/64", "ORG_OWNER"),
                         org.assertj.core.api.Assertions.tuple(30L, "without avatar", null, "ORG_ADMIN"));
+    }
+
+    @Test
+    void shouldResolveDisplayNamesAndSkipAvatarBatchWhenNoOrgHasAvatar() {
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), OrganizationMember.class);
+        assertThat(service.displayNames(null)).isEmpty();
+        assertThat(service.displayNames(List.of())).isEmpty();
+        assertThat(service.displayNames(java.util.Collections.singletonList(null))).isEmpty();
+
+        when(userMapper.selectList(any())).thenReturn(List.of(
+                User.builder().id(1L).nickname("昵称").username("u1").build(),
+                User.builder().id(2L).nickname(" ").username("u2").build(),
+                User.builder().id(3L).nickname("").username("").build()));
+        assertThat(service.displayNames(List.of(1L, 2L, 3L, 4L, 1L)))
+                .containsExactly(
+                        Map.entry(1L, "昵称"),
+                        Map.entry(2L, "u2"),
+                        Map.entry(3L, "3"),
+                        Map.entry(4L, "4"));
+
+        when(organizationMemberMapper.selectList(any())).thenReturn(List.of(
+                OrganizationMember.builder().orgId(10L).orgRole("ORG_OWNER").build(),
+                OrganizationMember.builder().orgId(10L).orgRole("ORG_USER").build()));
+        when(organizationMapper.selectBatchIds(any())).thenReturn(List.of(
+                Organization.builder().id(10L).name("plain").status(Status.ENABLED).build()));
+
+        assertThat(service.getMyOrganizations(1L))
+                .extracting("id", "name", "avatarUrl", "role")
+                .containsExactly(org.assertj.core.api.Assertions.tuple(10L, "plain", null, "ORG_OWNER"));
+        verify(resourceService, never()).getResourceReadUrls(any());
     }
 
     @Test

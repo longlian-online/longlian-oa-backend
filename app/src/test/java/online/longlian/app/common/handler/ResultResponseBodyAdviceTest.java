@@ -1,10 +1,12 @@
 package online.longlian.app.common.handler;
 
-import com.alibaba.fastjson2.JSON;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.opentelemetry.api.OpenTelemetry;
 import online.longlian.app.common.annotation.NotWrap;
 import online.longlian.app.common.annotation.JsonLongIdString;
 import online.longlian.app.common.annotation.ResponseMessage;
+import online.longlian.app.common.config.JacksonConfig;
 import online.longlian.app.common.metrics.ApiResultMetrics;
 import online.longlian.app.common.metrics.ResultMetricCapture;
 import online.longlian.app.common.result.Result;
@@ -13,18 +15,26 @@ import online.longlian.common.enumeration.ProjectStatus;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.MediaType;
+import org.springframework.http.converter.StringHttpMessageConverter;
 import org.springframework.http.server.ServletServerHttpRequest;
+import org.springframework.http.server.ServletServerHttpResponse;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.servlet.HandlerMapping;
 
 import java.lang.reflect.Method;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class ResultResponseBodyAdviceTest {
 
+    private final ObjectMapper objectMapper = JacksonConfig.createObjectMapper();
     private final ResultResponseBodyAdvice advice =
-            new ResultResponseBodyAdvice(new ApiResultMetrics(OpenTelemetry.noop()));
+            new ResultResponseBodyAdvice(new ApiResultMetrics(OpenTelemetry.noop()), objectMapper);
 
     @Test
     void shouldWrapValueWithAnnotatedMessage() throws Exception {
@@ -62,7 +72,7 @@ class ResultResponseBodyAdviceTest {
     @Test
     void shouldRecordExistingFailureCodeAndRouteTemplate() throws Exception {
         try (ResultMetricCapture capture = ResultMetricCapture.open()) {
-            ResultResponseBodyAdvice recording = new ResultResponseBodyAdvice(capture.metrics());
+            ResultResponseBodyAdvice recording = new ResultResponseBodyAdvice(capture.metrics(), objectMapper);
             MockHttpServletRequest servletRequest = new MockHttpServletRequest("GET", "/app/projects/99");
             servletRequest.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, "/app/projects/{projectId}");
             Result<Void> existing = Result.fail(ResultCode.FAIL);
@@ -79,13 +89,47 @@ class ResultResponseBodyAdviceTest {
     @Test
     void shouldRecordSuccessWhenWrapping() throws Exception {
         try (ResultMetricCapture capture = ResultMetricCapture.open()) {
-            ResultResponseBodyAdvice recording = new ResultResponseBodyAdvice(capture.metrics());
+            ResultResponseBodyAdvice recording = new ResultResponseBodyAdvice(capture.metrics(), objectMapper);
 
             recording.beforeBodyWrite("完成", methodParameter("message"), MediaType.APPLICATION_JSON,
                     null, null, null);
 
             assertThat(capture.count(ResultCode.SUCCESS.getCode(), ApiResultMetrics.UNMATCHED_ROUTE)).isEqualTo(1);
         }
+    }
+
+    @Test
+    void shouldSerializeResultAsJsonStringWhenStringConverterSelected() throws Exception {
+        MockHttpServletResponse servletResponse = new MockHttpServletResponse();
+        ServletServerHttpResponse response = new ServletServerHttpResponse(servletResponse);
+
+        Object result = advice.beforeBodyWrite("完成", methodParameter("message"), MediaType.TEXT_PLAIN,
+                StringHttpMessageConverter.class, null, response);
+
+        assertThat(result).isEqualTo("{\"code\":0,\"msg\":\"处理完成\",\"data\":\"完成\"}");
+        assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_JSON);
+
+        MockHttpServletResponse nullServletResponse = new MockHttpServletResponse();
+        ServletServerHttpResponse nullResponse = new ServletServerHttpResponse(nullServletResponse);
+        Object nullResult = advice.beforeBodyWrite(null, methodParameter("message"), MediaType.TEXT_PLAIN,
+                StringHttpMessageConverter.class, null, nullResponse);
+        assertThat(nullResult).isEqualTo("{\"code\":0,\"msg\":\"处理完成\",\"data\":null}");
+        assertThat(nullResponse.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_JSON);
+    }
+
+    @Test
+    void shouldFailLoudlyWhenStringResultSerializationThrows() throws Exception {
+        ObjectMapper failingMapper = mock(ObjectMapper.class);
+        when(failingMapper.writeValueAsString(any()))
+                .thenThrow(new JsonProcessingException("broken") { });
+        ResultResponseBodyAdvice failingAdvice =
+                new ResultResponseBodyAdvice(new ApiResultMetrics(OpenTelemetry.noop()), failingMapper);
+        ServletServerHttpResponse response = new ServletServerHttpResponse(new MockHttpServletResponse());
+
+        assertThatThrownBy(() -> failingAdvice.beforeBodyWrite("完成", methodParameter("message"),
+                MediaType.TEXT_PLAIN, StringHttpMessageConverter.class, null, response))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("响应包装序列化失败");
     }
 
 
@@ -100,11 +144,13 @@ class ResultResponseBodyAdviceTest {
     }
 
     @Test
-    void shouldKeepFastjsonIdAndEnumContracts() {
-        String json = JSON.toJSONString(new SerializationFixture());
+    void shouldKeepJacksonIdEnumAndNullResultContracts() throws Exception {
+        ObjectMapper objectMapper = JacksonConfig.createObjectMapper();
+        String json = objectMapper.writeValueAsString(new SerializationFixture());
 
         assertThat(json).contains("\"id\":\"123\"");
-        assertThat(JSON.toJSONString(ProjectStatus.IN_PROGRESS)).isEqualTo("\"进行中\"");
+        assertThat(objectMapper.writeValueAsString(ProjectStatus.IN_PROGRESS)).isEqualTo("\"进行中\"");
+        assertThat(objectMapper.writeValueAsString(Result.success("已完成"))).contains("\"data\":null");
     }
 
     private MethodParameter methodParameter(String methodName) throws NoSuchMethodException {

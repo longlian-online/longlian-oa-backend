@@ -475,7 +475,8 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
         var adminReviewNotificationPublisher = mock(online.longlian.app.usecase.notification.AdminReviewNotificationPublisher.class);
         var openApiKeyService = mock(online.longlian.app.service.auth.OpenApiKeyService.class);
         var profileHandler = new online.longlian.app.service.user.UserProfileHandler(
-                organizationMapper, organizationMemberMapper, resourceService, userMapper, organizationMembershipService);
+                organizationMapper, organizationMemberMapper, resourceService, userMapper,
+                organizationMembershipService, online.longlian.app.common.config.JacksonConfig.createObjectMapper());
         var securityHandler = new online.longlian.app.service.user.UserSecurityHandler(
                 passwordEncoder, userMapper, otpServiceFactory, sessionService, tokenBlacklistService, openApiKeyService);
         var onboardingHandler = new online.longlian.app.service.user.UserOnboardingHandler(
