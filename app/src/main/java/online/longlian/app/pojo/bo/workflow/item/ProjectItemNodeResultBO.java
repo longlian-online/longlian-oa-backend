@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import online.longlian.common.enumeration.ItemNodeState;
+import online.longlian.common.enumeration.TaskInstanceStatus;
 
 @Data
 @Builder
@@ -21,6 +22,8 @@ public class ProjectItemNodeResultBO {
     private Integer parallelSort;
 
     private ItemNodeState state;
+
+    private TaskInstanceStatus taskStatus;
 
     private Integer parallelCount;
 }

@@ -129,6 +129,7 @@ public class ItemAssembler {
                 .sort(node.getSort())
                 .parallelSort(node.getParallelSort())
                 .state(computeNodeState(instances))
+                .taskStatus(computeTaskStatus(instances))
                 .parallelCount(sortCountMap.getOrDefault(node.getSort(), 1L).intValue())
                 .build();
     }
@@ -142,5 +143,18 @@ public class ItemAssembler {
             return ItemNodeState.COMPLETED;
         }
         return ItemNodeState.IN_PROGRESS;
+    }
+
+    TaskInstanceStatus computeTaskStatus(List<TaskInstance> instances) {
+        if (instances.isEmpty()) {
+            return null;
+        }
+        if (instances.stream().allMatch(i -> i.getStatus() == TaskInstanceStatus.COMPLETED)) {
+            return TaskInstanceStatus.COMPLETED;
+        }
+        if (instances.stream().anyMatch(i -> i.getStatus() == TaskInstanceStatus.CLAIMED)) {
+            return TaskInstanceStatus.CLAIMED;
+        }
+        return TaskInstanceStatus.PENDING;
     }
 }
