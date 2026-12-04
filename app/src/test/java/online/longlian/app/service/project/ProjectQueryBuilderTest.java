@@ -10,6 +10,7 @@ import online.longlian.app.pojo.bo.project.ProjectListParamsBO;
 import online.longlian.app.pojo.bo.project.admin.ProjectAdminListParamsBO;
 import online.longlian.app.pojo.bo.workflow.basetask.BaseTaskListParamsBO;
 import online.longlian.app.pojo.bo.workflow.template.TaskTemplateListParamsBO;
+import online.longlian.app.pojo.dto.app.ProjectListDTO;
 import online.longlian.app.pojo.entity.BaseTask;
 import online.longlian.app.pojo.entity.Project;
 import online.longlian.app.pojo.entity.TaskTemplate;
@@ -36,12 +37,25 @@ class ProjectQueryBuilderTest {
     @Test
     void shouldBuildSortQueriesAcrossProjectBaseTaskAndTemplateBuilders() {
         ProjectQueryBuilder pqb = new ProjectQueryBuilder();
-        assertThat(pqb.buildListQuery(ProjectListParamsBO.builder()
-                .orgId(1L).sortByTime(SortByTime.UPDATE).orderDir(SortDirection.ASC).build(), null)).isNotNull();
-        assertThat(pqb.buildListQuery(ProjectListParamsBO.builder()
-                .orgId(1L).sortByTime(SortByTime.UPDATE).orderDir(SortDirection.DESC).build(), null)).isNotNull();
-        assertThat(pqb.buildListQuery(ProjectListParamsBO.builder()
-                .orgId(1L).sortByTime(SortByTime.CREATE).orderDir(SortDirection.ASC).build(), null)).isNotNull();
+        var updateAsc = pqb.buildListQuery(ProjectListParamsBO.builder()
+                .orgId(1L).sortByTime(SortByTime.UPDATE).orderDir(SortDirection.ASC).build(), null);
+        assertThat(updateAsc.getCustomSqlSegment()).contains("FROM item i").contains("IS NULL ASC");
+
+        var updateDesc = pqb.buildListQuery(ProjectListParamsBO.builder()
+                .orgId(1L).sortByTime(SortByTime.UPDATE).orderDir(SortDirection.DESC).build(), null);
+        assertThat(updateDesc.getCustomSqlSegment()).contains("FROM item i").contains("DESC, project.created_at DESC, project.id DESC");
+
+        var recentSubmission = pqb.buildListQuery(ProjectListParamsBO.builder()
+                .orgId(1L).sortByTime(SortByTime.RECENT_SUBMISSION).orderDir(SortDirection.DESC).build(), null);
+        assertThat(recentSubmission.getCustomSqlSegment()).contains("FROM task_submission s").contains("DESC, project.created_at DESC, project.id DESC");
+
+        var createAsc = pqb.buildListQuery(ProjectListParamsBO.builder()
+                .orgId(1L).sortByTime(SortByTime.CREATE).orderDir(SortDirection.ASC).build(), null);
+        assertThat(createAsc.getCustomSqlSegment()).contains("ORDER BY").contains("created_at ASC").contains("id ASC");
+
+        var createDesc = pqb.buildListQuery(ProjectListParamsBO.builder()
+                .orgId(1L).sortByTime(SortByTime.CREATE).orderDir(SortDirection.DESC).build(), null);
+        assertThat(createDesc.getCustomSqlSegment()).contains("ORDER BY").contains("created_at DESC").contains("id DESC");
 
         OrgAdminProjectQueryBuilder oqb = new OrgAdminProjectQueryBuilder();
         assertThat(oqb.buildAdminListQuery(ProjectAdminListParamsBO.builder()
@@ -57,5 +71,9 @@ class ProjectQueryBuilderTest {
         TaskTemplateQueryBuilder tqb = new TaskTemplateQueryBuilder();
         assertThat(tqb.buildListQuery(TaskTemplateListParamsBO.builder()
                 .orgId(1L).sortBy(TaskTemplateSortBy.CREATED_AT).orderDir(SortDirection.ASC).build())).isNotNull();
+
+        ProjectListDTO left = new ProjectListDTO();
+        ProjectListDTO right = new ProjectListDTO();
+        assertThat(left).isEqualTo(right).isNotEqualTo(new Object());
     }
 }

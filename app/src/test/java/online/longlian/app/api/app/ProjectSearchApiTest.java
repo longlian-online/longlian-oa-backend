@@ -408,19 +408,32 @@ class ProjectSearchApiTest extends BaseApiTest {
                 .body("data.total", equalTo(3)).body("data.list", hasSize(0));
     }
 
-    /** 同分按选择的更新时间和方向排序，时间相同再按 ID 排序。 */
+    /** 同分按最近有新项目或最近提交排序，无记录时再按创建时间和 ID 排序。 */
     @Test
     void shouldUseRequestedTimeAndIdToBreakRelevanceTies() {
         for (int i = 1; i <= 3; i++) {
             createProject(i, "星海远征", "ordinary", metadata());
         }
-        jdbcTemplate.update("UPDATE project SET updated_at = '2026-01-01' WHERE id IN (1, 2)");
-        jdbcTemplate.update("UPDATE project SET updated_at = '2025-01-01' WHERE id = 3");
+        jdbcTemplate.update("UPDATE project SET created_at = '2026-01-01 00:00:00' WHERE id IN (1, 2)");
+        jdbcTemplate.update("UPDATE project SET created_at = '2026-01-02 00:00:00' WHERE id = 3");
+        jdbcTemplate.update(
+                "INSERT INTO item (id, project_id, title, task_template_id, creator_id, created_at) VALUES "
+                        + "(1, 1, '第1话', 1, 1, '2026-02-01 10:00:00'), "
+                        + "(2, 2, '第1话', 1, 1, '2026-02-02 10:00:00')");
+        jdbcTemplate.update(
+                "INSERT INTO task_submission (id, project_id, item_id, task_instance_id, item_task_node_id, submitter_id, created_at) VALUES "
+                        + "(1, 1, 1, 1, 1, 1, '2026-03-02 10:00:00'), "
+                        + "(2, 2, 2, 2, 2, 1, '2026-03-01 10:00:00')");
 
-        authRequest(token).queryParam("keyword", "星海").queryParam("sortByTime", "UPDATE").queryParam("orderDir", "ASC")
+        authRequest(token).queryParam("keyword", "星海").queryParam("sortByTime", "UPDATE").queryParam("orderDir", "DESC")
                 .get("/app/projects").then().statusCode(200)
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()))
-                .body("data.list.id", equalTo(List.of("3", "1", "2")));
+                .body("data.list.id", equalTo(List.of("2", "1", "3")));
+
+        authRequest(token).queryParam("keyword", "星海").queryParam("sortByTime", "RECENT_SUBMISSION").queryParam("orderDir", "DESC")
+                .get("/app/projects").then().statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.list.id", equalTo(List.of("1", "2", "3")));
     }
 
     /** 空白关键词保留原有时间排序和元数据文本。 */
