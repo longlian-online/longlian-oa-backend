@@ -219,7 +219,7 @@ Mapper 接口位于 `app/src/main/java/online/longlian/app/mapper/`，XML 只放
 | 目录 | 职责与现有示例 |
 |------|----------------|
 | `common/annotation/` | 会话注入、响应包装及序列化标记，如 `UserSession`、`NotWrap`、`JsonLongIdString` |
-| `common/config/` | Spring 配置与组件注册，包括安全、MVC、数据源、MyBatis、Redis、异步执行及调度 |
+| `common/config/` | Spring 配置与组件注册，包括安全、MVC、MyBatis、Redis、异步执行及调度 |
 | `common/constants/` | 安全、Redis、正则及邀请码等常量 |
 | `common/enumeration/` | 应用侧角色、排序、任务视图与通知类型等枚举 |
 | `common/exception/` | 统一业务异常 `AppException` |

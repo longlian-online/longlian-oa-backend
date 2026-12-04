@@ -88,7 +88,7 @@ spec:
             - name: storage
               mountPath: /app/data/storage
           startupProbe:
-            # Spring Boot + Druid 冷启动较慢（含 DB/Redis 连接初始化），
+            # Spring Boot 冷启动较慢（含 DB/Redis 连接初始化），
             # 5s × 40 = 200s 启动预算；成功后探针自动失效
             tcpSocket:
               port: http
