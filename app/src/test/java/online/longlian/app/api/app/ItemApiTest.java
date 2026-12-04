@@ -96,7 +96,17 @@ public class ItemApiTest extends BaseApiTest {
                 .get("/app/projects/1/items")
                 .then()
                 .statusCode(200)
-                .body("data.list[0].nodes[0].baseTaskIcon", equalTo("Camera"));
+                .body("data.list[0].nodes[0].baseTaskIcon", equalTo("Camera"))
+                .body("data.list[0].nodes[0].taskStatus", equalTo("PENDING"));
+
+        jdbcTemplate.update("UPDATE task_instance SET status = 2, assignee_id = 1 WHERE item_id = (SELECT id FROM item WHERE title = '测试项目')");
+        authRequest(token)
+                .queryParam("pageNum", 1)
+                .queryParam("pageSize", 10)
+                .get("/app/projects/1/items")
+                .then()
+                .statusCode(200)
+                .body("data.list[0].nodes[0].taskStatus", equalTo("CLAIMED"));
     }
 
     /** 批量查询保留重复节点与禁用任务快照，部分任务缺失时拒绝新建项目。 */

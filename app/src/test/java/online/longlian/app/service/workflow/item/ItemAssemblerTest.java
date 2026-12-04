@@ -11,6 +11,7 @@ import online.longlian.app.pojo.entity.TaskInstance;
 import online.longlian.app.pojo.entity.ItemTaskNode;
 import online.longlian.app.pojo.bo.workflow.item.ProjectItemListResultBO;
 import online.longlian.common.enumeration.ItemNodeState;
+import online.longlian.common.enumeration.TaskInstanceStatus;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -68,7 +69,38 @@ class ItemAssemblerTest {
         assertThat(result).singleElement().satisfies(item ->
                 assertThat(item.getNodes()).singleElement().satisfies(node -> {
                     assertThat(node.getState()).isEqualTo(ItemNodeState.LOCKED);
+                    assertThat(node.getTaskStatus()).isNull();
                     assertThat(node.getBaseTaskIcon()).isEqualTo("Languages");
                 }));
+    }
+
+    @Test
+    void assembleList_exposesPendingClaimedAndCompletedTaskStatus() {
+        when(itemTaskNodeMapper.selectList(any())).thenReturn(List.of(
+                ItemTaskNode.builder().id(10L).itemId(1L).name("图源").sort(1).parallelSort(1).build(),
+                ItemTaskNode.builder().id(11L).itemId(1L).name("翻译").sort(2).parallelSort(1).build(),
+                ItemTaskNode.builder().id(12L).itemId(1L).name("校对").sort(3).parallelSort(1).build()));
+        when(taskInstanceMapper.selectList(any())).thenReturn(List.of(
+                TaskInstance.builder().id(100L).itemTaskNodeId(10L).status(TaskInstanceStatus.COMPLETED).build(),
+                TaskInstance.builder().id(101L).itemTaskNodeId(11L).status(TaskInstanceStatus.CLAIMED).build(),
+                TaskInstance.builder().id(102L).itemTaskNodeId(12L).status(TaskInstanceStatus.PENDING).build()));
+
+        List<ProjectItemListResultBO> result = assembler.assembleList(List.of(
+                Item.builder().id(1L).title("项目").build()));
+
+        assertThat(result).singleElement().satisfies(item ->
+                assertThat(item.getNodes()).satisfiesExactly(
+                        node -> {
+                            assertThat(node.getState()).isEqualTo(ItemNodeState.COMPLETED);
+                            assertThat(node.getTaskStatus()).isEqualTo(TaskInstanceStatus.COMPLETED);
+                        },
+                        node -> {
+                            assertThat(node.getState()).isEqualTo(ItemNodeState.IN_PROGRESS);
+                            assertThat(node.getTaskStatus()).isEqualTo(TaskInstanceStatus.CLAIMED);
+                        },
+                        node -> {
+                            assertThat(node.getState()).isEqualTo(ItemNodeState.IN_PROGRESS);
+                            assertThat(node.getTaskStatus()).isEqualTo(TaskInstanceStatus.PENDING);
+                        }));
     }
 }

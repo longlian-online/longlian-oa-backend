@@ -10,6 +10,7 @@ import online.longlian.app.pojo.vo.common.PageResultVO;
 import online.longlian.app.usecase.deletion.DeletionRequestService;
 import online.longlian.app.service.workflow.item.ItemService;
 import online.longlian.common.enumeration.ItemNodeState;
+import online.longlian.common.enumeration.TaskInstanceStatus;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -39,6 +40,7 @@ class ItemControllerTest {
                 .sort(1)
                 .parallelSort(0)
                 .state(ItemNodeState.IN_PROGRESS)
+                .taskStatus(TaskInstanceStatus.CLAIMED)
                 .parallelCount(1)
                 .build();
         ProjectItemListResultBO itemBO = ProjectItemListResultBO.builder()
@@ -61,6 +63,7 @@ class ItemControllerTest {
                 assertThat(item.getNodes()).singleElement().satisfies(node -> {
                     assertThat(node.getName()).isEqualTo("嵌字");
                     assertThat(node.getBaseTaskIcon()).isEqualTo("Type");
+                    assertThat(node.getTaskStatus()).isEqualTo(TaskInstanceStatus.CLAIMED);
                 }));
     }
 }
