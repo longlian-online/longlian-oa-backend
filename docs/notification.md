@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | **定位** | 日常业务协作提醒（任务流推进、待审单据、负责人变更等） | 平台/账号/成员资格等关键状态必达通知 |
 | **站内通知** | 写入 `user_notification` 表，在站内通知列表展示并支持未读/已读 | 不写入 `user_notification`，不进站内列表 |
-| **个人设置开关** | 受 `user.config` 中 `emailNotificationsEnabled` 与 `notificationKinds` 控制 | **无开关，强制发送**（即使关闭全局邮件开关仍投递） |
+| **个人设置开关** | 受 `user.config` 四层串联门控：`emailNotificationsEnabled` → `notificationKinds` → `organizationNotifications[orgId].emailNotificationsEnabled` → `organizationNotifications[orgId].notificationKinds` | **无开关，强制发送**（即使关闭全局邮件开关仍投递） |
 | **Outbox 类型** | `OutboxMessageType.INBOX_EMAIL (1)` | 独立业务枚举（如 `GROUP_APPLICATION_APPROVED_EMAIL (3)`） |
 | **邮件页脚标识** | 「协作通知」 | 「系统通知」 |
 | **典型场景** | `TASK_READY`、`TASK_ASSIGNED`、`TASK_REJECTED`、`ITEM_COMPLETED`、`JOIN_APPLICATION`、`DELETION_REQUEST`、`PROJECT_LEADER_TRANSFERRED` | 入组申请通过邮件（`GROUP_APPLICATION_APPROVED_EMAIL`） |
@@ -76,7 +76,7 @@ sequenceDiagram
         Note over DB,Mail: 3. 事务外异步投递（虚拟线程并发）
         Dispatch->>DB: OutboxDispatchTask 抢占到期消息 (PROCESSING)
         alt INBOX_EMAIL
-            Dispatch->>DB: 校验 user.config 邮件总开关与类型开关
+            Dispatch->>DB: 校验 user.config 四层邮件开关（全局总开关→全局类型→组织总开关→组织类型）
             Dispatch->>Registry: resolve(orgId, refs) 生成统一文案与 targetPath
             Dispatch->>Mail: 发送「协作通知」邮件（链接 /go?orgId=...&target=...）
         else 系统通知（如 GROUP_APPLICATION_APPROVED_EMAIL）
@@ -202,13 +202,35 @@ stateDiagram-v2
   - `OutboxPermanentException` → 终态 `FAILED (4)`，不重试（载荷 JSON 无法解析或缺失必要字段）。
   - 其他 `RuntimeException`（如 SMTP 网络抖动）→ 按 `OutboxRetryPolicy.DEFAULT`（最多尝试 5 次，退避间隔 `1m → 5m → 15m → 60m`）退避重试；超过上限转为 `FAILED (4)`。
 
+### 协作通知邮件开关策略（四层串联门控）
+
+协作通知邮件（`INBOX_EMAIL`）的偏好配置复用 `user.config` JSON 列与 `GET/PUT/PATCH /app/user/config` 接口，不新增表结构。顶层与组织层采用同构结构：
+
+```json
+{
+  "emailNotificationsEnabled": true,
+  "notificationKinds": { "TASK_READY": true, "ITEM_COMPLETED": false },
+  "organizationNotifications": {
+    "10001": { "emailNotificationsEnabled": false },
+    "10002": { "emailNotificationsEnabled": true, "notificationKinds": { "TASK_READY": false } }
+  }
+}
+```
+
+- **四层短路顺序**：`InboxEmailOutboxHandler` 投递前按以下顺序逐层校验，任一层显式为 `false` 即抛出 `OutboxSkipException` 跳过（缺省或非布尔值均视为开启，容错 fail-open）：
+  1. 全局邮件总开关 `emailNotificationsEnabled` → `收件人已关闭邮件通知`
+  2. 全局该类型开关 `notificationKinds.<KIND>` → `收件人已关闭该类型通知`
+  3. 组织级邮件总开关 `organizationNotifications.<orgId>.emailNotificationsEnabled` → `收件人已关闭该组织邮件通知`
+  4. 组织级该类型开关 `organizationNotifications.<orgId>.notificationKinds.<KIND>` → `收件人已关闭该组织该类型通知`
+- **解析与更新约定**：`EmailNotificationPreference` 单次解析 `user.config`，忽略非法 `orgId`（非正整数 `Long`）、非对象节点及未知枚举名；前端可通过 `PATCH /app/user/config`（MariaDB `JSON_MERGE_PATCH`）局部更新单个组织或单个类型，传入 `null` 即可清除对应组织配置。
+
 ---
 
 ## 五、前端消费契约与 `/go` 外链协议
 
 协作通知采用 **Server-Driven UI** 契约，后端作为唯一事实来源，使后续新增协作通知类型时前端无需改动代码与发版：
 
-1. **动态开关目录**：`GET /app/notifications/collaboration-kinds`（无需 `X-Org-Id`）返回所有已注册协作通知的 `kind`、`label`、`hint`，前端个人设置页据此动态渲染开关列表（`user.config.notificationKinds[kind]`）。
+1. **动态开关目录**：`GET /app/notifications/collaboration-kinds`（无需 `X-Org-Id`）返回所有已注册协作通知的 `kind`、`label`、`hint`，前端个人设置页据此动态渲染全局与组织级开关列表（`user.config.notificationKinds[kind]` 及 `user.config.organizationNotifications[orgId].notificationKinds[kind]`）。
 2. **统一站内信渲染**：`GET /app/notifications` 下发以下通用字段：
    - `label`：协作通知类型中文标签。
    - `message`：服务端统一生成的正文（与邮件正文共用同一套 `Spec` 逻辑；来源不可用时返回 `"通知关联内容已不可访问"`）。

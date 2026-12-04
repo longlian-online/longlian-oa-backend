@@ -54,6 +54,50 @@ class UserConfigApiTest extends BaseApiTest {
 
 
     @Test
+    void shouldPatchAndResetNestedOrganizationNotificationPreferences() {
+        createTestUser(1L, "orgnotif", "123456", "orgnotif@example.com");
+        String token = loginAs("orgnotif", "123456");
+
+        userRequest(token).body(Map.of("config", Map.of(
+                        "emailNotificationsEnabled", true,
+                        "notificationKinds", Map.of("TASK_READY", false),
+                        "organizationNotifications", Map.of(
+                                "10001", Map.of("emailNotificationsEnabled", false),
+                                "10002", Map.of("notificationKinds", Map.of("TASK_READY", true))))))
+                .patch(ENDPOINT).then().statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
+
+        userRequest(token).body(Map.of("config", Map.of(
+                        "organizationNotifications", Map.of(
+                                "10002", Map.of("notificationKinds", Map.of("ITEM_COMPLETED", false))))))
+                .patch(ENDPOINT).then().statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
+
+        assertThat(config(1L)).isEqualTo(readJson("""
+                {
+                  "emailNotificationsEnabled": true,
+                  "notificationKinds": {"TASK_READY": false},
+                  "organizationNotifications": {
+                    "10001": {"emailNotificationsEnabled": false},
+                    "10002": {"notificationKinds": {"TASK_READY": true, "ITEM_COMPLETED": false}}
+                  }
+                }
+                """));
+
+        java.util.Map<String, Object> resetOrg = new java.util.LinkedHashMap<>();
+        resetOrg.put("10001", null);
+        userRequest(token).body(Map.of("config", Map.of("organizationNotifications", resetOrg)))
+                .patch(ENDPOINT).then().statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
+
+        userRequest(token).get(ENDPOINT).then().statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.config.organizationNotifications.10001", nullValue())
+                .body("data.config.organizationNotifications.10002.notificationKinds.TASK_READY", equalTo(true))
+                .body("data.config.organizationNotifications.10002.notificationKinds.ITEM_COMPLETED", equalTo(false));
+    }
+
+    @Test
     void shouldReplaceConfigForOnlyTheAuthenticatedUser() {
         createTestUser(1L, "configself", "123456", "configself@example.com");
         createTestUser(2L, "configother", "123456", "configother@example.com");
