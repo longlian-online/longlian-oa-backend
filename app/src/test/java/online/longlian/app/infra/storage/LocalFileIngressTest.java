@@ -83,7 +83,7 @@ class LocalFileIngressTest {
     @Test
     void upload_nonLocalPending_rejectsWithoutWrite() {
         when(resourceService.loadPending("file/1.png")).thenReturn(
-                Resource.builder().id(1L).fileSize(3L).storageType(StorageType.OSS).build());
+                Resource.builder().id(1L).fileSize(3L).storageType(StorageType.COS).build());
 
         assertThatThrownBy(() -> ingress.upload(SIGNED, new ByteArrayInputStream(new byte[]{1, 2, 3}), 3L))
                 .isInstanceOf(AppException.class)
@@ -140,7 +140,7 @@ class LocalFileIngressTest {
     @Test
     void read_nonLocalActivated_rejectsWithoutRead() {
         when(resourceService.loadActivated("file/1.png")).thenReturn(
-                Resource.builder().id(1L).storageType(StorageType.OSS).build());
+                Resource.builder().id(1L).storageType(StorageType.COS).build());
 
         assertThatThrownBy(() -> ingress.read(SIGNED)).isInstanceOf(AppException.class);
 

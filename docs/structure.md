@@ -113,7 +113,7 @@ service/
 
 ```text
 infra/
-├── storage/          # 文件存储策略（StorageService：CosStorageService 统一承接 COS 与兼容 OSS 并按配置按需注册、Local/Null）、ResourceService、URL 签名与清理
+├── storage/          # 文件存储策略（StorageService：CosStorageService 按配置按需注册、Local/Null）、ResourceService、URL 签名与清理
 ├── outbox/           # 事务外异步投递引擎（OutboxService、OutboxHandler 接口）
 ├── idempotency/      # 平台级写请求幂等（IdempotencyService、OpenWriteCommandService）
 ├── ratelimit/        # 限流器（OpenApiRateLimitService）

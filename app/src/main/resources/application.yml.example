@@ -126,7 +126,7 @@ springdoc:
     enabled: false
 
 storage:
-  # LOCAL | OSS | COS。LOCAL 走本机目录；OSS/COS 必须填对应子项
+  # LOCAL | COS。LOCAL 走本机目录；COS 必须填对应子项
   type: LOCAL
   # 存储服务生成的预签名 URL 有效期（秒）
   presigned-url-ttl-seconds: 300
@@ -151,12 +151,6 @@ storage:
     signing-secret: ${jwt.secret}
     # 实际落盘目录。${java.io.tmpdir} 是 JVM 临时目录，重启可能被清
     directory: ${java.io.tmpdir}/longlian-oa
-  oss:
-    bucket: ""
-    region: ""
-    secret-id: ""
-    secret-key: ""
-    base-url: ""
   cos:
     bucket: ""
     region: ""

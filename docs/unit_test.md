@@ -8,7 +8,7 @@
 
 ## 一、定位与基本原则
 
-1. **零外部依赖、毫秒级反馈**：单元测试严禁使用 `@SpringBootTest`，不连接 MariaDB、Redis、SMTP、COS/OSS 等外部服务，不启动 Servlet 容器。
+1. **零外部依赖、毫秒级反馈**：单元测试严禁使用 `@SpringBootTest`，不连接 MariaDB、Redis、SMTP、COS 等外部服务，不启动 Servlet 容器。
 2. **测试行为而非实现细节**：断言聚焦于返回值、抛出的 `AppException`（含 `ResultCode`）以及关键协作副作用（如落库参数、事件发布、锁释放），不把测试绑死在内部私有方法或无关调用次数上。
 3. **完全独立与确定性**：每个测试方法独立构造输入与 stub，不共享可变静态状态；禁止使用 `Thread.sleep` 等待时间流逝，时间敏感逻辑通过注入 `Clock` 控制。
 4. **禁止把手工调试脚本放进测试目录**：需要连接真实 dev 环境或发真实邮件/初始化数据的脚本，不得以 `@Disabled` + `@SpringBootTest` 的形式提交到 `src/test/`。

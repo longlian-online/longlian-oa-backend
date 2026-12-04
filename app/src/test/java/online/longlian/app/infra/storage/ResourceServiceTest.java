@@ -45,8 +45,8 @@ public class ResourceServiceTest {
     @BeforeEach
     void setUp() {
         StorageProperties storageProperties = new StorageProperties();
-        storageProperties.setType(StorageType.OSS);
-        storageProperties.setOss(new StorageProperties.OssConfig());
+        storageProperties.setType(StorageType.COS);
+        storageProperties.setCos(new StorageProperties.CosConfig());
         resourceService = new ResourceService(resourceMapper, storageServiceFactory,
                 new CdnUrlSigner("https://cdn.example", "test-secret", Clock.systemUTC()),
                 new LocalFileUrlSigner("test-local-signing-secret-32-bytes", storageProperties, Clock.systemUTC()),

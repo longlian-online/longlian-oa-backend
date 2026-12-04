@@ -1,8 +1,6 @@
 package online.longlian.app.common.properties;
 
 import lombok.Data;
-import lombok.EqualsAndHashCode;
-import lombok.ToString;
 import online.longlian.common.enumeration.StorageType;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.util.StringUtils;
@@ -19,7 +17,6 @@ public class StorageProperties {
     private Duration sizeReconcileInterval = Duration.ofHours(24);
     private CdnConfig cdn;
     private LocalConfig local;
-    private OssConfig oss;
     private CosConfig cos;
 
     @Data
@@ -36,13 +33,6 @@ public class StorageProperties {
     @Data
     public static class LocalConfig {
         private String directory;
-    }
-
-    @Data
-    @EqualsAndHashCode(callSuper = true)
-    @ToString(callSuper = true)
-    public static class OssConfig extends CosConfig {
-        private String baseUrl;
     }
 
     @Data

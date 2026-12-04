@@ -6,7 +6,6 @@ import com.qcloud.cos.model.ObjectMetadata;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.pojo.bo.common.PresignedUploadUrlParamsBO;
 import online.longlian.app.pojo.bo.common.ResourceProbeParamsBO;
-import online.longlian.common.enumeration.StorageType;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.DisposableBean;
@@ -185,15 +184,10 @@ class CloudStorageServiceProbeTest {
     private List<CloudStorage> cloudStorageServices() {
         COSClient cosClient = mock(COSClient.class);
         CosStorageService cosStorage = new CosStorageService(
-                StorageType.COS, "cos-bucket", PRESIGNED_URL_TTL_SECONDS, cosClient);
-
-        COSClient ossClient = mock(COSClient.class);
-        CosStorageService ossStorage = new CosStorageService(
-                StorageType.OSS, "oss-bucket", PRESIGNED_URL_TTL_SECONDS, ossClient);
+                "cos-bucket", PRESIGNED_URL_TTL_SECONDS, cosClient);
 
         return List.of(
-                new CloudStorage(cosStorage, cosClient, "cos-bucket"),
-                new CloudStorage(ossStorage, ossClient, "oss-bucket")
+                new CloudStorage(cosStorage, cosClient, "cos-bucket")
         );
     }
 

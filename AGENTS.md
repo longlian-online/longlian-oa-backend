@@ -9,7 +9,7 @@
 - **构建**: Maven 多模块 (common, app, generator)
 - **缓存**: Redis 缓存
 - **连接池**: Druid
-- **文件存储**: 腾讯云 COS（兼容历史 OSS 配置）+ 本地存储
+- **文件存储**: 腾讯云 COS + 本地存储
 - **邮件**: Spring Mail
 - **API 文档**: Springdoc OpenAPI (Swagger)
 - **链路追踪**: OpenTelemetry
@@ -73,7 +73,7 @@ Result<T>  // code=0 成功, 非0 异常; msg 提示; data 业务数据
 | 异步执行 | `@Async` + 虚拟线程（`VirtualThreadTaskExecutor`），如邮件发送 |
 | 认证鉴权 | `JwtAuthenticationFilter` 从 Header 解析 JWT；支持邮箱验证码 + 用户名密码两种登录 |
 | JWT 黑名单 | 登出时 JWT 加入 MariaDB 黑名单表 `token_blacklist` (`TokenBlacklistService`)，按 `expired_at` 实现 TTL 过期 |
-| 文件上传 | `ResourceService` 统一入口，`StorageServiceFactory` 根据配置自动路由 COS（兼容历史 OSS）/本地/空实现，云存储客户端按配置按需初始化；图片读取链接缩放统一使用 `ImageResizePreset`（`AVATAR` / `THUMBNAIL` / `COVER`） |
+| 文件上传 | `ResourceService` 统一入口，`StorageServiceFactory` 根据配置自动路由 COS/本地/空实现，云存储客户端按配置按需初始化；图片读取链接缩放统一使用 `ImageResizePreset`（`AVATAR` / `THUMBNAIL` / `COVER`） |
 | 通知 | `NotificationManager` + `EmailNotificationService`，异步发送邮件 |
 | 链路追踪 | `TraceIdFilter` 生成 TraceId，OpenTelemetry 自动埋点；API 结果计数是 `ApiResultMetrics`（`app.result`） |
 | 定时任务 | `ScheduledTask` 接口定义任务，`ScheduledTaskEngine` 调度引擎（Spring Cron），手动触发通过 `admin/ScheduledTaskController` |

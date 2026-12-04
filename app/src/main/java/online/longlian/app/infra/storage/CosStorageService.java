@@ -27,23 +27,20 @@ import java.util.OptionalLong;
 import java.util.stream.Collectors;
 
 /**
- * 腾讯云 COS 协议的对象存储实现，由 {@link CloudStorageConfiguration} 按配置按需注册，
- * 同时承接 {@link StorageType#COS} 与历史兼容的 {@link StorageType#OSS}。
+ * 腾讯云 COS 对象存储实现，由 {@link CloudStorageConfiguration} 按配置按需注册。
  */
 @Slf4j
 class CosStorageService implements StorageService, DisposableBean {
 
-    private final StorageType storageType;
     private final String bucket;
     private final long presignedUrlTtlMillis;
     private final COSClient cosClient;
 
-    CosStorageService(StorageType storageType, StorageProperties.CosConfig config, long presignedUrlTtlSeconds) {
-        this(storageType, config.getBucket(), presignedUrlTtlSeconds, createClient(config));
+    CosStorageService(StorageProperties.CosConfig config, long presignedUrlTtlSeconds) {
+        this(config.getBucket(), presignedUrlTtlSeconds, createClient(config));
     }
 
-    CosStorageService(StorageType storageType, String bucket, long presignedUrlTtlSeconds, COSClient cosClient) {
-        this.storageType = storageType;
+    CosStorageService(String bucket, long presignedUrlTtlSeconds, COSClient cosClient) {
         this.bucket = bucket;
         this.presignedUrlTtlMillis = Math.multiplyExact(presignedUrlTtlSeconds, 1000L);
         this.cosClient = cosClient;
@@ -57,7 +54,7 @@ class CosStorageService implements StorageService, DisposableBean {
 
     @Override
     public StorageType getStorageType() {
-        return storageType;
+        return StorageType.COS;
     }
 
     private String getPresignUrl(String key, HttpMethodName method, String contentDisposition) {
@@ -149,6 +146,6 @@ class CosStorageService implements StorageService, DisposableBean {
     @Override
     public void destroy() {
         this.cosClient.shutdown();
-        log.info("{} 客户端已关闭", storageType);
+        log.info("COS 客户端已关闭");
     }
 }

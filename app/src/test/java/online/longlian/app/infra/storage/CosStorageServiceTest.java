@@ -7,8 +7,6 @@ import online.longlian.app.mapper.ResourceMapper;
 import online.longlian.common.enumeration.StorageType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -38,14 +36,13 @@ class CosStorageServiceTest {
         assertThat(deprecationService.deprecatedIds(List.of())).isEmpty();
     }
 
-    @ParameterizedTest
-    @EnumSource(value = StorageType.class, names = {"COS", "OSS"})
-    void shouldHandleSuccess404AndServerErrorOnFindContentLength(StorageType storageType) {
-        String bucket = storageType == StorageType.COS ? "bucket-1" : "bucket-2";
+    @Test
+    void shouldHandleSuccess404AndServerErrorOnFindContentLength() {
+        String bucket = "bucket-1";
         COSClient client = mock(COSClient.class);
-        CosStorageService storage = new CosStorageService(storageType, bucket, 300L, client);
+        CosStorageService storage = new CosStorageService(bucket, 300L, client);
 
-        assertThat(storage.getStorageType()).isEqualTo(storageType);
+        assertThat(storage.getStorageType()).isEqualTo(StorageType.COS);
 
         ObjectMetadata meta = new ObjectMetadata();
         meta.setContentLength(1234L);

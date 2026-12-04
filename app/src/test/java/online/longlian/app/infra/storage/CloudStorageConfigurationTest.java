@@ -50,12 +50,9 @@ class CloudStorageConfigurationTest {
                 .withPropertyValues("storage.type=LOCAL")
                 .run(context -> {
                     assertThat(context).doesNotHaveBean("cosStorageService");
-                    assertThat(context).doesNotHaveBean("ossStorageService");
                     StorageServiceFactory factory = context.getBean(StorageServiceFactory.class);
                     assertThat(factory.get(StorageType.NONE)).isInstanceOf(NullStorageService.class);
                     assertThatThrownBy(() -> factory.get(StorageType.COS))
-                            .isInstanceOf(IllegalArgumentException.class);
-                    assertThatThrownBy(() -> factory.get(StorageType.OSS))
                             .isInstanceOf(IllegalArgumentException.class);
                 });
     }
@@ -68,20 +65,12 @@ class CloudStorageConfigurationTest {
                         "storage.cos.bucket=",
                         "storage.cos.region=",
                         "storage.cos.secret-id=",
-                        "storage.cos.secret-key=",
-                        "storage.oss.bucket=",
-                        "storage.oss.region=",
-                        "storage.oss.secret-id=",
-                        "storage.oss.secret-key=",
-                        "storage.oss.base-url=")
-                .run(context -> {
-                    assertThat(context).doesNotHaveBean("cosStorageService");
-                    assertThat(context).doesNotHaveBean("ossStorageService");
-                });
+                        "storage.cos.secret-key=")
+                .run(context -> assertThat(context).doesNotHaveBean("cosStorageService"));
     }
 
     @Test
-    void shouldRegisterOnlyCosBeanWhenOnlyCosConfigured() {
+    void shouldRegisterCosBeanWhenCosConfigured() {
         contextRunner
                 .withPropertyValues(
                         "storage.type=COS",
@@ -91,7 +80,6 @@ class CloudStorageConfigurationTest {
                         "storage.cos.secret-key=cos-skey")
                 .run(context -> {
                     assertThat(context).hasBean("cosStorageService");
-                    assertThat(context).doesNotHaveBean("ossStorageService");
                     StorageServiceFactory factory = context.getBean(StorageServiceFactory.class);
                     StorageService cos = factory.get(StorageType.COS);
                     assertThat(cos).isInstanceOf(CosStorageService.class);
@@ -99,57 +87,6 @@ class CloudStorageConfigurationTest {
                     assertThat(cos.getResourceReadUrl("avatar/1.png"))
                             .contains("cos-bucket-1250000000")
                             .contains("avatar/1.png");
-                    assertThatThrownBy(() -> factory.get(StorageType.OSS))
-                            .isInstanceOf(IllegalArgumentException.class);
-                });
-    }
-
-    @Test
-    void shouldRegisterOnlyOssBeanWhenOnlyLegacyOssConfigured() {
-        contextRunner
-                .withPropertyValues(
-                        "storage.type=OSS",
-                        "storage.oss.bucket=oss-bucket-1250000000",
-                        "storage.oss.region=ap-shanghai",
-                        "storage.oss.secret-id=oss-sid",
-                        "storage.oss.secret-key=oss-skey",
-                        "storage.oss.base-url=https://legacy.example.com")
-                .run(context -> {
-                    assertThat(context).doesNotHaveBean("cosStorageService");
-                    assertThat(context).hasBean("ossStorageService");
-                    StorageServiceFactory factory = context.getBean(StorageServiceFactory.class);
-                    StorageService oss = factory.get(StorageType.OSS);
-                    assertThat(oss).isInstanceOf(CosStorageService.class);
-                    assertThat(oss.getStorageType()).isEqualTo(StorageType.OSS);
-                    assertThat(oss.getResourceReadUrl("avatar/2.png"))
-                            .contains("oss-bucket-1250000000")
-                            .contains("avatar/2.png");
-                    assertThatThrownBy(() -> factory.get(StorageType.COS))
-                            .isInstanceOf(IllegalArgumentException.class);
-                });
-    }
-
-    @Test
-    void shouldRegisterBothCosAndOssBeansWhenBothConfigured() {
-        contextRunner
-                .withPropertyValues(
-                        "storage.type=COS",
-                        "storage.cos.bucket=cos-bucket-1250000000",
-                        "storage.cos.region=ap-guangzhou",
-                        "storage.cos.secret-id=cos-sid",
-                        "storage.cos.secret-key=cos-skey",
-                        "storage.oss.bucket=oss-bucket-1250000000",
-                        "storage.oss.region=ap-shanghai",
-                        "storage.oss.secret-id=oss-sid",
-                        "storage.oss.secret-key=oss-skey")
-                .run(context -> {
-                    assertThat(context).hasBean("cosStorageService");
-                    assertThat(context).hasBean("ossStorageService");
-                    StorageServiceFactory factory = context.getBean(StorageServiceFactory.class);
-                    assertThat(factory.get(StorageType.COS).getResourceReadUrl("a.png"))
-                            .contains("cos-bucket-1250000000");
-                    assertThat(factory.get(StorageType.OSS).getResourceReadUrl("a.png"))
-                            .contains("oss-bucket-1250000000");
                 });
     }
 
