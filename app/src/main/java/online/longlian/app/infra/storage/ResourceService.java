@@ -41,7 +41,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import static com.baomidou.mybatisplus.core.toolkit.Wrappers.lambdaQuery;
 
@@ -56,6 +55,7 @@ public class ResourceService {
 
     private final StorageProperties storageProperties;
     private final Clock clock;
+    private final ResourceReadMetadataCache resourceReadMetadataCache;
 
     public ResourceCreateResultBO create(ResourceCreateParamsBO params) {
         rejectOversized(params);
@@ -140,29 +140,52 @@ public class ResourceService {
         if (resourceIds == null || resourceIds.isEmpty()) {
             return new HashMap<>();
         }
-        LambdaQueryWrapper<Resource> query = lambdaQuery(Resource.class).select(
-                Resource::getId,
-                Resource::getStorageKey,
-                Resource::getStorageType,
-                Resource::getOrgId,
-                Resource::getBizType,
-                Resource::getFileName
-        ).in(Resource::getId, resourceIds);
-        query.eq(Resource::getProcessStatus, FileProcessStatus.Activated);
+        List<Long> distinctIds = resourceIds.stream()
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (distinctIds.isEmpty()) {
+            return new HashMap<>();
+        }
 
-        List<Resource> resources = resourceMapper.selectList(query);
+        Map<Long, Resource> cachedById = resourceReadMetadataCache.getAll(distinctIds);
+        List<Long> missingIds = new ArrayList<>();
+        for (Long id : distinctIds) {
+            if (!cachedById.containsKey(id)) {
+                missingIds.add(id);
+            }
+        }
+
+        List<Resource> resources = new ArrayList<>(cachedById.values());
+        if (!missingIds.isEmpty()) {
+            LambdaQueryWrapper<Resource> query = lambdaQuery(Resource.class).select(
+                    Resource::getId,
+                    Resource::getStorageKey,
+                    Resource::getStorageType,
+                    Resource::getOrgId,
+                    Resource::getBizType,
+                    Resource::getFileName
+            ).in(Resource::getId, missingIds);
+            query.eq(Resource::getProcessStatus, FileProcessStatus.Activated);
+
+            List<Resource> loaded = resourceMapper.selectList(query);
+            if (!loaded.isEmpty()) {
+                resourceReadMetadataCache.putAll(loaded);
+                resources.addAll(loaded);
+            }
+        }
+
         long cdnTimestamp = isCdnEnabled() && !resources.isEmpty() ? currentCdnTimestamp() : 0;
 
-        Map<String, Long> resourceIdKeyMap = resources.stream().collect(Collectors.toMap(Resource::getStorageKey, Resource::getId));
-
-        Stream<ResourceReadUrlGetResultBO> resourceReadUrlResultStream = resources.stream().map(resource ->
-                new ResourceReadUrlGetResultBO(
-                        getCdnReadUrl(resource, cdnTimestamp),
-                        resource.getOrgId(),
-                        resource.getStorageKey()
-                )
-        );
-        return resourceReadUrlResultStream.collect(Collectors.toMap((org) -> resourceIdKeyMap.get(org.getKey()), org -> org));
+        Map<Long, ResourceReadUrlGetResultBO> result = new HashMap<>(resources.size());
+        for (Resource resource : resources) {
+            result.put(resource.getId(), new ResourceReadUrlGetResultBO(
+                    getCdnReadUrl(resource, cdnTimestamp),
+                    resource.getOrgId(),
+                    resource.getStorageKey()
+            ));
+        }
+        return result;
     }
 
     private String getCdnReadUrl(Resource resource, long cdnTimestamp) {

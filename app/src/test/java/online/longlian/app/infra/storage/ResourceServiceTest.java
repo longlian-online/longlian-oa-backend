@@ -39,6 +39,9 @@ public class ResourceServiceTest {
     @Mock
     private StorageService storageService;
 
+    @Mock
+    private ResourceReadMetadataCache resourceReadMetadataCache;
+
     @InjectMocks
     private ResourceService resourceService;
 
@@ -50,7 +53,7 @@ public class ResourceServiceTest {
         resourceService = new ResourceService(resourceMapper, storageServiceFactory,
                 new CdnUrlSigner("https://cdn.example", "test-secret", Clock.systemUTC()),
                 new LocalFileUrlSigner("test-local-signing-secret-32-bytes", storageProperties, Clock.systemUTC()),
-                storageProperties, Clock.systemUTC());
+                storageProperties, Clock.systemUTC(), resourceReadMetadataCache);
     }
 
     @Test
@@ -252,7 +255,8 @@ public class ResourceServiceTest {
         LocalFileUrlSigner localSigner = Mockito.mock(LocalFileUrlSigner.class);
         ResourceService service = new ResourceService(
                 resourceMapper, storageServiceFactory, cdnSigner, localSigner, props,
-                java.time.Clock.fixed(java.time.Instant.parse("2026-11-29T10:00:00Z"), java.time.ZoneOffset.UTC));
+                java.time.Clock.fixed(java.time.Instant.parse("2026-11-29T10:00:00Z"), java.time.ZoneOffset.UTC),
+                resourceReadMetadataCache);
 
         online.longlian.app.pojo.bo.common.ActivatedResourceResultBO item = new online.longlian.app.pojo.bo.common.ActivatedResourceResultBO(
                 10L, "doc.pdf", 512L, "application/pdf", online.longlian.common.enumeration.StorageType.COS, "task_submit/10.pdf", 1L);
