@@ -101,7 +101,7 @@ springdoc:
     enabled: true
 
 storage:
-  # LOCAL | OSS | COS
+  # LOCAL | COS
   type: LOCAL
   # 存储服务生成的预签名 URL 有效期（秒）
   presigned-url-ttl-seconds: 300
@@ -123,12 +123,6 @@ storage:
   local:
     signing-secret: ${jwt.secret}
     directory: /app/data/storage
-  oss:
-    bucket: ""
-    region: ""
-    secret-id: ""
-    secret-key: ""
-    base-url: ""
   cos:
     bucket: ""
     region: ""

@@ -54,8 +54,8 @@ class ResourceServiceExtendedTest {
     void setUp() {
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), Resource.class);
         StorageProperties props = new StorageProperties();
-        props.setType(StorageType.OSS);
-        props.setOss(new StorageProperties.OssConfig());
+        props.setType(StorageType.COS);
+        props.setCos(new StorageProperties.CosConfig());
         StorageProperties.CdnConfig cdn = new StorageProperties.CdnConfig();
         cdn.setEnabled(true);
         cdn.setUrlPrefix("https://cdn.example");
@@ -81,7 +81,7 @@ class ResourceServiceExtendedTest {
     @Test
     void getResourceReadUrls_withResources_returnsUrls() {
         Resource resource = Resource.builder()
-                .id(1L).storageKey("avatar/1.png").storageType(StorageType.OSS).orgId(10L)
+                .id(1L).storageKey("avatar/1.png").storageType(StorageType.COS).orgId(10L)
                 .build();
         when(resourceMapper.selectList(any())).thenReturn(List.of(resource));
 
@@ -95,7 +95,7 @@ class ResourceServiceExtendedTest {
     @Test
     void getResourceReadUrl_found_returnsUrl() {
         Resource resource = Resource.builder()
-                .id(1L).storageKey("avatar/1.png").storageType(StorageType.OSS).orgId(10L)
+                .id(1L).storageKey("avatar/1.png").storageType(StorageType.COS).orgId(10L)
                 .build();
         when(resourceMapper.selectList(any())).thenReturn(List.of(resource));
 
@@ -120,7 +120,7 @@ class ResourceServiceExtendedTest {
     @Test
     void getResourceReadUrl_reusesCdnUrlWithinConfiguredWindow() {
         Resource resource = Resource.builder()
-                .id(1L).storageKey("avatar/1.png").storageType(StorageType.OSS).orgId(10L)
+                .id(1L).storageKey("avatar/1.png").storageType(StorageType.COS).orgId(10L)
                 .build();
         when(resourceMapper.selectList(any())).thenReturn(List.of(resource));
 
@@ -160,7 +160,7 @@ class ResourceServiceExtendedTest {
         cdn.setUrlReusePercent(100);
         props.setCdn(cdn);
         Resource resource = Resource.builder()
-                .id(1L).storageKey("avatar/1.png").storageType(StorageType.OSS).orgId(10L)
+                .id(1L).storageKey("avatar/1.png").storageType(StorageType.COS).orgId(10L)
                 .build();
         when(resourceMapper.selectList(any())).thenReturn(List.of(resource));
         ResourceService invalidService = new ResourceService(resourceMapper, storageFactory,
@@ -175,7 +175,7 @@ class ResourceServiceExtendedTest {
     @Test
     void getResourceReadUrl_cdnDisabledUsesNativeStorageUrl() {
         StorageProperties props = new StorageProperties();
-        props.setType(StorageType.OSS);
+        props.setType(StorageType.COS);
         StorageProperties.CdnConfig cdn = new StorageProperties.CdnConfig();
         cdn.setEnabled(false);
         props.setCdn(cdn);
@@ -184,10 +184,10 @@ class ResourceServiceExtendedTest {
                 new LocalFileUrlSigner("test-local-signing-secret-32-bytes", props, CLOCK), props, CLOCK);
 
         Resource resource = Resource.builder()
-                .id(1L).storageKey("avatar/1.png").storageType(StorageType.OSS).orgId(10L)
+                .id(1L).storageKey("avatar/1.png").storageType(StorageType.COS).orgId(10L)
                 .build();
         when(resourceMapper.selectList(any())).thenReturn(List.of(resource));
-        when(storageFactory.get(StorageType.OSS)).thenReturn(storageService);
+        when(storageFactory.get(StorageType.COS)).thenReturn(storageService);
         when(storageService.getResourceReadUrl("avatar/1.png")).thenReturn("https://cos.example/avatar/1.png?sign=native");
 
         assertThat(resourceService.getResourceReadUrl(1L))
@@ -221,7 +221,7 @@ class ResourceServiceExtendedTest {
     void bindBizResource_updateFails_throws() {
         Resource pending = pendingResource(1L);
         when(resourceMapper.selectList(any())).thenReturn(List.of(pending));
-        when(storageFactory.get(StorageType.OSS)).thenReturn(storageService);
+        when(storageFactory.get(StorageType.COS)).thenReturn(storageService);
         when(resourceMapper.update(isNull(), any())).thenReturn(0);
 
         assertThatThrownBy(() -> resourceService.bindBizResource(ResourceBindParamsBO.builder()
@@ -261,7 +261,7 @@ class ResourceServiceExtendedTest {
     @Test
     void bindBizResource_activatesNewResource() {
         when(resourceMapper.selectList(any())).thenReturn(List.of(pendingResource(1L)));
-        when(storageFactory.get(StorageType.OSS)).thenReturn(storageService);
+        when(storageFactory.get(StorageType.COS)).thenReturn(storageService);
         when(resourceMapper.update(isNull(), any())).thenReturn(1, 1);
 
         resourceService.bindBizResource(ResourceBindParamsBO.builder()
@@ -274,7 +274,7 @@ class ResourceServiceExtendedTest {
     @Test
     void bindBizResource_doesNotDeprecatePreviousResource() {
         when(resourceMapper.selectList(any())).thenReturn(List.of(pendingResource(2L)));
-        when(storageFactory.get(StorageType.OSS)).thenReturn(storageService);
+        when(storageFactory.get(StorageType.COS)).thenReturn(storageService);
         when(resourceMapper.update(isNull(), any())).thenReturn(1, 1);
 
         resourceService.bindBizResource(ResourceBindParamsBO.builder()
@@ -302,7 +302,7 @@ class ResourceServiceExtendedTest {
     @Test
     void bindBizResource_probeFailureKeepsPending() {
         when(resourceMapper.selectList(any())).thenReturn(List.of(pendingResource(2L)));
-        when(storageFactory.get(StorageType.OSS)).thenReturn(storageService);
+        when(storageFactory.get(StorageType.COS)).thenReturn(storageService);
         doThrow(new AppException(online.longlian.app.common.result.ResultCode.OPERATION_FAIL))
                 .when(storageService).probe(any());
 
@@ -399,16 +399,16 @@ class ResourceServiceExtendedTest {
     @Test
     void getResourceReadUrl_taskSubmitWithoutCdn_requestsAttachmentUrl() {
         StorageProperties props = new StorageProperties();
-        props.setType(StorageType.OSS);
+        props.setType(StorageType.COS);
         ResourceService plain = new ResourceService(resourceMapper, storageFactory,
                 new CdnUrlSigner("https://cdn.example", "test-secret", CLOCK),
                 new LocalFileUrlSigner("test-local-signing-secret-32-bytes", props, CLOCK),
                 props, CLOCK);
         Resource resource = Resource.builder()
-                .id(1L).storageKey("task_submit/1.pdf").storageType(StorageType.OSS).orgId(1L)
+                .id(1L).storageKey("task_submit/1.pdf").storageType(StorageType.COS).orgId(1L)
                 .bizType("task_submit").fileName("brief.pdf").build();
         when(resourceMapper.selectList(any())).thenReturn(List.of(resource));
-        when(storageFactory.get(StorageType.OSS)).thenReturn(storageService);
+        when(storageFactory.get(StorageType.COS)).thenReturn(storageService);
         when(storageService.getResourceReadUrl(eq("task_submit/1.pdf"), any())).thenReturn("https://storage/brief.pdf");
 
         assertThat(plain.getResourceReadUrl(1L)).isEqualTo("https://storage/brief.pdf");
@@ -427,7 +427,7 @@ class ResourceServiceExtendedTest {
     /** CDN 开启时按复用窗口时间戳签发下载链接，到期时间为鉴权期上限。 */
     @Test
     void signDownload_cdnEnabled_returnsCdnUrlAndExpiry() {
-        ActivatedResourceResultBO resource = activatedResource(1L, StorageType.OSS, "avatar/1.png", "企划说明.pdf");
+        ActivatedResourceResultBO resource = activatedResource(1L, StorageType.COS, "avatar/1.png", "企划说明.pdf");
 
         ActivatedResourceReadResultBO read = resourceService.signDownload(resource);
 
@@ -441,19 +441,19 @@ class ResourceServiceExtendedTest {
     @Test
     void signDownload_cdnDisabled_returnsNativeUrlAndPresignedExpiry() {
         StorageProperties props = new StorageProperties();
-        props.setType(StorageType.OSS);
+        props.setType(StorageType.COS);
         StorageProperties.CdnConfig cdn = new StorageProperties.CdnConfig();
         cdn.setEnabled(false);
         props.setCdn(cdn);
         ResourceService plain = new ResourceService(resourceMapper, storageFactory,
                 new CdnUrlSigner("https://cdn.example", "test-secret", CLOCK),
                 new LocalFileUrlSigner("test-local-signing-secret-32-bytes", props, CLOCK), props, CLOCK);
-        when(storageFactory.get(StorageType.OSS)).thenReturn(storageService);
+        when(storageFactory.get(StorageType.COS)).thenReturn(storageService);
         when(storageService.getResourceReadUrl(eq("avatar/1.png"), any()))
                 .thenReturn("https://cos.example/avatar/1.png?sign=native");
 
         ActivatedResourceReadResultBO read = plain.signDownload(
-                activatedResource(1L, StorageType.OSS, "avatar/1.png", "企划说明.pdf"));
+                activatedResource(1L, StorageType.COS, "avatar/1.png", "企划说明.pdf"));
 
         assertThat(read.readUrl()).isEqualTo("https://cos.example/avatar/1.png?sign=native");
         assertThat(read.expiresAt()).isEqualTo(1721029907L + 300);
@@ -483,14 +483,14 @@ class ResourceServiceExtendedTest {
 
     private Resource pendingResource(Long id) {
         return Resource.builder().id(id).creatorId(1L).orgId(1L).storageKey("avatar/1.png")
-                .storageType(StorageType.OSS).fileSize(3L).fileMime("image/png").bizType("avatar").bizId(0L)
+                .storageType(StorageType.COS).fileSize(3L).fileMime("image/png").bizType("avatar").bizId(0L)
                 .processStatus(FileProcessStatus.Pending).build();
     }
 
     private ResourceService resourceServiceAt(long epochSecond) {
         Clock clock = Clock.fixed(Instant.ofEpochSecond(epochSecond), ZoneOffset.UTC);
         StorageProperties props = new StorageProperties();
-        props.setType(StorageType.OSS);
+        props.setType(StorageType.COS);
         StorageProperties.CdnConfig cdn = new StorageProperties.CdnConfig();
         cdn.setEnabled(true);
         cdn.setUrlPrefix("https://cdn.example");

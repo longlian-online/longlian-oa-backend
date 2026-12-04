@@ -6,8 +6,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import online.longlian.app.mapper.TokenBlacklistMapper;
 import online.longlian.app.pojo.bo.common.TokenRevocationEntryBO;
 import online.longlian.app.pojo.entity.TokenBlacklist;
+import online.longlian.app.infra.lock.LockService;
 import online.longlian.common.enumeration.TokenType;
-import online.longlian.common.service.DistributedLockService;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.AfterEach;
@@ -38,8 +38,8 @@ class TokenRevocationStoreTest {
     private final StringRedisTemplate redis = mock(StringRedisTemplate.class);
     @SuppressWarnings("unchecked")
     private final ValueOperations<String, String> values = mock(ValueOperations.class);
-    private final DistributedLockService locks = mock(DistributedLockService.class);
-    private final DistributedLockService.Lock lock = mock(DistributedLockService.Lock.class);
+    private final LockService locks = mock(LockService.class);
+    private final LockService.Lock lock = mock(LockService.Lock.class);
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     private final Clock clock = Clock.fixed(Instant.parse("2026-09-14T00:00:00Z"), ZoneOffset.UTC);
     private final TokenRevocationStore store = new TokenRevocationStore(mapper, redis, new ObjectMapper(), locks, transactions, clock);

@@ -23,7 +23,6 @@ import online.longlian.app.pojo.entity.OrganizationMember;
 import online.longlian.app.infra.lock.LockService;
 import online.longlian.common.enumeration.OpenApiKeyStatus;
 import online.longlian.common.enumeration.Status;
-import online.longlian.common.service.DistributedLockService;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
@@ -96,7 +95,7 @@ public class OpenApiKeyService {
     }
 
     public OpenApiKeyCreateResultBO create(OpenApiKeyCreateParamsBO params) {
-        try (DistributedLockService.Lock lock = lockService.tryAcquireOrThrow(
+        try (LockService.Lock lock = lockService.tryAcquireOrThrow(
                 CREATE_LOCK_PREFIX + params.userId() + ":" + params.orgId(), 3, 10, TimeUnit.SECONDS)) {
             Long count = openApiKeyMapper.selectCount(new LambdaQueryWrapper<OpenApiKey>()
                     .eq(OpenApiKey::getUserId, params.userId())

@@ -17,7 +17,7 @@ public class OpenFileCreateVO {
     @Schema(description = "预签名上传地址，向存储服务直接 PUT 文件内容，不走密钥")
     private String uploadUrl;
 
-    @Schema(description = "存储类型：1-本地存储，2-阿里云OSS，3-腾讯云COS")
+    @Schema(description = "存储类型：1-本地存储，3-腾讯云COS")
     private StorageType storageType;
 
     @Schema(description = "直传需携带的 Content-Disposition 头值；null 表示无需携带")

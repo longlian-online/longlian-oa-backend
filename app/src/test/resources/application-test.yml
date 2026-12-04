@@ -86,18 +86,6 @@ storage:
     url-reuse-percent: 80
   local:
     directory: ${java.io.tmpdir}/longlian-oa-test
-  # CosStorageService / OssStorageService 启动时就会读这些字段，即使 type=LOCAL 也不能缺
-  oss:
-    bucket: ""
-    region: ""
-    secret-id: ""
-    secret-key: ""
-    base-url: ""
-  cos:
-    bucket: ""
-    region: ""
-    secret-id: ""
-    secret-key: ""
 
 cors:
   allowed-origins: http://localhost:3000

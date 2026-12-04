@@ -4,7 +4,7 @@
 
 ```
 longlian-oa-backend/
-├── common/          # 公共模块：枚举、注解与分布式锁基础能力
+├── common/          # 公共模块：纯枚举与注解
 ├── generator/       # 代码生成器模块
 └── app/             # 主应用模块
 ```
@@ -113,13 +113,13 @@ service/
 
 ```text
 infra/
-├── storage/          # 文件存储策略（StorageService：COS/OSS/Local/Null）、ResourceService、URL 签名与清理
+├── storage/          # 文件存储策略（StorageService：CosStorageService 按配置按需注册、Local/Null）、ResourceService、URL 签名与清理
 ├── outbox/           # 事务外异步投递引擎（OutboxService、OutboxHandler 接口）
 ├── idempotency/      # 平台级写请求幂等（IdempotencyService、OpenWriteCommandService）
 ├── ratelimit/        # 限流器（OpenApiRateLimitService）
 ├── mail/             # 邮件发送（NotificationService 接口：Email/Null）
 ├── otp/              # 验证码与邀请码策略（OTPStrategyService 接口、OneTimePasswordService）
-├── lock/             # 分布式锁封装
+├── lock/             # 统一分布式锁封装（LockService，基于 RedissonClient）
 ├── captcha/          # 人机验证
 ├── audit/            # 操作日志记录
 ├── scheduled/        # 定时任务执行日志（ScheduledTaskLogService）

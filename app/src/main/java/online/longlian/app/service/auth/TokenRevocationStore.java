@@ -8,8 +8,8 @@ import online.longlian.app.mapper.TokenBlacklistMapper;
 import online.longlian.app.pojo.bo.common.TokenRevocationEntryBO;
 import online.longlian.app.pojo.bo.common.TokenRevocationSnapshotBO;
 import online.longlian.app.pojo.entity.TokenBlacklist;
+import online.longlian.app.infra.lock.LockService;
 import online.longlian.common.enumeration.TokenType;
-import online.longlian.common.service.DistributedLockService;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -34,12 +34,12 @@ public class TokenRevocationStore {
     private final TokenBlacklistMapper mapper;
     private final StringRedisTemplate redis;
     private final ObjectMapper objectMapper;
-    private final DistributedLockService locks;
+    private final LockService locks;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
 
     public TokenRevocationSnapshotBO entries(TokenType type, long userId) {
-        DistributedLockService.Lock lock;
+        LockService.Lock lock;
         try {
             lock = locks.tryAcquire(cacheKey(type, userId), 2, TimeUnit.SECONDS);
         } catch (RuntimeException e) {
@@ -113,7 +113,7 @@ public class TokenRevocationStore {
     }
 
     private void mutate(TokenType type, long userId, Runnable mutation) {
-        DistributedLockService.Lock lock = locks.tryAcquire(cacheKey(type, userId), 2, TimeUnit.SECONDS);
+        LockService.Lock lock = locks.tryAcquire(cacheKey(type, userId), 2, TimeUnit.SECONDS);
         if (lock == null) {
             throw new IllegalStateException("撤销状态更新繁忙，请重试");
         }

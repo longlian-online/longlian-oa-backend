@@ -40,7 +40,6 @@ import online.longlian.app.infra.otp.OTPServiceFactory;
 import online.longlian.common.enumeration.OTPStatus;
 import online.longlian.common.enumeration.OTPType;
 import online.longlian.common.enumeration.Status;
-import online.longlian.common.service.DistributedLockService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -146,7 +145,7 @@ public class OrganizationMemberService {
      * 锁必须先于事务内的首次读取，并保持到事务提交；否则并发请求可能沿用锁前建立的旧快照。
      */
     private void changeMemberUnderLock(Long orgId, Runnable mutation) {
-        try (DistributedLockService.Lock lock = lockService.tryAcquireOrThrow(
+        try (LockService.Lock lock = lockService.tryAcquireOrThrow(
                 "org:member:role:" + orgId, 0, TimeUnit.SECONDS)) {
             TransactionTemplate transaction = new TransactionTemplate(transactionManager);
             transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
