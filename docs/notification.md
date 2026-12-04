@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | **定位** | 日常业务协作提醒（任务流推进、待审单据、负责人变更等） | 平台/账号/成员资格等关键状态必达通知 |
 | **站内通知** | 写入 `user_notification` 表，在站内通知列表展示并支持未读/已读 | 不写入 `user_notification`，不进站内列表 |
-| **个人设置开关** | 受 `user.config` 中 `emailNotificationsEnabled` 与 `notificationKinds` 控制 | **无开关，强制发送**（即使关闭全局邮件开关仍投递） |
+| **个人设置开关** | 受 `user.config` 四层串联门控：`emailNotificationsEnabled` → `notificationKinds` → `organizationNotifications[orgId].emailNotificationsEnabled` → `organizationNotifications[orgId].notificationKinds` | **无开关，强制发送**（即使关闭全局邮件开关仍投递） |
 | **Outbox 类型** | `OutboxMessageType.INBOX_EMAIL (1)` | 独立业务枚举（如 `GROUP_APPLICATION_APPROVED_EMAIL (3)`） |
 | **邮件页脚标识** | 「协作通知」 | 「系统通知」 |
 | **典型场景** | `TASK_READY`、`TASK_ASSIGNED`、`TASK_REJECTED`、`ITEM_COMPLETED`、`JOIN_APPLICATION`、`DELETION_REQUEST`、`PROJECT_LEADER_TRANSFERRED` | 入组申请通过邮件（`GROUP_APPLICATION_APPROVED_EMAIL`） |
@@ -76,7 +76,7 @@ sequenceDiagram
         Note over DB,Mail: 3. 事务外异步投递（虚拟线程并发）
         Dispatch->>DB: OutboxDispatchTask 抢占到期消息 (PROCESSING)
         alt INBOX_EMAIL
-            Dispatch->>DB: 校验 user.config 邮件总开关与类型开关
+            Dispatch->>DB: 校验 user.config 四层邮件开关（全局总开关→全局类型→组织总开关→组织类型）
             Dispatch->>Registry: resolve(orgId, refs) 生成统一文案与 targetPath
             Dispatch->>Mail: 发送「协作通知」邮件（链接 /go?orgId=...&target=...）
         else 系统通知（如 GROUP_APPLICATION_APPROVED_EMAIL）

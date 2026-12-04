@@ -4,7 +4,6 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.exception.AppException;
@@ -98,22 +97,12 @@ public class UserProfileHandler {
         if (user == null) {
             return null;
         }
-        return new UserEmailNotificationRecipientResultBO(user.getEmail(), emailNotificationsEnabled(user),
-                NotificationKindPreference.disabled(user.getConfig()));
-    }
-
-    private boolean emailNotificationsEnabled(User user) {
-        String config = user.getConfig();
-        if (config == null || config.isBlank()) {
-            return true;
-        }
-        try {
-            JsonNode root = objectMapper.readTree(config);
-            JsonNode enabled = root != null && root.isObject() ? root.get("emailNotificationsEnabled") : null;
-            return enabled == null || !enabled.isBoolean() || enabled.booleanValue();
-        } catch (JsonProcessingException exception) {
-            return true;
-        }
+        EmailNotificationPreference.Parsed preference = EmailNotificationPreference.parse(user.getConfig(), objectMapper);
+        return new UserEmailNotificationRecipientResultBO(
+                user.getEmail(),
+                preference.emailNotificationsEnabled(),
+                preference.disabledKinds(),
+                preference.organizationPreferences());
     }
 
     private Map<String, Object> parseConfigMap(String config) {
