@@ -75,6 +75,7 @@ class MemberAssembler {
                 .id(member.getId())
                 .userId(member.getUserId())
                 .nickname(user != null ? user.nickname() : null)
+                .staffName(member.getStaffName())
                 .username(user != null ? user.username() : null)
                 .avatarUrl(user != null ? user.avatarUrl() : null)
                 .joinedAt(member.getJoinedAt())

@@ -7,6 +7,7 @@ import online.longlian.app.pojo.entity.TaskInstance;
 import online.longlian.app.pojo.entity.User;
 import online.longlian.app.pojo.bo.workflow.task.ItemTaskInstanceResultBO;
 import online.longlian.app.infra.storage.ResourceService;
+import online.longlian.app.service.organization.OrganizationMembershipService;
 import online.longlian.app.service.workflow.task.form.TaskFormService;
 import online.longlian.app.pojo.bo.common.TaskFormFieldBO;
 import online.longlian.app.pojo.entity.TaskSubmission;
@@ -45,21 +46,26 @@ class TaskInstanceAssemblerTest {
     private ResourceService resourceService;
     @Mock
     private TaskAttachmentPresenter taskAttachmentPresenter;
+    @Mock
+    private OrganizationMembershipService organizationMembershipService;
 
     private TaskInstanceAssembler assembler;
 
     @BeforeEach
     void setUp() {
-        assembler = new TaskInstanceAssembler(userMapper, resourceService, new TaskFormService(), taskAttachmentPresenter);
+        assembler = new TaskInstanceAssembler(
+                userMapper, resourceService, new TaskFormService(),
+                taskAttachmentPresenter, organizationMembershipService);
     }
 
     @Test
     void assembleInstances_emptyList_returnsEmptyList() {
-        List<ItemTaskInstanceResultBO> result = assembler.assembleInstances(Collections.emptyList(), Map.of());
+        List<ItemTaskInstanceResultBO> result = assembler.assembleInstances(100L, Collections.emptyList(), Map.of());
 
         assertTrue(result.isEmpty());
         verify(userMapper, never()).selectBatchIds(anyList());
         verify(resourceService, never()).getResourceReadUrls(anyList());
+        verify(organizationMembershipService, never()).getStaffNameMap(org.mockito.ArgumentMatchers.anyLong(), anyCollection());
     }
 
     @Test
@@ -71,12 +77,14 @@ class TaskInstanceAssemblerTest {
                 .createdAt(LocalDateTime.now())
                 .build(); // assigneeId is null
 
-        List<ItemTaskInstanceResultBO> result = assembler.assembleInstances(List.of(instance), Collections.emptyMap());
+        List<ItemTaskInstanceResultBO> result = assembler.assembleInstances(100L, List.of(instance), Collections.emptyMap());
 
         assertEquals(1, result.size());
         assertEquals("0", result.get(0).getRevision());
         assertNull(result.get(0).getAssigneeId());
+        assertNull(result.get(0).getAssigneeStaffName());
         verify(userMapper, never()).selectBatchIds(anyList());
+        verify(organizationMembershipService, never()).getStaffNameMap(org.mockito.ArgumentMatchers.anyLong(), anyCollection());
     }
 
     @Test
@@ -103,11 +111,12 @@ class TaskInstanceAssemblerTest {
                 .build();
 
         when(userMapper.selectBatchIds(List.of(10L))).thenReturn(List.of(assignee));
+        when(organizationMembershipService.getStaffNameMap(100L, List.of(10L))).thenReturn(Map.of(10L, "爱丽丝"));
         when(resourceService.getResourceReadUrls(List.of(100L)))
                 .thenReturn(Map.of(100L, new ResourceReadUrlGetResultBO("https://cdn/avatar.png", 1L, "key")));
 
         List<ItemTaskInstanceResultBO> result = assembler.assembleInstances(
-                List.of(instance), Map.of(50L, node));
+                100L, List.of(instance), Map.of(50L, node));
 
         assertEquals(1, result.size());
         ItemTaskInstanceResultBO vo = result.get(0);
@@ -115,6 +124,7 @@ class TaskInstanceAssemblerTest {
         assertEquals("9223372036854775807", vo.getRevision());
         assertEquals(10L, vo.getAssigneeId());
         assertEquals("alice", vo.getAssigneeNickname());
+        assertEquals("爱丽丝", vo.getAssigneeStaffName());
         assertEquals("https://cdn/avatar.png?eo-img.resize=w/64/h/64", vo.getAssigneeAvatarUrl());
         assertEquals("翻译", vo.getName());
         assertEquals(2, vo.getSort());
@@ -137,11 +147,13 @@ class TaskInstanceAssemblerTest {
                 .build();
 
         when(userMapper.selectBatchIds(List.of(10L))).thenReturn(List.of(assignee));
+        when(organizationMembershipService.getStaffNameMap(100L, List.of(10L))).thenReturn(Collections.emptyMap());
 
-        List<ItemTaskInstanceResultBO> result = assembler.assembleInstances(List.of(instance), Collections.emptyMap());
+        List<ItemTaskInstanceResultBO> result = assembler.assembleInstances(100L, List.of(instance), Collections.emptyMap());
 
         assertEquals(1, result.size());
         assertEquals("bob", result.get(0).getAssigneeNickname());
+        assertNull(result.get(0).getAssigneeStaffName());
         assertNull(result.get(0).getAssigneeAvatarUrl());
         // resourceService not called when no avatarFileIds
         verify(resourceService, never()).getResourceReadUrls(anyList());
@@ -156,7 +168,7 @@ class TaskInstanceAssemblerTest {
                 .revision(0L)
                 .build();
 
-        List<ItemTaskInstanceResultBO> result = assembler.assembleInstances(List.of(instance), Map.of());
+        List<ItemTaskInstanceResultBO> result = assembler.assembleInstances(100L, List.of(instance), Map.of());
 
         assertEquals(1, result.size());
         assertNull(result.get(0).getName());

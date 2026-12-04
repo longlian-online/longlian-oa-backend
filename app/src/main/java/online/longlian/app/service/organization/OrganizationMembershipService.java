@@ -14,11 +14,19 @@ import online.longlian.app.pojo.entity.User;
 import online.longlian.app.pojo.bo.common.DefaultOrganizationResultBO;
 import online.longlian.app.pojo.bo.common.OrganizationMemberProfileResultBO;
 import online.longlian.app.pojo.bo.common.OrganizationMemberDetailsResultBO;
+import online.longlian.app.pojo.bo.organization.MyOrgProfileResultBO;
+import online.longlian.app.pojo.bo.organization.UpdateMyOrgProfileParamsBO;
 import online.longlian.common.enumeration.Status;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -30,9 +38,12 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class OrganizationMembershipService {
 
+    private static final int MAX_STAFF_NAME_LENGTH = 50;
+
     private final OrganizationMapper organizationMapper;
     private final OrganizationMemberMapper organizationMemberMapper;
     private final UserMapper userMapper;
+    private final Clock clock;
 
     public OrganizationMember requireEnabledMember(Long userId, Long orgId) {
         if (orgId == null) {
@@ -160,6 +171,55 @@ public class OrganizationMembershipService {
             return user.getNickname().trim();
         }
         return user.getUsername();
+    }
+
+    public MyOrgProfileResultBO getMyOrgProfile(Long userId, Long orgId) {
+        OrganizationMember member = requireEnabledMember(userId, orgId);
+        return MyOrgProfileResultBO.builder()
+                .memberId(member.getId())
+                .orgId(member.getOrgId())
+                .orgRole(member.getOrgRole())
+                .staffName(member.getStaffName())
+                .joinedAt(member.getJoinedAt())
+                .build();
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void updateMyOrgProfile(UpdateMyOrgProfileParamsBO params) {
+        OrganizationMember member = requireEnabledMember(params.getUserId(), params.getOrgId());
+        String normalizedStaffName = normalizeStaffName(params.getStaffName());
+        organizationMemberMapper.updateStaffName(member.getId(), normalizedStaffName, LocalDateTime.now(clock));
+    }
+
+    public Map<Long, String> getStaffNameMap(Long orgId, Collection<Long> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<OrganizationMember> members = organizationMemberMapper.selectStaffNamesByOrgIdAndUserIds(orgId, userIds);
+        if (members.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<Long, String> result = new HashMap<>(members.size());
+        for (OrganizationMember member : members) {
+            if (member.getUserId() != null && member.getStaffName() != null) {
+                result.put(member.getUserId(), member.getStaffName());
+            }
+        }
+        return result;
+    }
+
+    private String normalizeStaffName(String staffName) {
+        if (staffName == null) {
+            return null;
+        }
+        String trimmed = staffName.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        if (trimmed.length() > MAX_STAFF_NAME_LENGTH) {
+            throw new AppException(ResultCode.PARAM_ERROR, "Staff 署名不能超过 " + MAX_STAFF_NAME_LENGTH + " 个字符");
+        }
+        return trimmed;
     }
 
     public DefaultOrganizationResultBO findDefault(Long userId) {

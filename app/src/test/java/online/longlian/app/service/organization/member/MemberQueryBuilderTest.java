@@ -141,19 +141,19 @@ class MemberQueryBuilderTest {
     }
 
     @Test
-    void buildMemberListQuery_keywordMatchesNoUsers_shouldUseImpossibleCondition() {
-        // When no users match the keyword, the builder forces an impossible condition (id = -1)
+    void buildMemberListQuery_keywordMatchesNoUsers_shouldStillMatchStaffName() {
         when(userMapper.selectList(any())).thenReturn(Collections.emptyList());
 
         OrgMemberListParamsBO params = OrgMemberListParamsBO.builder()
                 .orgId(1L)
-                .keyword("nonexistent")
+                .keyword("星野")
                 .orderDir(SortDirection.DESC)
                 .build();
 
         LambdaQueryWrapper<OrganizationMember> wrapper = queryBuilder.buildMemberListQuery(params);
 
         assertNotNull(wrapper);
+        org.assertj.core.api.Assertions.assertThat(wrapper.getSqlSegment()).contains("staff_name");
     }
 
     @Test

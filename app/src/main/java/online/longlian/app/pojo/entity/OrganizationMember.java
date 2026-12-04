@@ -18,7 +18,7 @@ import java.time.LocalDateTime;
  * </p>
  *
  * @author longlian
- * @since 2026-04-19
+ * @since 
  */
 @Data
 @Builder
@@ -49,6 +49,12 @@ public class OrganizationMember implements Serializable {
      */
     @TableField("org_role")
     private String orgRole;
+
+    /**
+     * 组织内 Staff 署名（为空时名单回退系统昵称）
+     */
+    @TableField("staff_name")
+    private String staffName;
 
     /**
      * 入组时间

@@ -15,6 +15,7 @@ import online.longlian.app.pojo.bo.workflow.task.TaskInstanceDetailResultBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskAttachmentResultBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskSubmissionVersionResultBO;
 
+import online.longlian.app.service.organization.OrganizationMembershipService;
 import online.longlian.app.service.workflow.task.form.TaskFormService;
 import online.longlian.app.pojo.bo.workflow.task.ItemTaskInstanceResultBO;
 import online.longlian.app.infra.storage.ImageResizePreset;
@@ -39,12 +40,14 @@ class TaskInstanceAssembler {
     private final ResourceService resourceService;
     private final TaskFormService taskFormService;
     private final TaskAttachmentPresenter taskAttachmentPresenter;
+    private final OrganizationMembershipService organizationMembershipService;
 
     public ProjectAttachmentDownloadResultBO downloadAttachment(Long taskId, Long orgId, Long fileId) {
         return taskAttachmentPresenter.download(taskId, orgId, fileId);
     }
 
-    public List<ItemTaskInstanceResultBO> assembleInstances(List<TaskInstance> instances, Map<Long, ItemTaskNode> nodeMap) {
+    public List<ItemTaskInstanceResultBO> assembleInstances(
+            Long orgId, List<TaskInstance> instances, Map<Long, ItemTaskNode> nodeMap) {
         if (instances.isEmpty()) {
             return Collections.emptyList();
         }
@@ -59,6 +62,10 @@ class TaskInstanceAssembler {
                 ? Collections.emptyMap()
                 : userMapper.selectBatchIds(assigneeIds).stream()
                         .collect(Collectors.toMap(User::getId, Function.identity()));
+
+        Map<Long, String> staffNameMap = assigneeIds.isEmpty()
+                ? Collections.emptyMap()
+                : organizationMembershipService.getStaffNameMap(orgId, assigneeIds);
 
         List<Long> avatarFileIds = userMap.values().stream()
                 .map(User::getAvatarFileId).filter(id -> id != null && id > 0).distinct().toList();
@@ -83,7 +90,8 @@ class TaskInstanceAssembler {
                     }
 
                     if (instance.getAssigneeId() != null) {
-                        builder.assigneeId(instance.getAssigneeId());
+                        builder.assigneeId(instance.getAssigneeId())
+                                .assigneeStaffName(staffNameMap.get(instance.getAssigneeId()));
                         User assignee = userMap.get(instance.getAssigneeId());
                         if (assignee != null) {
                             builder.assigneeNickname(assignee.getNickname());

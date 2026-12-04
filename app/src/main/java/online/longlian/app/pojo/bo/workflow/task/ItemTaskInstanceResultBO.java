@@ -26,6 +26,8 @@ public class ItemTaskInstanceResultBO {
 
     private String assigneeNickname;
 
+    private String assigneeStaffName;
+
     private String assigneeAvatarUrl;
 
     private Integer sort;

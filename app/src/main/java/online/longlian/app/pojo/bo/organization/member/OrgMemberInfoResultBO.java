@@ -16,6 +16,7 @@ public class OrgMemberInfoResultBO {
     private Long id;
     private Long userId;
     private String nickname;
+    private String staffName;
     private String username;
     private String avatarUrl;
     private LocalDateTime joinedAt;

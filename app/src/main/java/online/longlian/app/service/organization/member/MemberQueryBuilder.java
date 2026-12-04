@@ -66,10 +66,12 @@ class MemberQueryBuilder {
                     .map(User::getId)
                     .toList();
             if (!matchedUserIds.isEmpty()) {
-                queryWrapper.in(OrganizationMember::getUserId, matchedUserIds);
+                queryWrapper.and(w -> w
+                        .in(OrganizationMember::getUserId, matchedUserIds)
+                        .or()
+                        .like(OrganizationMember::getStaffName, keyword));
             } else {
-                // 无匹配用户时返回空结果
-                queryWrapper.eq(OrganizationMember::getId, -1L);
+                queryWrapper.like(OrganizationMember::getStaffName, keyword);
             }
         }
 

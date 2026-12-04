@@ -73,7 +73,7 @@ class TaskInstanceQueryHandler {
         Map<Long, ItemTaskNode> nodeMap = nodes.stream()
                 .collect(Collectors.toMap(ItemTaskNode::getId, Function.identity()));
 
-        return taskInstanceAssembler.assembleInstances(instances, nodeMap);
+        return taskInstanceAssembler.assembleInstances(params.getOrgId(), instances, nodeMap);
     }
 
     public TaskInstanceDetailResultBO getTaskInstanceDetail(TaskInstanceDetailParamsBO params) {
