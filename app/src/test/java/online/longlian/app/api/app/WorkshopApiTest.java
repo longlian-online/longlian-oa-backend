@@ -49,7 +49,7 @@ public class WorkshopApiTest extends BaseApiTest {
     @Test
     void shouldKeepAllFiltersWhenSorting() {
         String token = createSortingFixture();
-        jdbcTemplate.update("UPDATE project SET creator_id = 2 WHERE id = 20");
+        jdbcTemplate.update("UPDATE project SET creator_id = 2, leader_id = 2 WHERE id = 20");
         jdbcTemplate.update("UPDATE project SET type_id = 2 WHERE id = 40");
         authRequest(token).body(Map.of("pageNum", 1, "pageSize", 2, "sortBy", "CREATED_ASC",
                         "keyword", "企划", "projectType", "漫画", "isMyCreated", true))
@@ -75,7 +75,7 @@ public class WorkshopApiTest extends BaseApiTest {
         jdbcTemplate.update("INSERT INTO project_type (id, org_id, name, creator_id) VALUES (1, 1, '漫画', 1)");
         for (long id : List.of(10L, 20L, 30L, 40L, 50L, 60L, 70L, 80L, 90L)) {
             String createdAt = id <= 20 ? "2026-09-01 12:00:00" : "2026-09-02 12:00:00";
-            jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, creator_id, created_at) VALUES (?, ?, 1, ?, 1, ?)",
+            jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, creator_id, leader_id, created_at) VALUES (?, ?, 1, ?, 1, 1, ?)",
                     id, id == 60 ? 2L : 1L, "企划" + id, createdAt);
             jdbcTemplate.update("INSERT INTO project_workshop (id, project_id, user_id) VALUES (?, ?, ?)",
                     id, id, id == 50 ? 2L : 1L);

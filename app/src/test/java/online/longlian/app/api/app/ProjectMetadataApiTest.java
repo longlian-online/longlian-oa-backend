@@ -1,6 +1,6 @@
 package online.longlian.app.api.app;
 
-import com.alibaba.fastjson2.JSON;
+import com.fasterxml.jackson.core.type.TypeReference;
 import online.longlian.app.api.BaseApiTest;
 import online.longlian.app.common.result.ResultCode;
 import online.longlian.common.enumeration.FileProcessStatus;
@@ -62,7 +62,7 @@ class ProjectMetadataApiTest extends BaseApiTest {
             "{\"tags\":[],\"fields\":[{\"value\":\"xxxx\"}]}",
             "{\"tags\":[],\"fields\":[{\"name\":\"作者\",\"value\":null}]}"})
     void shouldRejectInvalidMetadataOnUpdate(String metadata) {
-        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, alias, metadata, creator_id) VALUES (1, 1, 1, '原标题', 'original', ?, 1)",
+        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, alias, metadata, creator_id, leader_id) VALUES (1, 1, 1, '原标题', 'original', ?, 1, 1)",
                 "{\"tags\":[]}");
         authRequest(token).body(updateBody(metadata)).put("/app/projects/1").then().statusCode(200)
                 .body("code", equalTo(ResultCode.PARAM_ERROR.getCode()));
@@ -96,7 +96,7 @@ class ProjectMetadataApiTest extends BaseApiTest {
     @ParameterizedTest
     @MethodSource("invalidColors")
     void shouldRejectInvalidColorsWithoutChangingProjectOrResource(Object color) {
-        String metadata = "{\"tags\":[{\"key\":\"作者\",\"color\":" + JSON.toJSONString(color) + "}]}";
+        String metadata = "{\"tags\":[{\"key\":\"作者\",\"color\":" + writeJson(color) + "}]}";
         authRequest(token).body(createBody(metadata)).post("/app/projects").then().statusCode(200)
                 .body("code", equalTo(ResultCode.PARAM_ERROR.getCode()));
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM project", Integer.class)).isZero();
@@ -104,7 +104,7 @@ class ProjectMetadataApiTest extends BaseApiTest {
         assertThat(jdbcTemplate.queryForObject("SELECT biz_id FROM resource WHERE id = 1", Long.class)).isZero();
 
         String original = "{\"tags\":[{\"key\":\"作者\",\"color\":\"blue\"}]}";
-        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, alias, metadata, creator_id) VALUES (1, 1, 1, '原标题', 'original', ?, 1)",
+        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, alias, metadata, creator_id, leader_id) VALUES (1, 1, 1, '原标题', 'original', ?, 1, 1)",
                 original);
         authRequest(token).body(updateBody(metadata)).put("/app/projects/1").then().statusCode(200)
                 .body("code", equalTo(ResultCode.PARAM_ERROR.getCode()));
@@ -125,13 +125,13 @@ class ProjectMetadataApiTest extends BaseApiTest {
         Map<String, String> single = Map.of("key", "系列", "color", "amber");
         Map<String, String> pair = Map.of("key", "系列", "value", "星海", "color", "blue");
         Map<String, String> empty = Map.of("key", "系列", "value", "");
-        String original = JSON.toJSONString(Map.of("tags", List.of(pair, single, empty)));
+        String original = writeJson(Map.of("tags", List.of(pair, single, empty)));
         authRequest(token).body(createBody(original)).post("/app/projects").then().statusCode(200)
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()));
         Long id = jdbcTemplate.queryForObject("SELECT id FROM project", Long.class);
 
         List<Map<String, String>> reordered = List.of(single, empty, pair);
-        String updated = JSON.toJSONString(Map.of("tags", reordered));
+        String updated = writeJson(Map.of("tags", reordered));
         authRequest(token).body(updateBody(updated)).put("/app/projects/" + id).then().statusCode(200)
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()));
         authRequest(token).get("/app/projects/" + id).then().statusCode(200)
@@ -145,7 +145,8 @@ class ProjectMetadataApiTest extends BaseApiTest {
                 .get("/app/projects").then().statusCode(200)
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.total", equalTo(1)).extract().jsonPath().getString("data.list[0].metadata");
-        assertThat(JSON.parseObject(searched).getJSONArray("tags").toJavaList(Map.class))
+        assertThat(TEST_OBJECT_MAPPER.convertValue(readJson(searched).get("tags"),
+                new TypeReference<List<Map<String, String>>>() { }))
                 .containsExactly(pair, single, empty);
         assertThat(jdbcTemplate.queryForObject("SELECT metadata FROM project WHERE id = ?", String.class, id))
                 .isEqualTo(updated);
@@ -183,7 +184,7 @@ class ProjectMetadataApiTest extends BaseApiTest {
     @Test
     void shouldRejectCustomFieldChangesWithoutPermission() {
         String original = "{\"tags\":[],\"fields\":[{\"name\":\"作者\",\"value\":\"xxxx\"}]}";
-        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, alias, metadata, creator_id) VALUES (1, 1, 1, '原标题', 'original', ?, 1)",
+        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, alias, metadata, creator_id, leader_id) VALUES (1, 1, 1, '原标题', 'original', ?, 1, 1)",
                 original);
         createTestUser(2L, "member", "123456", "member@example.com");
         jdbcTemplate.update("UPDATE `user` SET default_org_id = 1 WHERE id = 2");

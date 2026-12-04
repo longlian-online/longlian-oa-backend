@@ -49,6 +49,7 @@ class ProjectMembersTest {
                 null, projectMemberSubmissionStats,
                 org.mockito.Mockito.mock(online.longlian.app.infra.event.DomainEventBus.class),
                 org.mockito.Mockito.mock(online.longlian.app.service.user.UserSummaryResolver.class),
+                null,
                 null);
         lenient().when(projectMemberSubmissionStats.forMembers(any(), any())).thenReturn(Map.of());
     }
@@ -119,7 +120,7 @@ class ProjectMembersTest {
 
     private void visibleProject() {
         when(projectMapper.selectById(1L)).thenReturn(Project.builder()
-                .id(1L).orgId(1L).creatorId(1L).resourceStatus(Status.ENABLED).build());
+                .id(1L).orgId(1L).creatorId(1L).leaderId(1L).resourceStatus(Status.ENABLED).build());
     }
 
     private ProjectWorkshop association(long userId) {

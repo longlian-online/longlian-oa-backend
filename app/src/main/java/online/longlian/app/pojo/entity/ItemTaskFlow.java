@@ -3,8 +3,6 @@ package online.longlian.app.pojo.entity;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import io.swagger.annotations.ApiModel;
-import io.swagger.annotations.ApiModelProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -26,7 +24,6 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 @TableName("item_task_flow")
-@ApiModel(value = "ItemTaskFlow对象", description = "项目任务流表")
 public class ItemTaskFlow implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -35,27 +32,23 @@ public class ItemTaskFlow implements Serializable {
      * 项目任务流ID
      */
     @TableId("id")
-    @ApiModelProperty("项目任务流ID")
     private Long id;
 
     /**
      * 所属项目ID
      */
     @TableField("item_id")
-    @ApiModelProperty("所属项目ID")
     private Long itemId;
 
     /**
      * 所属企划ID
      */
     @TableField("project_id")
-    @ApiModelProperty("所属企划ID")
     private Long projectId;
 
     /**
      * 关联任务模板ID
      */
-    @ApiModelProperty("关联任务模板ID")
     @TableField("task_template_id")
     private Long taskTemplateId;
 
@@ -63,13 +56,11 @@ public class ItemTaskFlow implements Serializable {
      * 任务流名称（继承自任务模板）
      */
     @TableField("name")
-    @ApiModelProperty("任务流名称（继承自任务模板）")
     private String name;
 
     /**
      * 任务流说明
      */
-    @ApiModelProperty("任务流说明")
     @TableField("description")
     private String description;
 

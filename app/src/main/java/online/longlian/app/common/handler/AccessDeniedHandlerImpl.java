@@ -1,6 +1,6 @@
 package online.longlian.app.common.handler;
 
-import com.alibaba.fastjson2.JSON;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -30,6 +30,7 @@ public class AccessDeniedHandlerImpl implements AccessDeniedHandler {
     private String mcpEndpoint = "/mcp";
 
     private final ApiResultMetrics apiResultMetrics;
+    private final ObjectMapper objectMapper;
 
     @Override
     public void handle(HttpServletRequest request,
@@ -54,6 +55,6 @@ public class AccessDeniedHandlerImpl implements AccessDeniedHandler {
 
         Result<Void> result = Result.fail(ResultCode.UNAUTHORIZED_OPERATION);
         apiResultMetrics.record(request, result.getCode());
-        response.getWriter().write(JSON.toJSONString(result));
+        response.getWriter().write(objectMapper.writeValueAsString(result));
     }
 }

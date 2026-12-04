@@ -19,21 +19,46 @@ public final class WebhookUrlValidator {
     }
 
     /**
-     * 校验配置的 Webhook URL：仅允许不带 userinfo 的 HTTPS 443 公网地址。
+     * 校验配置的 Webhook URL：默认仅允许不带 userinfo 的 HTTPS 443 公网地址。
      */
     public static URI validateConfiguredUrl(String rawUrl) {
+        return validateConfiguredUrl(rawUrl, false);
+    }
+
+    /**
+     * 校验配置的 Webhook URL；当 allowHttp=true 时允许 HTTP 协议与自定义端口，但仍拒绝本地/内网域名。
+     */
+    public static URI validateConfiguredUrl(String rawUrl, boolean allowHttp) {
+        URI uri = parseUri(rawUrl);
+        validateScheme(uri.getScheme(), allowHttp);
+        validateAuthority(uri, allowHttp);
+        return uri;
+    }
+
+    private static URI parseUri(String rawUrl) {
         if (!StringUtils.hasText(rawUrl)) {
             throw new IllegalArgumentException("Webhook URL 不能为空");
         }
-        URI uri;
         try {
-            uri = new URI(rawUrl.trim());
+            return new URI(rawUrl.trim());
         } catch (URISyntaxException exception) {
             throw new IllegalArgumentException("Webhook URL 格式无效");
         }
-        if (!"https".equalsIgnoreCase(uri.getScheme())) {
+    }
+
+    private static void validateScheme(String scheme, boolean allowHttp) {
+        if (allowHttp) {
+            if (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme)) {
+                throw new IllegalArgumentException("Webhook URL 仅支持 HTTP/HTTPS 协议");
+            }
+            return;
+        }
+        if (!"https".equalsIgnoreCase(scheme)) {
             throw new IllegalArgumentException("Webhook URL 仅支持 HTTPS 协议");
         }
+    }
+
+    private static void validateAuthority(URI uri, boolean allowHttp) {
         if (uri.getRawUserInfo() != null) {
             throw new IllegalArgumentException("Webhook URL 不允许包含用户信息");
         }
@@ -42,13 +67,16 @@ public final class WebhookUrlValidator {
             throw new IllegalArgumentException("Webhook URL 缺少有效主机名");
         }
         int port = uri.getPort();
-        if (port != -1 && port != 443) {
+        if (!allowHttp && port != -1 && port != 443) {
             throw new IllegalArgumentException("Webhook URL 仅允许 443 端口");
         }
-        if ("localhost".equalsIgnoreCase(host) || host.endsWith(".local") || host.endsWith(".internal")) {
+        if (isLocalOrInternalHost(host)) {
             throw new IllegalArgumentException("Webhook URL 不允许指向本地或内网域名");
         }
-        return uri;
+    }
+
+    private static boolean isLocalOrInternalHost(String host) {
+        return "localhost".equalsIgnoreCase(host) || host.endsWith(".local") || host.endsWith(".internal");
     }
 
     /**

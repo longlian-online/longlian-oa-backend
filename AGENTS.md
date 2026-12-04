@@ -8,12 +8,12 @@
 - **认证**: Spring Security + JWT (jjwt 0.11.5)
 - **构建**: Maven 多模块 (app, generator)
 - **缓存**: Redis 缓存
-- **连接池**: Druid
+- **连接池**: HikariCP
 - **文件存储**: 腾讯云 COS (OSS) + 本地存储
 - **邮件**: Spring Mail
 - **API 文档**: Springdoc OpenAPI (Swagger)
 - **链路追踪**: OpenTelemetry
-- **序列化**: Fastjson2
+- **序列化**: Jackson（Spring Boot 原生）
 
 ## 包结构
 
@@ -38,7 +38,7 @@ Controller → [UseCase（跨模块编排/聚合视图，按需）] → Service�
 详细规范见 [`docs/standard.md`](docs/standard.md) 和 [`db/DEVELOPMENT.md`](db/DEVELOPMENT.md)。
 
 1. 数据库采用 Atlas 声明式管理，`db/schema.sql` 是唯一真实来源
-2. **禁止直接修改 entity 类**，变更流程：修改 `db/schema.sql` → 开发环境执行 `./db/migrate.sh dev apply` 同步数据库 → 使用 `generator` 模块重新生成 entity/mapper/XML
+2. **禁止直接修改 entity 类**，变更流程：修改 `db/schema.sql` → 开发环境执行 `./db/migrate.sh dev apply` 同步数据库 → 使用 `generator` 模块重新生成 entity/mapper（仅需自定义 SQL 时按需维护 `resources/mapper/` 下同名 XML）
 3. generator 模块通过注解驱动代码生成（如 `@ModelEnum` / `@ModelEnums` 生成枚举类）
 4. CI 通过 `db/migrate.sh prod apply` 同步数据库
 
@@ -64,7 +64,7 @@ Result<T>  // code=0 成功, 非0 异常; msg 提示; data 业务数据
 - Controller 的业务方法只返回 VO、分页对象或 `void`，由 `ResultResponseBodyAdvice` 自动包装为 `Result<T>`。
 - 需要覆盖默认成功提示时使用 `@ResponseMessage`；文件下载等原始响应使用 `@NotWrap`。
 - Controller 禁止手动返回 `Result.success(...)`，异常处理器返回的 `Result` 保留原样，避免重复包装。
-- HTTP JSON 响应统一由 Fastjson2 Spring 6 消息转换器序列化，时间格式使用 `yyyy-MM-dd HH:mm:ss`；Jackson 仅保留给缓存等内部兼容场景。
+- HTTP JSON 响应与内部 JSON 读写统一使用 Spring Boot 原生 Jackson（`JacksonConfig`），时间格式使用 `yyyy-MM-dd HH:mm:ss`；POJO/Record 默认省略 `null` 字段（需显式输出 `null` 键的契约类使用 `@JsonInclude(JsonInclude.Include.ALWAYS)`），`@JsonLongIdString` 标注的 Long ID 序列化为字符串；`ResultResponseBodyAdvice` 在命中 `StringHttpMessageConverter` 时将包装后的 `Result` 序列化为 JSON 并声明 `application/json`，保留 Spring Boot 默认转换器顺序。
 
 ## 已有基础设施（可直接复用）
 

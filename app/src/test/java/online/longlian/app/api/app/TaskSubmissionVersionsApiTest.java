@@ -1,6 +1,5 @@
 package online.longlian.app.api.app;
 
-import com.alibaba.fastjson2.JSON;
 import io.restassured.response.Response;
 import online.longlian.app.api.BaseApiTest;
 import online.longlian.app.api.CosCdnApiTest;
@@ -111,7 +110,7 @@ class TaskSubmissionVersionsApiTest extends BaseApiTest {
         Map<String, Object> values = Map.of("attachment", file(901L));
         jdbcTemplate.update("INSERT INTO task_submission " +
                         "(id, project_id, item_id, task_instance_id, item_task_node_id, submitter_id, version_no, metadata, status) " +
-                        "VALUES (601, 1, 1, 1, 1, 1, 1, ?, 3)", JSON.toJSONString(values));
+                        "VALUES (601, 1, 1, 1, 1, 1, 1, ?, 3)", writeJson(values));
 
         versions(token, 1L).then().statusCode(200)
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()))
@@ -170,7 +169,7 @@ class TaskSubmissionVersionsApiTest extends BaseApiTest {
                 "VALUES (1, 1, 1, '企划', 'versions', '{}', 0, '描述', 1, 1)");
         jdbcTemplate.update("INSERT INTO item (id, project_id, title, task_template_id, creator_id) " +
                 "VALUES (1, 1, '项目', 0, 1)");
-        String schema = JSON.toJSONString(fields);
+        String schema = writeJson(fields);
         jdbcTemplate.update("INSERT INTO base_task (id, org_id, name, meta_schema, status, creator_id) " +
                 "VALUES (1, 1, '原子任务', ?, 1, 1)", schema);
         jdbcTemplate.update("INSERT INTO item_task_flow (id, item_id, project_id, task_template_id, name) " +

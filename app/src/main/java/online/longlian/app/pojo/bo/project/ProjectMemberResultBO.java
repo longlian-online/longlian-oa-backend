@@ -12,6 +12,7 @@ public class ProjectMemberResultBO {
     private String nickname;
     private String avatarUrl;
     private Boolean isCreator;
+    private Boolean isLeader;
     private LocalDateTime lastSubmittedAt;
     private Integer completedCount;
 }

@@ -78,6 +78,7 @@ class ProjectServiceMemberKeysetTest {
                 projectMemberSubmissionStats,
                 mock(online.longlian.app.infra.event.DomainEventBus.class),
                 mock(online.longlian.app.service.user.UserSummaryResolver.class),
+                null,
                 Clock.systemUTC());
     }
 

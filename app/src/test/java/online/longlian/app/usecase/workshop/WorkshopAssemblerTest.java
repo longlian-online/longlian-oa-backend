@@ -79,7 +79,7 @@ class WorkshopAssemblerTest {
                 .id(1L)
                 .title("Project A")
                 .coverFileId(200L)
-                .creatorId(10L)
+                .creatorId(10L).leaderId(10L)
                 .build();
         User creator = User.builder().id(10L).avatarFileId(300L).build();
 
@@ -105,7 +105,7 @@ class WorkshopAssemblerTest {
                 .id(2L)
                 .title("Project B")
                 .coverFileId(null) // no cover
-                .creatorId(10L)
+                .creatorId(10L).leaderId(10L)
                 .build();
         User creator = User.builder().id(10L).avatarFileId(null).build(); // no avatar
 
@@ -126,7 +126,7 @@ class WorkshopAssemblerTest {
                 .id(3L)
                 .title("Project C")
                 .coverFileId(0L) // 0 is treated as no cover
-                .creatorId(10L)
+                .creatorId(10L).leaderId(10L)
                 .build();
         User creator = User.builder().id(10L).avatarFileId(0L).build();
 
@@ -146,13 +146,13 @@ class WorkshopAssemblerTest {
                 .title("Plain")
                 .coverFileId(200L)
                 .thumbnailFileId(400L)
-                .creatorId(10L)
+                .creatorId(10L).leaderId(10L)
                 .build();
         Project signed = Project.builder()
                 .id(2L)
                 .title("Signed")
                 .thumbnailFileId(401L)
-                .creatorId(10L)
+                .creatorId(10L).leaderId(10L)
                 .build();
         User creator = User.builder().id(10L).avatarFileId(300L).build();
 

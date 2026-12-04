@@ -63,7 +63,8 @@ class TaskInstanceCommandHandlerTest {
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), TaskSubmission.class);
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), ItemTaskNode.class);
         handler = new TaskInstanceCommandHandler(taskInstanceMapper, taskSubmissionMapper,
-                itemTaskNodeMapper, memberSubmissionStatisticsService, clock, new TaskFormService(), resourceService);
+                itemTaskNodeMapper, memberSubmissionStatisticsService, clock, new TaskFormService(), resourceService,
+                online.longlian.app.common.config.JacksonConfig.createObjectMapper());
         lenient().when(taskInstanceMapper.selectItemStageNodeStatuses(anyList())).thenReturn(List.of());
     }
 
@@ -588,12 +589,14 @@ class TaskInstanceCommandHandlerTest {
         TaskInstance blank = TaskInstance.builder().draftMetadata("  ").build();
         TaskInstance jsonNull = TaskInstance.builder().draftMetadata("null").build();
         TaskInstance unreadable = TaskInstance.builder().draftMetadata("not-json").build();
+        TaskInstance array = TaskInstance.builder().draftMetadata("[]").build();
         TaskInstance saved = TaskInstance.builder().draftMetadata("{\"note\":\"a\"}").build();
 
         assertThat(handler.readDraftValues(missing)).isEmpty();
         assertThat(handler.readDraftValues(blank)).isEmpty();
         assertThat(handler.readDraftValues(jsonNull)).isEmpty();
         assertThat(handler.readDraftValues(unreadable)).isEmpty();
+        assertThat(handler.readDraftValues(array)).isEmpty();
         assertThat(handler.readDraftValues(saved)).containsEntry("note", "a");
     }
 
@@ -634,6 +637,24 @@ class TaskInstanceCommandHandlerTest {
         ArgumentCaptor<ResourceBindBatchParamsBO> captor = ArgumentCaptor.forClass(ResourceBindBatchParamsBO.class);
         verify(resourceService).bindBizResources(captor.capture());
         assertThat(captor.getValue().getResourceIds()).isEmpty();
+    }
+
+    @Test
+    void saveDraft_corruptedPreviousDraftJson_bindsNewFileSafely() {
+        TaskInstance instance = TaskInstance.builder().revision(0L)
+                .id(1L).status(TaskInstanceStatus.CLAIMED).assigneeId(10L)
+                .projectId(2L).itemId(3L).itemTaskNodeId(4L)
+                .draftMetadata("{broken")
+                .build();
+        String schema = "[{\"key\":\"file\",\"label\":\"附件\",\"type\":\"file\",\"required\":false,\"options\":[]}]";
+        when(itemTaskNodeMapper.selectById(4L)).thenReturn(ItemTaskNode.builder().id(4L).sort(1).metaSchema(schema).build());
+        when(taskInstanceMapper.update(isNull(), any())).thenReturn(1);
+
+        handler.saveDraft(instance, 10L, 5L, Map.of("file", Map.of("fileId", "105")));
+
+        ArgumentCaptor<ResourceBindBatchParamsBO> captor = ArgumentCaptor.forClass(ResourceBindBatchParamsBO.class);
+        verify(resourceService).bindBizResources(captor.capture());
+        assertThat(captor.getValue().getResourceIds()).containsExactly(105L);
     }
 
     @Test
@@ -724,6 +745,33 @@ class TaskInstanceCommandHandlerTest {
                 LocalDateTime.of(2025, 10, 1, 9, 30), "0"))
                 .isInstanceOf(AppException.class)
                 .hasMessageContaining("请先完成前置阶段");
+    }
+
+    @Test
+    void shouldHandleDiscardDraftOptionalFileAndMissingTaskNode() {
+        TaskInstance withDraft = TaskInstance.builder().id(1L).draftMetadata("{\"a\":\"1\"}").build();
+        handler.discardDraft(withDraft);
+        verify(taskInstanceMapper).update(isNull(), any());
+
+        TaskInstance missingNodeInstance = TaskInstance.builder().revision(0L)
+                .id(2L).status(TaskInstanceStatus.CLAIMED).assigneeId(10L)
+                .projectId(2L).itemId(3L).itemTaskNodeId(99L).build();
+        when(itemTaskNodeMapper.selectById(99L)).thenReturn(null);
+        assertThatThrownBy(() -> handler.submit(missingNodeInstance, 10L, 5L, Map.of()))
+                .isInstanceOf(AppException.class)
+                .hasMessageContaining("任务节点不存在");
+
+        TaskInstance optionalFileInstance = TaskInstance.builder().revision(0L)
+                .id(3L).status(TaskInstanceStatus.CLAIMED).assigneeId(10L)
+                .projectId(2L).itemId(3L).itemTaskNodeId(4L).build();
+        String schema = "[{\"key\":\"file\",\"label\":\"附件\",\"type\":\"file\",\"required\":false,\"options\":[]}]";
+        when(itemTaskNodeMapper.selectById(4L)).thenReturn(ItemTaskNode.builder().id(4L).sort(1).metaSchema(schema).build());
+        when(taskInstanceMapper.update(isNull(), any())).thenReturn(1);
+        when(taskSubmissionMapper.insert(any(TaskSubmission.class))).thenReturn(1);
+
+        var result = handler.submit(optionalFileInstance, 10L, 5L, Map.of());
+        assertThat(result.getFormFields()).hasSize(1);
+        assertThat(result.getFormFields().get(0)).containsEntry("file", null);
     }
 
     private TaskInstance pendingProxyInstance() {

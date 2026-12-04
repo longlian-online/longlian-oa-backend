@@ -141,41 +141,31 @@ jobs:
           chmod +x oasdiff
           sudo mv oasdiff /usr/local/bin/oasdiff
 
-      - name: Normalize OpenAPI 3.1 specs for oasdiff
+      - name: Normalize OpenAPI specs for oasdiff
         if: steps.baseline.outputs.found == 'true'
         run: |
           python3 - <<'PY'
           import json
-          from pathlib import Path
 
           def normalize(node):
-              if isinstance(node, list):
+              if isinstance(node, dict):
+                  for bound_key, target_key in (("exclusiveMinimum", "minimum"), ("exclusiveMaximum", "maximum")):
+                      val = node.get(bound_key)
+                      if isinstance(val, (int, float)) and not isinstance(val, bool):
+                          node[target_key] = val
+                          node[bound_key] = True
+                  for value in node.values():
+                      normalize(value)
+              elif isinstance(node, list):
                   for item in node:
                       normalize(item)
-                  return
-              if not isinstance(node, dict):
-                  return
-              if isinstance(node.get("exclusiveMinimum"), (int, float)) and not isinstance(node.get("exclusiveMinimum"), bool):
-                  node["minimum"] = node.pop("exclusiveMinimum")
-                  node["exclusiveMinimum"] = True
-              if isinstance(node.get("exclusiveMaximum"), (int, float)) and not isinstance(node.get("exclusiveMaximum"), bool):
-                  node["maximum"] = node.pop("exclusiveMaximum")
-                  node["exclusiveMaximum"] = True
-              if isinstance(node.get("type"), list):
-                  types = [t for t in node["type"] if t != "null"]
-                  if "null" in node["type"]:
-                      node["nullable"] = True
-                  if len(types) == 1:
-                      node["type"] = types[0]
-              for val in list(node.values()):
-                  normalize(val)
 
-          for path in (Path("./base/openapi.json"), Path("./head/openapi.json")):
-              spec = json.loads(path.read_text(encoding="utf-8"))
-              if isinstance(spec.get("openapi"), str) and spec["openapi"].startswith("3.1"):
-                  spec["openapi"] = "3.0.3"
+          for path in ("./base/openapi.json", "./head/openapi.json"):
+              with open(path, encoding="utf-8") as f:
+                  spec = json.load(f)
               normalize(spec)
-              path.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+              with open(path, "w", encoding="utf-8") as f:
+                  json.dump(spec, f, ensure_ascii=False)
           PY
 
       - name: Run OpenAPI changelog and breaking check

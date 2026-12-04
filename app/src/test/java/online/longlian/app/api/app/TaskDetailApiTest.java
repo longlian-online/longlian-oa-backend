@@ -1,6 +1,5 @@
 package online.longlian.app.api.app;
 
-import com.alibaba.fastjson2.JSON;
 import io.restassured.response.Response;
 import online.longlian.app.api.BaseApiTest;
 import online.longlian.app.api.CosCdnApiTest;
@@ -282,8 +281,8 @@ class TaskDetailApiTest extends BaseApiTest {
         assertThat(Long.parseLong(timestamp) % 240L).isZero();
         String storedValues = jdbcTemplate.queryForObject(
                 "SELECT metadata FROM task_submission WHERE task_instance_id = 1 AND status = 1", String.class);
-        assertThat(JSON.parseObject(storedValues).getJSONObject("attachment"))
-                .containsOnlyKeys("fileId");
+        assertThat(readJson(storedValues).get("attachment").fieldNames()).toIterable()
+                .containsExactly("fileId");
     }
 
     @Test
@@ -304,7 +303,7 @@ class TaskDetailApiTest extends BaseApiTest {
         jdbcTemplate.update("UPDATE task_instance SET status = 3, submitted_at = NOW() WHERE id = 1");
         jdbcTemplate.update("INSERT INTO task_submission " +
                         "(id, project_id, item_id, task_instance_id, item_task_node_id, submitter_id, metadata, status) " +
-                        "VALUES (1, 1, 1, 1, 1, 1, ?, 1)", JSON.toJSONString(values));
+                        "VALUES (1, 1, 1, 1, 1, 1, ?, 1)", writeJson(values));
 
         Response response = detail(token, 1L);
         response.then().statusCode(200)
@@ -343,7 +342,7 @@ class TaskDetailApiTest extends BaseApiTest {
                 "VALUES (1, 1, 1, '企划', 'detail', '{}', 0, '描述', 1, 1)");
         jdbcTemplate.update("INSERT INTO item (id, project_id, title, task_template_id, creator_id) " +
                 "VALUES (1, 1, '项目', 0, 1)");
-        String schema = JSON.toJSONString(fields);
+        String schema = writeJson(fields);
         jdbcTemplate.update("INSERT INTO base_task (id, org_id, name, meta_schema, status, creator_id) " +
                 "VALUES (1, 1, '原子任务', ?, 1, 1)", schema);
         jdbcTemplate.update("INSERT INTO item_task_flow (id, item_id, project_id, task_template_id, name) " +

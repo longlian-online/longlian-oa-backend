@@ -1,6 +1,6 @@
 package online.longlian.app.api.app;
 
-import com.alibaba.fastjson2.JSON;
+import com.fasterxml.jackson.databind.JsonNode;
 import io.restassured.response.Response;
 import online.longlian.app.api.BaseApiTest;
 import online.longlian.app.common.result.ResultCode;
@@ -168,10 +168,10 @@ class ProjectSearchApiTest extends BaseApiTest {
         Response response = search("星海");
         response.then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.list", hasSize(1));
-        var returned = JSON.parseObject(response.jsonPath().getString("data.list[0].metadata"));
-        assertThat(returned.getString("note")).isEqualTo("保留");
-        assertThat(returned.getJSONArray("tags").stream()
-                .map(tag -> ((com.alibaba.fastjson2.JSONObject) tag).getString("key")))
+        JsonNode returned = readJson(response.jsonPath().getString("data.list[0].metadata"));
+        assertThat(returned.get("note").asText()).isEqualTo("保留");
+        assertThat(java.util.stream.StreamSupport.stream(returned.get("tags").spliterator(), false)
+                .map(tag -> tag.get("key").asText()))
                 .containsExactly("系列", "系列", "作者", "语言");
         assertThat(jdbcTemplate.queryForObject("SELECT metadata FROM project WHERE id = 1", String.class))
                 .isEqualTo(original);
@@ -185,10 +185,12 @@ class ProjectSearchApiTest extends BaseApiTest {
         Response response = search("星海");
         response.then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.total", equalTo(1));
-        var returned = JSON.parseObject(response.jsonPath().getString("data.list[0].metadata"));
-        assertThat(returned).containsEntry("note", null);
-        assertThat(returned.getJSONObject("publication")).containsEntry("year", null);
-        assertThat(returned.getJSONArray("tags").getJSONObject(0).getString("key")).isEqualTo("系列");
+        JsonNode returned = readJson(response.jsonPath().getString("data.list[0].metadata"));
+        assertThat(returned.has("note")).isTrue();
+        assertThat(returned.get("note").isNull()).isTrue();
+        assertThat(returned.get("publication").has("year")).isTrue();
+        assertThat(returned.get("publication").get("year").isNull()).isTrue();
+        assertThat(returned.get("tags").get(0).get("key").asText()).isEqualTo("系列");
         assertThat(jdbcTemplate.queryForObject("SELECT metadata FROM project WHERE id = 1", String.class))
                 .isEqualTo(original);
     }
@@ -224,10 +226,10 @@ class ProjectSearchApiTest extends BaseApiTest {
         Response response = search("cafe");
         response.then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.total", equalTo(2)).body("data.list.id", equalTo(List.of("2", "1")));
-        assertThat(JSON.parseObject(response.jsonPath().getString("data.list[0].metadata"))
-                .getJSONArray("tags").getJSONObject(0).getString("key")).isEqualTo("CAFÉ");
-        assertThat(JSON.parseObject(response.jsonPath().getString("data.list[1].metadata"))
-                .getJSONArray("tags").getJSONObject(0).getString("key")).isEqualTo("series");
+        assertThat(readJson(response.jsonPath().getString("data.list[0].metadata"))
+                .get("tags").get(0).get("key").asText()).isEqualTo("CAFÉ");
+        assertThat(readJson(response.jsonPath().getString("data.list[1].metadata"))
+                .get("tags").get(0).get("key").asText()).isEqualTo("series");
     }
 
     /** tag 必须匹配完整关键词，不接受子串或拆词命中。 */
@@ -253,8 +255,8 @@ class ProjectSearchApiTest extends BaseApiTest {
         Response response = search("重点");
         response.then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.total", equalTo(2)).body("data.list.id", equalTo(List.of("2", "1")));
-        var tags = JSON.parseObject(original).getJSONArray("tags");
-        assertThat(JSON.parseObject(response.jsonPath().getString("data.list[1].metadata")).getJSONArray("tags"))
+        JsonNode tags = readJson(original).get("tags");
+        assertThat(readJson(response.jsonPath().getString("data.list[1].metadata")).get("tags"))
                 .containsExactly(tags.get(1), tags.get(2), tags.get(3), tags.get(0), tags.get(4));
         assertThat(jdbcTemplate.queryForObject("SELECT metadata FROM project WHERE id = 1", String.class))
                 .isEqualTo(original);
@@ -297,8 +299,9 @@ class ProjectSearchApiTest extends BaseApiTest {
         response.then().statusCode(200)
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.total", equalTo(1)).body("data.list.id", equalTo(List.of("3")));
-        assertThat(JSON.parseObject(response.jsonPath().getString("data.list[0].metadata"))
-                .getJSONArray("tags").stream().map(tag -> ((com.alibaba.fastjson2.JSONObject) tag).getString("value")))
+        assertThat(java.util.stream.StreamSupport.stream(
+                readJson(response.jsonPath().getString("data.list[0].metadata")).get("tags").spliterator(), false)
+                .map(tag -> tag.get("value").asText()))
                 .containsExactly("Go OA", "go oa", "other");
     }
 
@@ -505,11 +508,11 @@ class ProjectSearchApiTest extends BaseApiTest {
         Response byValue = search("xxxx");
         byValue.then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.total", equalTo(2)).body("data.list.id", equalTo(List.of("5", "1")));
-        var returned = JSON.parseObject(byValue.jsonPath().getString("data.list[1].metadata"));
-        assertThat(returned.getJSONArray("fields").stream()
-                .map(field -> ((com.alibaba.fastjson2.JSONObject) field).getString("name")))
+        JsonNode returned = readJson(byValue.jsonPath().getString("data.list[1].metadata"));
+        assertThat(java.util.stream.StreamSupport.stream(returned.get("fields").spliterator(), false)
+                .map(field -> field.get("name").asText()))
                 .containsExactly("作者", "语言");
-        assertThat(returned.getJSONArray("tags").getJSONObject(0).getString("key")).isEqualTo("系列");
+        assertThat(returned.get("tags").get(0).get("key").asText()).isEqualTo("系列");
         assertThat(jdbcTemplate.queryForObject("SELECT metadata FROM project WHERE id = 1", String.class))
                 .isEqualTo(original);
 
@@ -573,12 +576,12 @@ class ProjectSearchApiTest extends BaseApiTest {
         for (int i = 0; i < entries.length; i += 2) {
             tags.add(Map.of("key", entries[i], "value", entries[i + 1]));
         }
-        return JSON.toJSONString(Map.of("tags", tags));
+        return writeJson(Map.of("tags", tags));
     }
 
     private void createProject(long id, String title, String alias, String metadata) {
-        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, alias, metadata, creator_id, created_at, updated_at) "
-                        + "VALUES (?, 1, 1, ?, ?, ?, 1, '2026-01-01', '2026-01-01')",
+        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, alias, metadata, creator_id, leader_id, created_at, updated_at) "
+                        + "VALUES (?, 1, 1, ?, ?, ?, 1, 1, '2026-01-01', '2026-01-01')",
                 id, title, alias, metadata);
     }
 }

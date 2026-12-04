@@ -1,7 +1,6 @@
 package online.longlian.app.api.common;
 
-import com.alibaba.fastjson2.JSON;
-import com.alibaba.fastjson2.JSONObject;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.sun.net.httpserver.HttpServer;
 import online.longlian.app.api.BaseApiTest;
 import online.longlian.app.common.result.ResultCode;
@@ -151,14 +150,14 @@ class CaptchaApiTest extends BaseApiTest {
             HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             server.createContext("/siteverify", exchange -> {
                 CALLS.incrementAndGet();
-                JSONObject body = JSON.parseObject(
+                JsonNode body = readJson(
                         new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
-                String token = body.getString("response");
-                boolean valid = SECRET.equals(body.getString("secret"))
+                String token = body.get("response").asText();
+                boolean valid = SECRET.equals(body.get("secret").asText())
                         && !Set.of("invalid", "expired").contains(token) && SPENT.add(token);
                 String action = token.startsWith("admin-") ? "admin_login"
                         : token.startsWith("email-") ? "app_login_email" : "app_login_pwd";
-                byte[] bytes = JSON.toJSONBytes(Map.of("success", valid,
+                byte[] bytes = writeJsonBytes(Map.of("success", valid,
                         "hostname", token.equals("wrong-host") ? "other.test" : "oa.test.longlian.online",
                         "action", action));
                 exchange.getResponseHeaders().set("Content-Type", "application/json");

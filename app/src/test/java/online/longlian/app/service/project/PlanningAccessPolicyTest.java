@@ -48,7 +48,7 @@ class PlanningAccessPolicyTest {
         when(organizationMembershipService.isEnabledAdministrator(20L, 1L)).thenReturn(true);
         when(organizationMembershipService.isEnabledAdministrator(30L, 1L)).thenReturn(false);
 
-        Project project = Project.builder().id(100L).orgId(1L).creatorId(10L).resourceStatus(Status.ENABLED).build();
+        Project project = Project.builder().id(100L).orgId(1L).creatorId(10L).leaderId(10L).resourceStatus(Status.ENABLED).build();
         assertThat(policy.isManager(project, 20L)).isTrue();
         assertThat(policy.isManager(project, 30L)).isFalse();
     }
@@ -69,7 +69,7 @@ class PlanningAccessPolicyTest {
 
     @Test
     void requireVisibleProject_validatesExistenceOrgAndStatus() {
-        Project enabled = Project.builder().id(100L).orgId(1L).creatorId(10L).resourceStatus(Status.ENABLED).build();
+        Project enabled = Project.builder().id(100L).orgId(1L).creatorId(10L).leaderId(10L).resourceStatus(Status.ENABLED).build();
         when(projectMapper.selectById(100L)).thenReturn(enabled);
         assertThat(policy.requireVisibleProject(100L, 1L)).isSameAs(enabled);
 
@@ -78,13 +78,13 @@ class PlanningAccessPolicyTest {
                 .isInstanceOf(AppException.class)
                 .hasMessage("企划不存在");
 
-        Project otherOrg = Project.builder().id(102L).orgId(2L).creatorId(10L).resourceStatus(Status.ENABLED).build();
+        Project otherOrg = Project.builder().id(102L).orgId(2L).creatorId(10L).leaderId(10L).resourceStatus(Status.ENABLED).build();
         when(projectMapper.selectById(102L)).thenReturn(otherOrg);
         assertThatThrownBy(() -> policy.requireVisibleProject(102L, 1L))
                 .isInstanceOf(AppException.class)
                 .hasMessage("企划不存在");
 
-        Project disabled = Project.builder().id(103L).orgId(1L).creatorId(10L).resourceStatus(Status.DISABLED).build();
+        Project disabled = Project.builder().id(103L).orgId(1L).creatorId(10L).leaderId(10L).resourceStatus(Status.DISABLED).build();
         when(projectMapper.selectById(103L)).thenReturn(disabled);
         assertThatThrownBy(() -> policy.requireVisibleProject(103L, 1L))
                 .isInstanceOf(AppException.class)
@@ -93,7 +93,7 @@ class PlanningAccessPolicyTest {
 
     @Test
     void lockManagedProject_locksAndChecksPermission() {
-        Project enabled = Project.builder().id(100L).orgId(1L).creatorId(10L).resourceStatus(Status.ENABLED).build();
+        Project enabled = Project.builder().id(100L).orgId(1L).creatorId(10L).leaderId(10L).resourceStatus(Status.ENABLED).build();
         when(projectMapper.selectByIdForUpdate(100L)).thenReturn(enabled);
         when(organizationMembershipService.isEnabledAdministrator(20L, 1L)).thenReturn(true);
         when(organizationMembershipService.isEnabledAdministrator(30L, 1L)).thenReturn(false);

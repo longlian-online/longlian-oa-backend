@@ -311,8 +311,8 @@ public class TaskProxySubmitApiTest extends BaseApiTest {
         jdbcTemplate.update(
                 "INSERT INTO project_type (id, org_id, name, status, creator_id, created_at, updated_at) VALUES (1, 1, '测试类型', 1, 1, NOW(), NOW())");
         jdbcTemplate.update(
-                "INSERT INTO project (id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id, created_at, updated_at) "
-                        + "VALUES (1, 1, 1, '测试企划', 'alias', '{}', 0, '描述', 1, 1, NOW(), NOW())");
+                "INSERT INTO project (id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id, leader_id, created_at, updated_at) "
+                        + "VALUES (1, 1, 1, '测试企划', 'alias', '{}', 0, '描述', 1, 1, 1, NOW(), NOW())");
         jdbcTemplate.update(
                 "INSERT INTO item (id, project_id, title, task_template_id, creator_id, created_at, updated_at) VALUES (1, 1, '测试项目', 0, 1, NOW(), NOW())");
         jdbcTemplate.update(

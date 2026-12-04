@@ -42,7 +42,7 @@ app/                                   # 主应用的构建、生产源码与测
 
 ## Controller 层
 
-`controller/` 是 HTTP 与 OpenAPI 入口层，负责路由、参数绑定与校验、权限声明、DTO/BO/VO 转换和服务调用；业务规则放在 UseCase / Service。各端目录直接存放控制器（`controller/open/` 同包内还包含 OpenAPI 专属的响应裁剪辅助类）。
+`controller/` 是 HTTP 与 OpenAPI 入口层，负责路由、参数绑定与校验、权限声明、DTO/BO/VO 转换和服务调用；业务规则放在 UseCase / Service。各端目录直接存放控制器；其中 `controller/open/` 是单一端别（OpenAPI）裁剪面，同包内的 `Open*Service` 仅服务同包控制器，直接接收标量参数或 `pojo/dto/open/` 并直接组装返回 `pojo/vo/open/`（含 `OpenPageVO`），不为同包内单向调用双写 1:1 影子 BO。
 
 | 目录 | 说明 |
 |------|------|
@@ -50,7 +50,7 @@ app/                                   # 主应用的构建、生产源码与测
 | `controller/app/` | 用户端接口 |
 | `controller/orgadmin/` | 组织管理端接口 |
 | `controller/common/` | 通用接口（文件上传等） |
-| `controller/open/` | OpenAPI 入口及同包 `Open*Service` 响应裁剪辅助类 |
+| `controller/open/` | OpenAPI 入口及同包 `Open*Service` 响应裁剪辅助类（单一端别裁剪面，直收标量/`Open*DTO`、直出 `Open*VO`/`OpenPageVO`，不建同包 1:1 影子 BO） |
 
 ## 业务与基础设施分层（`usecase / service / infra`）
 
@@ -70,6 +70,7 @@ usecase/
 ├── workshop/         # 个人工坊聚合视图与企划加入/退出编排（ProjectWorkshopService、WorkshopAssembler 等）
 ├── deletion/         # 企划/项目删除申请与审核编排（DeletionRequestService）
 └── notification/     # 站内通知、来源解析、审核通知发布与邮件 Outbox 投递编排
+    └── spec/         # 各协作通知类型的策略实现（CollaborationNotificationSpec）与公共查询支持
 ```
 
 ### Service 层（`service/`）
@@ -155,7 +156,7 @@ pojo/
     ├── deletion/           # 跨端删除申请
     ├── productrelease/     # 跨端产品发布
     ├── admin/              # 平台管理业务对象
-    ├── open/               # OpenAPI 业务对象
+    ├── open/               # 跨包共享的 OpenAPI 基础设施与密钥 BO（幂等、API Key、游标），不存放 controller/open/ 同包影子 BO
     └── common/             # 跨端共享对象，含分页、用户摘要（UserSummaryBO）、组织成员、
                             # 资源、会话、验证码、调度定义及任务表单
 ```
@@ -172,7 +173,8 @@ pojo/
 | 业务结构 BO | 业务字段、状态或定义等组成对象 | `TaskFormFieldBO`、`ScheduledTaskDefinitionBO` |
 
 - 名称应包含足够的业务含义，再使用 `DTO`、`VO` 或 `BO` 后缀；Service 入参和结果分别使用 `ParamsBO`、`ResultBO`。不将组成对象机械命名为入参或结果。
-- Service 的方法签名只使用 `ParamsBO`、`ResultBO` 和本层业务结构 BO，不使用 VO；HTTP 端点返回 VO 时，由 Controller 把结果 BO 转换为 VO。分页在 Service 使用 `PageResultBO`，在 Controller 使用 `PageResultVO`。
+- `service/` 与 `usecase/` 的方法签名只使用 `ParamsBO`、`ResultBO` 和本层业务结构 BO，不使用 VO；HTTP 端点返回 VO 时，由 Controller 把结果 BO 转换为 VO。分页在 Service 使用 `PageResultBO`，在 Controller 使用 `PageResultVO`。
+- **单一端别裁剪面例外（精简标杆）**：位于 `controller/open/` 的同包 `Open*Service` 属于入口层裁剪辅助类，不属于通用领域 `service/`；它们只被同包 `Open*Controller` 调用，直接接收标量参数或 `Open*DTO` 并直接返回 `Open*VO` / `OpenPageVO`，消除同包内 `DTO → ParamsBO → BO → VO` 的 1:1 影子拷贝。跨包被 `infra/idempotency/`、`service/auth/`、`controller/app/`、`common/util/` 等外部模块引用的对象（`Idempotency*`、`OpenApiKey*`、`OpenCursorBO`）仍保留在 `pojo/bo/open/`。
 - Mapper 的查询结果只返回实体或 BO，不直接产出端别 VO。
 - VO 按提供该接口的端别存放；被多个端别使用的响应放入 `vo/common`，不在端别包中保留同名副本。
 
@@ -180,9 +182,9 @@ pojo/
 
 - 可写对象统一使用 `@Data @NoArgsConstructor @AllArgsConstructor @Builder`；VO 额外声明类级 `@Schema`，DTO 使用 `@Data @Schema`。不可变对象可以使用 `@Value @Builder` 或 `@Getter` 加 final 字段，但仍应与同包对象保持同一风格。
 - 不因历史写法差异批量补注解；新增或改动对象时按上述口径，避免在同一包内新增第三种签名。
-- VO 中需要按字符串输出的 Long 型 ID 使用 `@JsonLongIdString`（仅影响序列化）。请求 DTO 不标该注解，Fastjson2 和 Spring 都能把字符串或数字绑定为 Long。
+- VO 中需要按字符串输出的 Long 型 ID 使用 `@JsonLongIdString`（仅影响序列化）。请求 DTO 不标该注解，Jackson 和 Spring 都能把字符串或数字绑定为 Long。
 - VO 的类级与字段级 `@Schema` 同时提供；DTO 的类级 `@Schema` 和每个请求字段的说明同样补齐。BO 不带 `@Schema`，不进入接口文档。
-- 需要显式输出 null 的响应（如通知来源、当前产品版本）才使用 `@JSONType(serializeFeatures = JSONWriter.Feature.WriteNulls)`，该设置只用于前端依赖固定键集合的契约，不作为通用默认。
+- 需要显式输出 null 的响应（如通知来源、当前产品版本）才使用 `@JsonInclude(JsonInclude.Include.ALWAYS)`，该设置只用于前端依赖固定键集合的契约，不作为通用默认。
 - 使用能区分用途的最短业务名称，不重复堆叠端别、父对象和动作。例如 `TaskFlowNodeDeleteParamsBO` 表示删除任务流节点所需参数，避免 `RemovedParamsBO` 这类无法独立说明业务的名称。
 - 文件名与顶层类型名一致，包声明与文件目录一致。端别由所属包表达；只有区分业务确有需要时才加入类名。
 - `class` 和 `record` 都是对象的实现形式，按用途选择并沿用所在业务的风格；不建立 `record` 包，也不因使用 `record` 而省略职责后缀。
@@ -207,7 +209,7 @@ Mapper 接口位于 `app/src/main/java/online/longlian/app/mapper/`，XML 只放
 - 所有数据库操作收敛在 Mapper 层实现，由 Service 层调用语义化的 Mapper 方法；常规筛选、排序、分页、计数和条件更新优先在 Mapper 接口的 `default` 方法中通过 `LambdaQueryWrapper` / `LambdaUpdateWrapper` 调用 `BaseMapper`，不写 SQL 注解或 XML。Service 层禁止继承 `ServiceImpl` / `IService`，也不得直接构造 Wrapper。
 - 仅当 Wrapper 无法表达时才使用注解或 XML，例如多表关联、窗口函数、JSON 函数、批量 CASE 更新、upsert 或需要包含软删记录。多 statement 或较长 SQL 放 XML，单条较短 SQL 可用注解；同一方法只保留一种实现。
 - 使用注解或 XML 时，在方法注释或 SQL 旁用中文说明不能使用 Wrapper 的原因；参数统一使用 `@Param` 和 `#{}` 绑定，禁止 `${}` 拼接外部输入。
-- XML 语句 id 与接口方法一一对应；生成器按表产出的空 XML 存根保留，仅删除接口方法时同步删除对应语句。
+- XML 语句 id 与接口方法一一对应；仅在存在自定义 XML SQL 时维护对应 XML 文件（生成器默认关闭空 XML 生成），删除接口方法时同步删除对应语句，若文件已无语句则一并删除。
 - Mapper 只读写本实体对应的表。需要其他领域的数据时由所属 Service 提供，不在调用方 Mapper 中拼接对方表。
 - 分页优先使用 MyBatis Plus 的 `Page` 参数；聚合查询无法套用分页插件时，手工分页统一写成 `LIMIT #{size} OFFSET #{offset}`。
 
@@ -218,7 +220,7 @@ Mapper 接口位于 `app/src/main/java/online/longlian/app/mapper/`，XML 只放
 | 目录 | 职责与现有示例 |
 |------|----------------|
 | `common/annotation/` | 会话注入、响应包装及序列化标记，如 `UserSession`、`NotWrap`、`JsonLongIdString` |
-| `common/config/` | Spring 配置与组件注册，包括安全、MVC、数据源、MyBatis、Redis、异步执行及调度 |
+| `common/config/` | Spring 配置与组件注册，包括安全、MVC、MyBatis、Redis、异步执行及调度 |
 | `common/constants/` | 安全、Redis、正则及邀请码等常量 |
 | `common/enumeration/` | 应用侧角色、排序、任务视图与通知类型等枚举 |
 | `common/exception/` | 统一业务异常 `AppException` |
@@ -229,7 +231,7 @@ Mapper 接口位于 `app/src/main/java/online/longlian/app/mapper/`，XML 只放
 | `common/properties/` | 应用、存储与跨域等类型化配置属性 |
 | `common/resolver/` | 控制器会话参数解析及会话上下文定义 |
 | `common/result/` | 统一返回体 `Result` 与结果码 `ResultCode` |
-| `common/security/` | 用户与管理员认证策略、认证 Provider、Token 类型、用户详情与当前用户上下文 |
+| `common/security/` | 用户与管理员认证策略、认证主体与用户详情、组织作用域、认证异常与当前用户上下文 |
 | `common/util/` | JWT、邮件、随机码、TraceId 和下载文件名等工具 |
 
 ## MCP 入口
@@ -260,7 +262,7 @@ Mapper 接口位于 `app/src/main/java/online/longlian/app/mapper/`，XML 只放
 | `application.yml.example` | 部署配置示例 |
 | `application-dev.yml`、`application-local.yml` | 对应环境的配置文件 |
 | `logback-spring.xml` | 日志输出配置 |
-| `mapper/` | MyBatis XML 映射，文件与 Java Mapper 接口同名，当前直接平铺存放 |
+| `mapper/` | 仅存放含自定义 SQL 的 MyBatis XML 映射，文件与 Java Mapper 接口同名，当前直接平铺存放 |
 | `templates/` | 邮件 HTML 模板，当前包含验证码与站内通知邮件模板 |
 
 ## 测试目录
@@ -270,7 +272,7 @@ Mapper 接口位于 `app/src/main/java/online/longlian/app/mapper/`，XML 只放
 | 目录 | 职责与下层组织 |
 |------|----------------|
 | `api/` | HTTP API 集成测试；`admin/`、`app/`、`orgadmin/`、`common/` 按端别组织，`mcp/`、`notification/`、`session/` 验证对应协议或场景，`util/` 提供测试辅助设施 |
-| `controller/` | 控制器层测试，下分 `app/`、`orgadmin/`、`common/` |
+| `controller/` | 控制器层测试，下分 `admin/`、`app/`、`orgadmin/`、`open/`、`common/` |
 | `usecase/` | 跨模块编排与聚合视图测试，按用例域对应生产目录组织 |
 | `service/` | 业务服务测试，按业务域对应生产目录组织 |
 | `infra/` | 纯技术基础设施测试，按技术域对应生产目录组织 |

@@ -2,12 +2,14 @@ package online.longlian.app.controller.open;
 
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.util.OpenCursorCodec;
+import online.longlian.app.common.util.OpenQuerySupport;
+import online.longlian.app.pojo.bo.open.OpenCursorBO;
+import online.longlian.app.pojo.bo.project.ProjectMemberKeysetItemBO;
 import online.longlian.app.pojo.bo.project.ProjectMemberKeysetParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectMemberKeysetResultBO;
-import online.longlian.app.pojo.bo.open.OpenCursorBO;
-import online.longlian.app.pojo.bo.open.OpenPageResultBO;
-import online.longlian.app.pojo.bo.open.OpenProjectMemberBO;
-import online.longlian.app.pojo.bo.open.OpenProjectMemberListParamsBO;
+import online.longlian.app.pojo.dto.open.OpenProjectMemberListDTO;
+import online.longlian.app.pojo.vo.open.OpenPageVO;
+import online.longlian.app.pojo.vo.open.OpenProjectMemberVO;
 import online.longlian.app.service.project.ProjectService;
 import org.springframework.stereotype.Service;
 
@@ -24,20 +26,32 @@ public class OpenProjectMemberService {
 
     private final ProjectService projectService;
 
-    public OpenPageResultBO<OpenProjectMemberBO> listProjectMembers(OpenProjectMemberListParamsBO params) {
-        OpenCursorBO cursor = params.cursor();
+    public OpenPageVO<OpenProjectMemberVO> listProjectMembers(
+            Long projectId, Long orgId, OpenProjectMemberListDTO dto) {
+        OpenCursorBO cursor = OpenQuerySupport.parseCursor(dto.getCursor());
+        int limit = OpenQuerySupport.resolveLimit(dto.getLimit());
         Long afterUserId = cursor == null ? null : cursor.afterId();
         ProjectMemberKeysetResultBO page = projectService.getProjectMembersKeyset(
-                new ProjectMemberKeysetParamsBO(params.projectId(), params.orgId(), afterUserId, params.limit()));
-        List<OpenProjectMemberBO> items = page.list().stream()
-                .map(item -> new OpenProjectMemberBO(item.userId(), item.nickname(), item.joinedAt(),
-                        item.creator(), item.completedCount(), item.lastSubmittedAt()))
+                new ProjectMemberKeysetParamsBO(projectId, orgId, afterUserId, limit));
+        List<OpenProjectMemberVO> items = page.list().stream()
+                .map(this::toVO)
                 .toList();
         if (!page.hasMore() || page.lastUserId() == null) {
-            return new OpenPageResultBO<>(items, null, false);
+            return new OpenPageVO<>(items, null, false);
         }
         // 成员按 userId 键集，游标不带时间分量
         String nextCursor = OpenCursorCodec.encode(new OpenCursorBO(page.lastUserId(), null));
-        return new OpenPageResultBO<>(items, nextCursor, true);
+        return new OpenPageVO<>(items, nextCursor, true);
+    }
+
+    private OpenProjectMemberVO toVO(ProjectMemberKeysetItemBO item) {
+        OpenProjectMemberVO vo = new OpenProjectMemberVO();
+        vo.setUserId(item.userId());
+        vo.setNickname(item.nickname());
+        vo.setJoinedAt(item.joinedAt());
+        vo.setCreator(item.creator());
+        vo.setCompletedCount(item.completedCount());
+        vo.setLastSubmittedAt(item.lastSubmittedAt());
+        return vo;
     }
 }

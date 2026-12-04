@@ -13,7 +13,8 @@ public enum InboxNotificationKind implements CodeEnum {
     TASK_ASSIGNED(3, "任务分配"),
     JOIN_APPLICATION(4, "入组申请"),
     DELETION_REQUEST(5, "删除申请"),
-    TASK_REJECTED(6, "任务打回");
+    TASK_REJECTED(6, "任务打回"),
+    PROJECT_LEADER_TRANSFERRED(7, "负责人转移");
 
     private final Integer code;
     private final String desc;

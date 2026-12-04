@@ -1,6 +1,6 @@
 package online.longlian.app.api.app;
 
-import com.alibaba.fastjson2.JSONObject;
+import com.fasterxml.jackson.databind.JsonNode;
 import io.restassured.response.Response;
 import online.longlian.app.api.BaseApiTest;
 import online.longlian.app.common.result.ResultCode;
@@ -73,10 +73,10 @@ public class TaskAssignApiTest extends BaseApiTest {
         assertThat(((Number) notification.get("kind")).intValue()).isEqualTo(3);
         assertThat(notification.get("source_id")).isEqualTo(1L);
         Map<String, Object> email = jdbcTemplate.queryForMap("SELECT * FROM outbox_message");
-        JSONObject payload = payloadOf(email);
-        assertThat(payload.getString("kind")).isEqualTo("TASK_ASSIGNED");
-        assertThat(payload.getLong("recipientUserId")).isEqualTo(2L);
-        assertThat(payload.getLong("sourceId")).isEqualTo(1L);
+        JsonNode payload = payloadOf(email);
+        assertThat(payload.get("kind").asText()).isEqualTo("TASK_ASSIGNED");
+        assertThat(payload.get("recipientUserId").asLong()).isEqualTo(2L);
+        assertThat(payload.get("sourceId").asLong()).isEqualTo(1L);
         assertThat(String.valueOf(email.get("dedupe_key"))).isEqualTo(String.valueOf(notification.get("id")));
 
         authRequest(member).get("/app/notifications").then().statusCode(200)
@@ -89,8 +89,8 @@ public class TaskAssignApiTest extends BaseApiTest {
         verify(mailUtil).send(argThat(mail -> "assignmember@example.com".equals(mail.receiver())
                 && "任务分配".equals(mail.title())
                 && mail.content().contains("已分配给你，无需手动领取。")
-                && mail.content().contains("type=TASK_ASSIGNED")
-                && mail.content().contains("taskInstanceId=1")));
+                && mail.content().contains("target=/dashboard/planning/")
+                && mail.content().contains("taskInstanceId%3D1")));
     }
 
 
@@ -203,10 +203,10 @@ public class TaskAssignApiTest extends BaseApiTest {
         return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM user_notification", Integer.class);
     }
 
-    private static JSONObject payloadOf(Map<String, Object> row) {
+    private static JsonNode payloadOf(Map<String, Object> row) {
         Object payload = row.get("payload");
         String json = payload instanceof byte[] bytes
                 ? new String(bytes, StandardCharsets.UTF_8) : String.valueOf(payload);
-        return JSONObject.parseObject(json);
+        return readJson(json);
     }
 }

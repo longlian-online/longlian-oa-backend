@@ -1,7 +1,6 @@
 package online.longlian.app.api.app;
 
-import com.alibaba.fastjson2.JSON;
-import com.alibaba.fastjson2.JSONObject;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import io.restassured.response.Response;
 import online.longlian.app.api.BaseApiTest;
@@ -192,7 +191,7 @@ public class TaskOwnerReviewApiTest extends BaseApiTest {
     void shouldAllowAssigneeToAbandonWithoutReasonEvenWhenAlsoProjectCreator(boolean projectCreator) {
         Tokens tokens = createWorkflow();
         if (projectCreator) {
-            jdbcTemplate.update("UPDATE project SET creator_id = 2 WHERE id = 1");
+            jdbcTemplate.update("UPDATE project SET creator_id = 2, leader_id = 2 WHERE id = 1");
         }
         assertCode(authRequest(tokens.worker()).body(Map.of("expectedRevision", "0"))
                 .post(path("abandon")), ResultCode.SUCCESS);
@@ -459,7 +458,7 @@ public class TaskOwnerReviewApiTest extends BaseApiTest {
                 "{\"expectedRevision\":\"0\"}", "{\"expectedRevision\":\"0\",\"reviewComment\":null}",
                 "{\"expectedRevision\":\"0\",\"reviewComment\":\"\"}",
                 "{\"expectedRevision\":\"0\",\"reviewComment\":\"  \\n\\t \"}",
-                JSON.toJSONString(Map.of("expectedRevision", "0", "reviewComment", "字".repeat(501))))
+                writeJson(Map.of("expectedRevision", "0", "reviewComment", "字".repeat(501))))
                 .map(json -> Arguments.of("reject", json));
         return Stream.concat(invalidRevisions, invalidReviewComments);
     }
@@ -847,7 +846,7 @@ public class TaskOwnerReviewApiTest extends BaseApiTest {
                 await(beforeLock);
                 jdbcTemplate.update(changedIdentity.equals("membership")
                         ? "UPDATE organization_member SET status = 0 WHERE id = 1"
-                        : "UPDATE project SET creator_id = 2 WHERE id = 1");
+                        : "UPDATE project SET creator_id = 2, leader_id = 2 WHERE id = 1");
                 disabled = snapshot();
             } finally {
                 resume.countDown();
@@ -1072,8 +1071,8 @@ public class TaskOwnerReviewApiTest extends BaseApiTest {
         jdbcTemplate.update("UPDATE organization_member SET submit_count = 4 WHERE id = 2");
         jdbcTemplate.update("INSERT INTO project_type (id, org_id, name, status, creator_id) VALUES (1, 1, '类型', 1, 1)");
         jdbcTemplate.update("INSERT INTO project "
-                + "(id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id) "
-                + "VALUES (1, 1, 1, '企划', 'owner-review', '{}', 0, '描述', 1, 1)");
+                + "(id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id, leader_id) "
+                + "VALUES (1, 1, 1, '企划', 'owner-review', '{}', 0, '描述', 1, 1, 1)");
         jdbcTemplate.update("INSERT INTO item (id, project_id, title, task_template_id, creator_id) "
                 + "VALUES (1, 1, '项目', 0, 1)");
         jdbcTemplate.update("INSERT INTO base_task (id, org_id, name, meta_schema, status, creator_id) "
@@ -1095,8 +1094,8 @@ public class TaskOwnerReviewApiTest extends BaseApiTest {
 
     private void createOtherProject() {
         jdbcTemplate.update("INSERT INTO project "
-                + "(id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id) "
-                + "VALUES (2, 1, 1, '另一企划', 'other-review', '{}', 0, '描述', 1, 1)");
+                + "(id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id, leader_id) "
+                + "VALUES (2, 1, 1, '另一企划', 'other-review', '{}', 0, '描述', 1, 1, 1)");
         jdbcTemplate.update("INSERT INTO item (id, project_id, title, task_template_id, creator_id) VALUES (2, 2, '另一项目', 0, 1)");
         jdbcTemplate.update("INSERT INTO item_task_flow (id, item_id, project_id, task_template_id, name) VALUES (2, 2, 2, 1, '另一任务流')");
         jdbcTemplate.update("INSERT INTO item_task_node "
@@ -1170,7 +1169,7 @@ public class TaskOwnerReviewApiTest extends BaseApiTest {
 
     private void assertAudit(String action, String reviewComment, String expectedRevision, String revision, int operationType) {
         List<Map<String, Object>> matching = ownerAudits().stream()
-                .filter(row -> action.equals(JSON.parseObject(row.get("request_body").toString()).getString("action")))
+                .filter(row -> action.equals(readJson(row.get("request_body").toString()).get("action").asText()))
                 .toList();
         assertThat(matching).hasSize(1);
         Map<String, Object> audit = matching.getFirst();
@@ -1178,17 +1177,17 @@ public class TaskOwnerReviewApiTest extends BaseApiTest {
         assertThat(((Number) audit.get("project_id")).longValue()).isEqualTo(1L);
         assertThat(((Number) audit.get("item_id")).longValue()).isEqualTo(1L);
         assertThat(((Number) audit.get("operation_type")).intValue()).isEqualTo(operationType);
-        JSONObject payload = JSON.parseObject(audit.get("request_body").toString());
-        assertThat(payload.getString("action")).isEqualTo(action);
-        assertThat(payload).doesNotContainKey("reason");
+        JsonNode payload = readJson(audit.get("request_body").toString());
+        assertThat(payload.get("action").asText()).isEqualTo(action);
+        assertThat(payload.has("reason")).isFalse();
         if (action.equals("OWNER_REJECT")) {
-            assertThat(payload.getString("reviewComment")).isEqualTo(reviewComment);
+            assertThat(payload.get("reviewComment").asText()).isEqualTo(reviewComment);
         } else {
-            assertThat(payload).doesNotContainKey("reviewComment");
+            assertThat(payload.has("reviewComment")).isFalse();
         }
-        assertThat(payload.getLong("assigneeId")).isEqualTo(2L);
-        assertThat(payload.getString("expectedRevision")).isEqualTo(expectedRevision);
-        assertThat(payload.getString("revision")).isEqualTo(revision);
+        assertThat(payload.get("assigneeId").asLong()).isEqualTo(2L);
+        assertThat(payload.get("expectedRevision").asText()).isEqualTo(expectedRevision);
+        assertThat(payload.get("revision").asText()).isEqualTo(revision);
     }
 
     private void pauseFirstLock(CountDownLatch beforeLock, CountDownLatch resume) {

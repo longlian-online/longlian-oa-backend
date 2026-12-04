@@ -1,13 +1,17 @@
 package online.longlian.app.service.user;
 
-import com.alibaba.fastjson2.JSON;
-import com.alibaba.fastjson2.JSONObject;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import online.longlian.common.enumeration.InboxNotificationKind;
 
 import java.util.EnumSet;
 import java.util.Set;
 
 final class NotificationKindPreference {
+
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+
     private NotificationKindPreference() {
     }
 
@@ -15,17 +19,23 @@ final class NotificationKindPreference {
         if (config == null || config.isBlank()) {
             return Set.of();
         }
-        JSONObject root = JSON.parseObject(config);
-        if (root == null) {
+        JsonNode root;
+        try {
+            root = OBJECT_MAPPER.readTree(config);
+        } catch (JsonProcessingException exception) {
             return Set.of();
         }
-        Object raw = root.get("notificationKinds");
-        if (!(raw instanceof JSONObject kinds)) {
+        if (root == null || !root.isObject()) {
+            return Set.of();
+        }
+        JsonNode kinds = root.get("notificationKinds");
+        if (kinds == null || !kinds.isObject()) {
             return Set.of();
         }
         EnumSet<InboxNotificationKind> disabled = EnumSet.noneOf(InboxNotificationKind.class);
         for (InboxNotificationKind kind : InboxNotificationKind.values()) {
-            if (Boolean.FALSE.equals(kinds.getBoolean(kind.name()))) {
+            JsonNode value = kinds.get(kind.name());
+            if (value != null && value.isBoolean() && !value.booleanValue()) {
                 disabled.add(kind);
             }
         }

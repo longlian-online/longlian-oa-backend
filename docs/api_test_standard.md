@@ -209,7 +209,22 @@ class XxxApiTest extends BaseApiTest {
 
 ---
 
-## 八、本地与 CI 运行
+## 八、并发与幂等专项测试规范
+
+涉及以下 4 类高风险逻辑时，除常规 API 测试外，必须在 `src/test/java/online/longlian/app/api/concurrency/` 或对应模块补充多线程并发测试：
+
+1. **分布式锁与加锁顺序**：如任务接取、分配、退出企划的锁竞争。
+2. **状态机互斥流转**：如并发提交与撤回、并发审批通过与驳回。
+3. **幂等防重**：如开放接口同 `X-Idempotency-Key` 并发写请求。
+4. **唯一资源或名额抢占**：如并发接取同一任务槽位或重复入组申请。
+
+编写要求：
+- 使用 `CountDownLatch` / `CyclicBarrier` + `ExecutorService` 构造 8~16 并发同步起跑，并显式设置超时时间（防止死锁无限挂起）。
+- 断言必须同时覆盖：无 HTTP 5xx 错误、成功次数与业务失败次数符合预期、数据库最终落库记录无重复或脏写。
+
+---
+
+## 九、本地与 CI 运行
 
 ```bash
 # 使用 Docker 一键运行全部单元测试 + API/Mapper 测试（与 CI 一致）
@@ -222,7 +237,7 @@ task test-docker
 
 ---
 
-## 九、相关文档
+## 十、相关文档
 
 - [单元测试规范](./unit_test.md)
 - [编码规范](./standard.md)
