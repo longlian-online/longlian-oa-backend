@@ -6,10 +6,6 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.security.OpenApiPrincipal;
-import online.longlian.app.common.util.OpenQuerySupport;
-import online.longlian.app.pojo.bo.open.OpenMyTaskBO;
-import online.longlian.app.pojo.bo.open.OpenMyTaskListParamsBO;
-import online.longlian.app.pojo.bo.open.OpenPageResultBO;
 import online.longlian.app.pojo.dto.open.OpenMyTaskListDTO;
 import online.longlian.app.pojo.vo.open.OpenMyTaskVO;
 import online.longlian.app.pojo.vo.open.OpenPageVO;
@@ -17,8 +13,6 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
 
 /**
  * 开放面我的待办查询。组织上下文全部来自密钥解出的 principal，不接受请求指定。
@@ -39,24 +33,6 @@ public class OpenMyTaskController {
     public OpenPageVO<OpenMyTaskVO> listMyTasks(
             @AuthenticationPrincipal OpenApiPrincipal principal,
             @Valid OpenMyTaskListDTO dto) {
-        OpenPageResultBO<OpenMyTaskBO> page = openMyTaskService.listMyTasks(new OpenMyTaskListParamsBO(
-                principal.userId(), principal.orgId(), dto.getBucket(),
-                OpenQuerySupport.parseCursor(dto.getCursor()),
-                OpenQuerySupport.resolveLimit(dto.getLimit())));
-        List<OpenMyTaskVO> items = page.list().stream().map(bo -> {
-            OpenMyTaskVO vo = new OpenMyTaskVO();
-            vo.setTaskInstanceId(bo.taskInstanceId());
-            vo.setNodeName(bo.nodeName());
-            vo.setItemId(bo.itemId());
-            vo.setItemTitle(bo.itemTitle());
-            vo.setProjectId(bo.projectId());
-            vo.setProjectName(bo.projectName());
-            vo.setTaskStatus(bo.taskStatus());
-            vo.setRevision(bo.revision());
-            vo.setClaimedAt(bo.claimedAt());
-            vo.setBucket(bo.bucket());
-            return vo;
-        }).toList();
-        return new OpenPageVO<>(items, page.nextCursor(), page.hasMore());
+        return openMyTaskService.listMyTasks(principal.userId(), principal.orgId(), dto);
     }
 }

@@ -630,7 +630,7 @@ class ProjectServiceTest {
     }
 
     @Test
-    void getProjectList_searchUsesDatabasePaginationAndOnlyReordersReturnedMetadata() {
+    void getProjectList_searchUsesDatabasePaginationAndOnlyReordersReturnedMetadata() throws Exception {
         String original = "{\"tags\":[{\"key\":\"author\",\"value\":\"山田\"},{\"key\":\"series\",\"value\":\"星海\"}]}";
         Project project = Project.builder().id(1L).metadata(original).build();
         ProjectSearchResultBO row = new ProjectSearchResultBO();
@@ -650,8 +650,9 @@ class ProjectServiceTest {
         assertThat(searchCaptor.getValue().getOrgId()).isEqualTo(7L);
         assertThat(searchCaptor.getValue().getKeyword()).isEqualTo("星海");
         assertThat(result.getTotal()).isEqualTo(12);
-        assertThat(com.alibaba.fastjson2.JSON.parseObject(result.getList().getFirst().getMetadata())
-                .getJSONArray("tags").getJSONObject(0).getString("key")).isEqualTo("series");
+        assertThat(new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree(result.getList().getFirst().getMetadata())
+                .get("tags").get(0).get("key").asText()).isEqualTo("series");
         assertThat(project.getMetadata()).isEqualTo(original);
         verify(projectMapper, never()).selectPage(any(), any());
     }

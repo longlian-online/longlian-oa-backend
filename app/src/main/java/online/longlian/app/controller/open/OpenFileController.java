@@ -8,12 +8,9 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.security.OpenApiPrincipal;
 import online.longlian.app.common.util.OpenIdempotencySupport;
-import online.longlian.app.pojo.bo.open.IdempotencyCheckParamsBO;
-import online.longlian.app.pojo.bo.open.OpenFileCreateParamsBO;
-import online.longlian.app.pojo.bo.open.OpenFileCreateResultBO;
-import online.longlian.app.pojo.dto.open.OpenFileCreateDTO;
-import online.longlian.app.pojo.vo.open.OpenFileCreateVO;
 import online.longlian.app.infra.idempotency.OpenWriteCommandService;
+import online.longlian.app.pojo.bo.open.IdempotencyCheckParamsBO;
+import online.longlian.app.pojo.dto.open.OpenFileCreateDTO;
 import online.longlian.common.enumeration.IdempotencySource;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -45,17 +42,7 @@ public class OpenFileController {
                                @Valid @RequestBody OpenFileCreateDTO dto) {
         IdempotencyCheckParamsBO checkParams =
                 OpenIdempotencySupport.buildParams(request, IdempotencySource.OPEN_API, principal.keyId());
-        return openWriteCommandService.execute(checkParams, () -> toVO(openFileService.createUpload(
-                new OpenFileCreateParamsBO(principal.userId(), principal.orgId(),
-                        dto.getFileName(), dto.getFileExt(), dto.getFileSize(), dto.getFileMime()))));
-    }
-
-    private OpenFileCreateVO toVO(OpenFileCreateResultBO bo) {
-        OpenFileCreateVO vo = new OpenFileCreateVO();
-        vo.setFileId(bo.fileId());
-        vo.setUploadUrl(bo.uploadUrl());
-        vo.setStorageType(bo.storageType());
-        vo.setContentDisposition(bo.contentDisposition());
-        return vo;
+        return openWriteCommandService.execute(checkParams,
+                () -> openFileService.createUpload(principal.userId(), principal.orgId(), dto));
     }
 }

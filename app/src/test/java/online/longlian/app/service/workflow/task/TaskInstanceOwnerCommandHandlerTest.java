@@ -77,7 +77,8 @@ class TaskInstanceOwnerCommandHandlerTest {
         handler = new TaskInstanceCommandHandler(taskInstanceMapper, taskSubmissionMapper,
                 itemTaskNodeMapper,
                 memberSubmissionStatisticsService, Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC),
-                new TaskFormService(), resourceService);
+                new TaskFormService(), resourceService,
+                online.longlian.app.common.config.JacksonConfig.createObjectMapper());
     }
 
     @Test

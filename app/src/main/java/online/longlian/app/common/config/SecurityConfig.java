@@ -6,19 +6,14 @@ import online.longlian.app.common.constants.SecurityConstants;
 import online.longlian.app.common.filter.JwtAuthenticationFilter;
 import online.longlian.app.common.filter.TraceIdFilter;
 import online.longlian.app.common.constants.OpenApiConstants;
-import online.longlian.app.common.security.EmailCodeAuthenticationProvider;
-import online.longlian.app.common.security.MyUsernamePasswordAuthenticationProvider;
 import online.longlian.app.common.security.AdminUserDetails;
-import online.longlian.app.common.security.UserDetailsServiceImpl;
 import online.longlian.app.common.filter.OpenApiKeyAuthFilter;
 import online.longlian.app.common.filter.OpenApiRequestBodyCachingFilter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
-import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.Customizer;
-import org.springframework.security.config.annotation.authentication.builders.AuthenticationManagerBuilder;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -41,9 +36,6 @@ public class SecurityConfig {
     private final AuthenticationEntryPoint authenticationEntryPoint;
     private final AccessDeniedHandler accessDeniedHandler;
     private final TraceIdFilter traceIdFilter;
-    private final MyUsernamePasswordAuthenticationProvider emailPasswordProvider;
-    private final EmailCodeAuthenticationProvider emailCodeProvider;
-    private final UserDetailsServiceImpl userDetailsService;
 
     /** 与 application-*.yml 中 springdoc 开关对齐：仅开启时放行文档路径。 */
     @Value("${springdoc.api-docs.enabled:false}")
@@ -88,16 +80,6 @@ public class SecurityConfig {
                 .addFilterBefore(openApiRequestBodyCachingFilter, OpenApiKeyAuthFilter.class);
 
         return http.build();
-    }
-
-    @Bean
-    public AuthenticationManager authenticationManager(HttpSecurity http) throws Exception {
-        AuthenticationManagerBuilder builder = http.getSharedObject(AuthenticationManagerBuilder.class);
-        builder.userDetailsService(userDetailsService);
-        // 加入自定义的两个认证提供者
-        builder.authenticationProvider(emailPasswordProvider);
-        builder.authenticationProvider(emailCodeProvider);
-        return builder.build();
     }
 
 }

@@ -1,14 +1,13 @@
 package online.longlian.app.pojo.vo.app;
 
-import com.alibaba.fastjson2.JSONWriter;
-import com.alibaba.fastjson2.annotation.JSONType;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 
 @Data
 @AllArgsConstructor
-@JSONType(serializeFeatures = JSONWriter.Feature.WriteNulls)
+@JsonInclude(JsonInclude.Include.ALWAYS)
 @Schema(description = "当前产品版本")
 public class ProductReleaseCurrentVO {
 

@@ -5,14 +5,13 @@ import online.longlian.app.pojo.bo.workflow.task.TaskClaimResultBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskInstanceAbandonParamsBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskInstanceOperateParamsBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskInstanceSubmitParamsBO;
-import online.longlian.app.pojo.bo.open.OpenTaskAbandonParamsBO;
-import online.longlian.app.pojo.bo.open.OpenTaskClaimParamsBO;
-import online.longlian.app.pojo.bo.open.OpenTaskClaimResultBO;
-import online.longlian.app.pojo.bo.open.OpenTaskSubmitParamsBO;
-import online.longlian.app.pojo.bo.open.OpenTaskSubmitResultBO;
+import online.longlian.app.pojo.vo.open.OpenTaskClaimVO;
+import online.longlian.app.pojo.vo.open.OpenTaskSubmitVO;
 import online.longlian.app.service.workflow.task.TaskInstanceReadSupport;
 import online.longlian.app.service.workflow.task.TaskInstanceService;
 import org.springframework.stereotype.Service;
+
+import java.util.Map;
 
 /**
  * 开放面任务流转（/open/v1/tasks/{instanceId}/claim|abandon|submit）。
@@ -26,38 +25,42 @@ public class OpenTaskCommandService {
     private final TaskInstanceService taskInstanceService;
     private final TaskInstanceReadSupport taskInstanceReadSupport;
 
-    public OpenTaskClaimResultBO claimTask(OpenTaskClaimParamsBO params) {
-        taskInstanceReadSupport.requireOrgVisibleInstance(params.instanceId(), params.orgId());
+    public OpenTaskClaimVO claimTask(Long instanceId, Long userId, Long orgId) {
+        taskInstanceReadSupport.requireOrgVisibleInstance(instanceId, orgId);
         TaskClaimResultBO result = taskInstanceService.claimTask(
                 TaskInstanceOperateParamsBO.builder()
-                        .instanceId(params.instanceId())
-                        .userId(params.userId())
-                        .orgId(params.orgId())
+                        .instanceId(instanceId)
+                        .userId(userId)
+                        .orgId(orgId)
                         .build());
-        return new OpenTaskClaimResultBO(result.isAutoJoinedProject());
+        OpenTaskClaimVO vo = new OpenTaskClaimVO();
+        vo.setAutoJoinedProject(result.isAutoJoinedProject());
+        return vo;
     }
 
-    public void abandonTask(OpenTaskAbandonParamsBO params) {
-        taskInstanceReadSupport.requireOrgVisibleInstance(params.instanceId(), params.orgId());
+    public void abandonTask(Long instanceId, Long userId, Long orgId, Long expectedRevision) {
+        taskInstanceReadSupport.requireOrgVisibleInstance(instanceId, orgId);
         taskInstanceService.abandonTask(
                 TaskInstanceAbandonParamsBO.builder()
-                        .instanceId(params.instanceId())
-                        .userId(params.userId())
-                        .orgId(params.orgId())
-                        .expectedRevision(params.expectedRevision().toString())
+                        .instanceId(instanceId)
+                        .userId(userId)
+                        .orgId(orgId)
+                        .expectedRevision(expectedRevision.toString())
                         .build());
     }
 
-    public OpenTaskSubmitResultBO submitTask(OpenTaskSubmitParamsBO params) {
-        taskInstanceReadSupport.requireOrgVisibleInstance(params.instanceId(), params.orgId());
+    public OpenTaskSubmitVO submitTask(Long instanceId, Long userId, Long orgId, Map<String, Object> values) {
+        taskInstanceReadSupport.requireOrgVisibleInstance(instanceId, orgId);
         taskInstanceService.submitTask(
                 TaskInstanceSubmitParamsBO.builder()
-                        .instanceId(params.instanceId())
-                        .userId(params.userId())
-                        .orgId(params.orgId())
-                        .values(params.values())
+                        .instanceId(instanceId)
+                        .userId(userId)
+                        .orgId(orgId)
+                        .values(values)
                         .build());
-        int versionNo = taskInstanceReadSupport.requireLatestSubmissionVersionNoForUpdate(params.instanceId());
-        return new OpenTaskSubmitResultBO(versionNo);
+        int versionNo = taskInstanceReadSupport.requireLatestSubmissionVersionNoForUpdate(instanceId);
+        OpenTaskSubmitVO vo = new OpenTaskSubmitVO();
+        vo.setVersionNo(versionNo);
+        return vo;
     }
 }

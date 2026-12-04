@@ -1,9 +1,11 @@
 package online.longlian.app.service.project;
 
-import com.alibaba.fastjson2.JSON;
-import com.alibaba.fastjson2.JSONArray;
-import com.alibaba.fastjson2.JSONObject;
-import com.alibaba.fastjson2.JSONWriter;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.houbb.opencc4j.util.ZhConverterUtil;
 import online.longlian.app.pojo.bo.project.ProjectListParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectSearchParamsBO;
@@ -13,6 +15,10 @@ import java.util.List;
 import java.util.Set;
 
 public final class ProjectSearchSupport {
+
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private static final TypeReference<List<String>> STRING_LIST_TYPE = new TypeReference<>() {
+    };
 
     private ProjectSearchSupport() {
     }
@@ -43,28 +49,35 @@ public final class ProjectSearchSupport {
     }
 
     public static String prioritizeMetadata(String metadata, String matchedPaths) {
-        List<String> paths = JSON.parseArray(matchedPaths, String.class);
-        if (paths.isEmpty()) {
+        if (metadata == null || matchedPaths == null || matchedPaths.isBlank()) {
             return metadata;
         }
-        JSONObject object = JSON.parseObject(metadata);
-        if (!(object.get("tags") instanceof JSONArray tags)) {
-            return metadata;
-        }
-        Set<String> matched = new LinkedHashSet<>(paths);
-        JSONArray ordered = new JSONArray();
-        for (int i = 0; i < tags.size(); i++) {
-            if (matchesTag(matched, i)) {
-                ordered.add(tags.get(i));
+        try {
+            List<String> paths = OBJECT_MAPPER.readValue(matchedPaths, STRING_LIST_TYPE);
+            if (paths == null || paths.isEmpty()) {
+                return metadata;
             }
-        }
-        for (int i = 0; i < tags.size(); i++) {
-            if (!matchesTag(matched, i)) {
-                ordered.add(tags.get(i));
+            JsonNode root = OBJECT_MAPPER.readTree(metadata);
+            if (!(root instanceof ObjectNode object) || !(object.get("tags") instanceof ArrayNode tags)) {
+                return metadata;
             }
+            Set<String> matched = new LinkedHashSet<>(paths);
+            ArrayNode ordered = OBJECT_MAPPER.createArrayNode();
+            for (int i = 0; i < tags.size(); i++) {
+                if (matchesTag(matched, i)) {
+                    ordered.add(tags.get(i));
+                }
+            }
+            for (int i = 0; i < tags.size(); i++) {
+                if (!matchesTag(matched, i)) {
+                    ordered.add(tags.get(i));
+                }
+            }
+            object.set("tags", ordered);
+            return OBJECT_MAPPER.writeValueAsString(object);
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("企划搜索元数据解析失败", exception);
         }
-        object.put("tags", ordered);
-        return JSON.toJSONString(object, JSONWriter.Feature.WriteNulls);
     }
 
     private static boolean matchesTag(Set<String> matched, int index) {

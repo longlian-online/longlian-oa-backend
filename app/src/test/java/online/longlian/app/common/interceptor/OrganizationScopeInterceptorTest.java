@@ -1,7 +1,9 @@
 package online.longlian.app.common.interceptor;
 
-import com.alibaba.fastjson2.JSON;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import online.longlian.app.common.annotation.UserSession;
+import online.longlian.app.common.config.JacksonConfig;
 import online.longlian.app.common.enumeration.OrganizationDeclaration;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.metrics.ApiResultMetrics;
@@ -40,6 +42,7 @@ class OrganizationScopeInterceptorTest {
     @Mock
     private OrganizationMembershipService organizationMembershipService;
 
+    private final ObjectMapper objectMapper = JacksonConfig.createObjectMapper();
     private OrganizationScopeInterceptor interceptor;
     private ResultMetricCapture capture;
     private MockHttpServletRequest request;
@@ -48,7 +51,7 @@ class OrganizationScopeInterceptorTest {
     @BeforeEach
     void setUp() {
         capture = ResultMetricCapture.open();
-        interceptor = new OrganizationScopeInterceptor(organizationMembershipService, capture.metrics());
+        interceptor = new OrganizationScopeInterceptor(organizationMembershipService, capture.metrics(), objectMapper);
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
         SecurityContextHolder.clearContext();
@@ -102,7 +105,7 @@ class OrganizationScopeInterceptorTest {
         assertThat(interceptor.preHandle(request, response, handler("required", SessionContext.class))).isFalse();
 
         verifyNoInteractions(organizationMembershipService);
-        assertThat(JSON.parseObject(response.getContentAsString()).getIntValue("code"))
+        assertThat(readBody().get("code").asInt())
                 .isEqualTo(ResultCode.OPERATION_FAIL.getCode());
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
         assertThat(capture.count(ResultCode.OPERATION_FAIL.getCode(), ApiResultMetrics.UNMATCHED_ROUTE)).isEqualTo(1);
@@ -145,7 +148,7 @@ class OrganizationScopeInterceptorTest {
 
             assertThat(interceptor.preHandle(request, response, handler("required", SessionContext.class))).isFalse();
             assertThat(response.getStatus()).isEqualTo(200);
-            assertThat(JSON.parseObject(response.getContentAsString()).getIntValue("code"))
+            assertThat(readBody().get("code").asInt())
                     .isEqualTo(ResultCode.OPERATION_FAIL.getCode());
         }
         verifyNoInteractions(organizationMembershipService);
@@ -161,7 +164,7 @@ class OrganizationScopeInterceptorTest {
         assertThat(interceptor.preHandle(request, response, handler("required", SessionContext.class))).isFalse();
 
         assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(JSON.parseObject(response.getContentAsString()).getIntValue("code"))
+        assertThat(readBody().get("code").asInt())
                 .isEqualTo(ResultCode.OPERATION_FAIL.getCode());
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
     }
@@ -175,7 +178,7 @@ class OrganizationScopeInterceptorTest {
 
         assertThat(interceptor.preHandle(request, response, handler("required", SessionContext.class))).isFalse();
 
-        assertThat(JSON.parseObject(response.getContentAsString()).getIntValue("code"))
+        assertThat(readBody().get("code").asInt())
                 .isEqualTo(ResultCode.OPERATION_FAIL.getCode());
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
     }
@@ -189,7 +192,7 @@ class OrganizationScopeInterceptorTest {
 
         assertThat(interceptor.preHandle(request, response, handler("required", SessionContext.class))).isFalse();
 
-        assertThat(JSON.parseObject(response.getContentAsString()).getIntValue("code"))
+        assertThat(readBody().get("code").asInt())
                 .isEqualTo(ResultCode.FAIL.getCode());
         assertThat(capture.count(ResultCode.FAIL.getCode(), ApiResultMetrics.UNMATCHED_ROUTE)).isEqualTo(1);
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
@@ -203,7 +206,7 @@ class OrganizationScopeInterceptorTest {
         assertThat(interceptor.preHandle(request, response, handler("required", SessionContext.class))).isFalse();
 
         verifyNoInteractions(organizationMembershipService);
-        assertThat(JSON.parseObject(response.getContentAsString()).getIntValue("code"))
+        assertThat(readBody().get("code").asInt())
                 .isEqualTo(ResultCode.OPERATION_FAIL.getCode());
     }
 
@@ -227,7 +230,7 @@ class OrganizationScopeInterceptorTest {
         assertThat(interceptor.preHandle(request, response, handler("duplicate", SessionContext.class))).isFalse();
 
         verifyNoInteractions(organizationMembershipService);
-        assertThat(JSON.parseObject(response.getContentAsString()).getString("msg")).contains("组织声明重复");
+        assertThat(readBody().get("msg").asText()).contains("组织声明重复");
     }
 
     @Test
@@ -247,7 +250,14 @@ class OrganizationScopeInterceptorTest {
 
         verifyNoInteractions(organizationMembershipService);
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
-        assertThat(JSON.parseObject(response.getContentAsString()).getString("msg")).contains("组织不能为空");
+        assertThat(readBody().get("msg").asText()).contains("组织不能为空");
+    }
+
+    private JsonNode readBody() throws Exception {
+        JsonNode body = objectMapper.readTree(response.getContentAsString());
+        assertThat(body.has("data")).isTrue();
+        assertThat(body.get("data").isNull()).isTrue();
+        return body;
     }
 
     private void authenticateUser() {

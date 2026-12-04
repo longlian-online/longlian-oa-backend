@@ -36,7 +36,7 @@ jobs:
             - Spring Boot 3.3.5 / Java 21 / MyBatis Plus 3.5.15 / Spring Security + JWT
             - 分层：Controller → Service(interface) → ServiceImpl → Mapper(interface) → XML
             - 约定：请求体用 DTO、响应体用 VO，禁止直接暴露 Entity；异常统一经 AppException + GlobalExceptionHandler
-            - 基础设施：Redis 缓存、Druid 连接池、腾讯云 COS 文件存储、虚拟线程异步、OpenTelemetry 链路追踪
+            - 基础设施：Redis 缓存、HikariCP 连接池、腾讯云 COS 文件存储、虚拟线程异步、OpenTelemetry 链路追踪
             - 仓库结构详见 AGENTS.md
 
             ## 判断策略

@@ -225,7 +225,7 @@ Secret 名称带内容哈希：配置一变 → 新 Secret → 应用自动滚�
   1. 存储改 COS（推荐）：修改配置并删除 `base/storage.yaml` 与
      `base/deployment.yaml` 的 storage 卷引用，然后上调 `replicas`；
   2. PVC 改 ReadWriteMany（NFS / 云厂商 RWX），再上调 `replicas`。
-- 多副本前提：`longlian.cache.type=redis`（集群内 Redis 已满足）。
+- 多副本前提：会话、验证码与分布式锁等共享状态依赖集群内 Redis（`spring.data.redis.*` 已满足）。
 
 ## 数据库日常运维
 

@@ -1,0 +1,75 @@
+# 零配置黑盒 E2E 运行环境（使用真实 devops/Dockerfile 镜像）
+#
+# 一键运行：
+#   docker compose -p longlian-e2e -f devops/docker-compose.e2e.yml up --build -d
+#   python3 devops/e2e/blackbox-e2e.py --base-url http://127.0.0.1:18080
+#   docker compose -p longlian-e2e -f devops/docker-compose.e2e.yml down -v
+
+services:
+  mariadb-e2e:
+    image: mariadb:10.11.19
+    environment:
+      MARIADB_ROOT_PASSWORD: dev
+      MARIADB_DATABASE: longlian_oa_dev
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_520_ci
+      - --default-time-zone=+08:00
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      timeout: 5s
+      retries: 15
+      start_period: 15s
+    tmpfs: /var/lib/mysql
+
+  redis-e2e:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+      start_period: 5s
+
+  migrate-e2e:
+    build:
+      context: ../
+      dockerfile: devops/Dockerfile.migration
+    restart: "no"
+    command: ["dev", "apply"]
+    environment:
+      DB_URL: maria://root:dev@mariadb-e2e:3306/longlian_oa_dev
+      SEED_FILE: /app/db/seed/dev_data.sql
+    volumes:
+      - ../db:/app/db:ro
+    depends_on:
+      mariadb-e2e:
+        condition: service_healthy
+
+  app-e2e:
+    build:
+      context: ../
+      dockerfile: devops/Dockerfile
+    volumes:
+      - ../app/src/main/resources/application.yml.example:/app/config/application.yml:ro
+      - ../app/src/main/resources/application-dev.yml:/app/config/application-dev.yml:ro
+    environment:
+      SPRING_CONFIG_ADDITIONAL_LOCATION: file:/app/config/
+      SPRING_PROFILES_ACTIVE: dev
+      SPRING_DATASOURCE_URL: jdbc:mariadb://mariadb-e2e:3306/longlian_oa_dev?sslMode=disable&timezone=+08:00
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: dev
+      SPRING_DATA_REDIS_HOST: redis-e2e
+      SPRING_DATA_REDIS_PORT: "6379"
+      STORAGE_TYPE: local
+      STORAGE_LOCAL_DIRECTORY: /app/data/storage
+      LONGLIAN_SERVER_URL: http://127.0.0.1:18080
+    ports:
+      - "18080:8080"
+    depends_on:
+      migrate-e2e:
+        condition: service_completed_successfully
+      redis-e2e:
+        condition: service_healthy
