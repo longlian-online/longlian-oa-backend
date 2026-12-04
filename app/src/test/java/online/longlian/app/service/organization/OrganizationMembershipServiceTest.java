@@ -3,10 +3,13 @@ package online.longlian.app.service.organization;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import online.longlian.app.common.exception.AppException;
+import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.mapper.OrganizationMapper;
 import online.longlian.app.mapper.OrganizationMemberMapper;
 import online.longlian.app.mapper.UserMapper;
 import online.longlian.app.pojo.bo.common.OrganizationMemberDetailsResultBO;
+import online.longlian.app.pojo.bo.organization.MyOrgProfileResultBO;
+import online.longlian.app.pojo.bo.organization.UpdateMyOrgProfileParamsBO;
 import online.longlian.app.pojo.entity.Organization;
 import online.longlian.app.pojo.entity.OrganizationMember;
 import online.longlian.app.pojo.entity.User;
@@ -21,7 +24,12 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.lang.reflect.Field;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -43,12 +51,78 @@ class OrganizationMembershipServiceTest {
     @Mock
     private UserMapper userMapper;
 
+    private static final Clock FIXED_CLOCK = Clock.fixed(Instant.parse("2026-12-04T00:00:00Z"), ZoneOffset.UTC);
+
     private OrganizationMembershipService service;
 
     @BeforeEach
     void setUp() {
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), OrganizationMember.class);
-        service = new OrganizationMembershipService(organizationMapper, organizationMemberMapper, userMapper);
+        service = new OrganizationMembershipService(organizationMapper, organizationMemberMapper, userMapper, FIXED_CLOCK);
+    }
+
+    @Test
+    void shouldGetMyOrgProfile() {
+        LocalDateTime joinedAt = LocalDateTime.of(2026, 1, 1, 10, 0);
+        when(organizationMapper.selectById(10L)).thenReturn(enabledOrg(10L));
+        OrganizationMember member = OrganizationMember.builder()
+                .id(100L).orgId(10L).userId(1L).orgRole("ORG_USER")
+                .staffName("星野").joinedAt(joinedAt).status(Status.ENABLED)
+                .build();
+        when(organizationMemberMapper.selectOne(any())).thenReturn(member);
+
+        MyOrgProfileResultBO profile = service.getMyOrgProfile(1L, 10L);
+
+        assertThat(profile.getMemberId()).isEqualTo(100L);
+        assertThat(profile.getOrgId()).isEqualTo(10L);
+        assertThat(profile.getOrgRole()).isEqualTo("ORG_USER");
+        assertThat(profile.getStaffName()).isEqualTo("星野");
+        assertThat(profile.getJoinedAt()).isEqualTo(joinedAt);
+    }
+
+    @Test
+    void shouldTrimAndClearMyOrgProfileStaffName() {
+        when(organizationMapper.selectById(10L)).thenReturn(enabledOrg(10L));
+        OrganizationMember member = member(100L, 10L, Status.ENABLED, "ORG_USER");
+        when(organizationMemberMapper.selectOne(any())).thenReturn(member);
+
+        service.updateMyOrgProfile(UpdateMyOrgProfileParamsBO.builder()
+                .userId(1L).orgId(10L).staffName("  小樱  ").build());
+        verify(organizationMemberMapper).updateStaffName(100L, "小樱", LocalDateTime.now(FIXED_CLOCK));
+
+        service.updateMyOrgProfile(UpdateMyOrgProfileParamsBO.builder()
+                .userId(1L).orgId(10L).staffName("   ").build());
+        verify(organizationMemberMapper).updateStaffName(100L, null, LocalDateTime.now(FIXED_CLOCK));
+    }
+
+    @Test
+    void shouldRejectTooLongStaffName() {
+        when(organizationMapper.selectById(10L)).thenReturn(enabledOrg(10L));
+        when(organizationMemberMapper.selectOne(any())).thenReturn(member(100L, 10L, Status.ENABLED, "ORG_USER"));
+
+        assertThatThrownBy(() -> service.updateMyOrgProfile(UpdateMyOrgProfileParamsBO.builder()
+                .userId(1L).orgId(10L).staffName("名".repeat(51)).build()))
+                .isInstanceOf(AppException.class)
+                .extracting("code")
+                .isEqualTo(ResultCode.PARAM_ERROR.getCode());
+    }
+
+    @Test
+    void shouldBatchGetStaffNameMap() {
+        assertThat(service.getStaffNameMap(10L, List.of())).isEmpty();
+        verifyNoInteractions(organizationMemberMapper);
+
+        when(organizationMemberMapper.selectStaffNamesByOrgIdAndUserIds(10L, List.of(1L, 2L)))
+                .thenReturn(List.of(
+                        OrganizationMember.builder().userId(1L).staffName("署名A").build(),
+                        OrganizationMember.builder().userId(2L).staffName(null).build()));
+
+        Map<Long, String> map = service.getStaffNameMap(10L, List.of(1L, 2L));
+        assertThat(map).containsExactlyEntriesOf(Map.of(1L, "署名A"));
+
+        when(organizationMemberMapper.selectStaffNamesByOrgIdAndUserIds(10L, List.of(3L)))
+                .thenReturn(List.of());
+        assertThat(service.getStaffNameMap(10L, List.of(3L))).isEmpty();
     }
 
     /** 空 ID 列表不触发成员和用户查询。 */

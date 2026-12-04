@@ -208,6 +208,7 @@ CREATE TABLE `organization_member` (
   `org_id` bigint NOT NULL COMMENT "组织ID",
   `user_id` bigint NOT NULL COMMENT "用户ID",
   `org_role` varchar(20) NOT NULL DEFAULT "ORG_USER" COMMENT "组织内角色：ORG_OWNER/ORG_ADMIN/ORG_USER",
+  `staff_name` varchar(50) NULL COMMENT "组织内 Staff 署名（为空时名单回退系统昵称）",
   `joined_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT "入组时间",
   `last_submitted_at` datetime NULL COMMENT "上次提交任务时间",
   `submit_count` int NOT NULL DEFAULT 0 COMMENT "任务提交总数",
@@ -244,6 +245,29 @@ CREATE TABLE `organization_preset_field` (
   PRIMARY KEY (`id`),
   INDEX `idx_org_preset_field_org` (`org_id`)
 ) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "组织预置表单字段表";
+-- Create "organization_staff_template" table
+CREATE TABLE `organization_staff_template` (
+  `id` bigint NOT NULL COMMENT "Staff 名单模板ID",
+  `org_id` bigint NOT NULL COMMENT "所属组织ID",
+  `name` varchar(50) NOT NULL COMMENT "模板名称",
+  `description` varchar(200) NULL DEFAULT "" COMMENT "模板描述",
+  `group_mode` varchar(32) NOT NULL DEFAULT "BY_TASK_NAME" COMMENT "分组模式：BY_TASK_NAME/BY_STAGE/BY_MEMBER",
+  `name_source` varchar(32) NOT NULL DEFAULT "STAFF_NAME_FALLBACK_NICKNAME" COMMENT "署名来源：STAFF_NAME_FALLBACK_NICKNAME/NICKNAME_ONLY",
+  `include_scope` varchar(32) NOT NULL DEFAULT "ALL_CLAIMED" COMMENT "纳入范围：ALL_CLAIMED/COMPLETED_ONLY",
+  `header_template` varchar(1000) NULL DEFAULT "" COMMENT "头部模板",
+  `item_template` varchar(500) NOT NULL COMMENT "条目模板",
+  `footer_template` varchar(1000) NULL DEFAULT "" COMMENT "尾部模板",
+  `member_separator` varchar(32) NOT NULL DEFAULT "、" COMMENT "成员分隔符",
+  `item_separator` varchar(32) NOT NULL DEFAULT "\n\n" COMMENT "条目分隔符",
+  `is_default` tinyint NOT NULL DEFAULT 0 COMMENT "是否默认模板：1-是，0-否",
+  `priority` int NOT NULL DEFAULT 0 COMMENT "排序优先级，越大越靠前",
+  `creator_id` bigint NOT NULL COMMENT "创建人ID",
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted_at` datetime NULL,
+  PRIMARY KEY (`id`),
+  INDEX `idx_org_staff_template_org` (`org_id`, `deleted_at`, `priority`, `id`)
+) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "组织自定义 Staff 名单模板表";
 -- Create "outbox_message" table
 CREATE TABLE `outbox_message` (
   `id` bigint NOT NULL COMMENT "消息ID",

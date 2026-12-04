@@ -37,6 +37,9 @@ public class ItemTaskInstanceVO {
     @Schema(description = "接取人昵称")
     private String assigneeNickname;
 
+    @Schema(description = "接取人在当前组织的 Staff 署名，未设置时为 null")
+    private String assigneeStaffName;
+
     @Schema(description = "接取人头像URL")
     private String assigneeAvatarUrl;
 

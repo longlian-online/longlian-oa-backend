@@ -181,7 +181,7 @@ class TaskInstanceServiceTest {
         when(taskInstanceMapper.selectList(any())).thenReturn(List.of(instance));
         ItemTaskNode node = ItemTaskNode.builder().id(5L).build();
         when(itemTaskNodeMapper.selectBatchIds(anyList())).thenReturn(List.of(node));
-        when(taskInstanceAssembler.assembleInstances(anyList(), anyMap())).thenReturn(List.of(new ItemTaskInstanceResultBO()));
+        when(taskInstanceAssembler.assembleInstances(eq(10L), anyList(), anyMap())).thenReturn(List.of(new ItemTaskInstanceResultBO()));
 
         List<ItemTaskInstanceResultBO> result = service.listItemTaskInstances(params);
 

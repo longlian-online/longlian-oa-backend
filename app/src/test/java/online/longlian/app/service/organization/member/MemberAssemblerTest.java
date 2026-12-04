@@ -54,7 +54,7 @@ class MemberAssemblerTest {
     @Test
     void assembleMembers_withMembers_returnsAssembled() {
         OrganizationMember member = OrganizationMember.builder()
-                .id(1L).userId(10L).orgId(100L).orgRole("org_user")
+                .id(1L).userId(10L).orgId(100L).orgRole("org_user").staffName("爱丽丝")
                 .joinedAt(LocalDateTime.now()).submitCount(5).status(Status.ENABLED)
                 .build();
         User user = User.builder().id(10L).nickname("Alice").username("alice").avatarFileId(200L).build();
@@ -69,6 +69,7 @@ class MemberAssemblerTest {
 
         assertThat(result).hasSize(1);
         assertThat(result.get(0).getNickname()).isEqualTo("Alice");
+        assertThat(result.get(0).getStaffName()).isEqualTo("爱丽丝");
         assertThat(result.get(0).getAvatarUrl()).isEqualTo("https://cdn/avatar.png?eo-img.resize=w/64/h/64");
         assertThat(result.get(0).getSubmitCount()).isEqualTo(5);
         assertThat(result.get(0).getClaimedTaskCount()).isEqualTo(2);

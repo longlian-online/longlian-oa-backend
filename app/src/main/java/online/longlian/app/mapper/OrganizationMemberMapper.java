@@ -1,8 +1,15 @@
 package online.longlian.app.mapper;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import online.longlian.app.pojo.entity.OrganizationMember;
 import org.apache.ibatis.annotations.Mapper;
+
+import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
 
 /**
  * <p>
@@ -10,9 +17,25 @@ import org.apache.ibatis.annotations.Mapper;
  * </p>
  *
  * @author longlian
- * @since 2026-03-17
+ * @since
  */
 @Mapper
 public interface OrganizationMemberMapper extends BaseMapper<OrganizationMember> {
 
+    default int updateStaffName(Long memberId, String staffName, LocalDateTime updatedAt) {
+        return update(null, new LambdaUpdateWrapper<OrganizationMember>()
+                .eq(OrganizationMember::getId, memberId)
+                .set(OrganizationMember::getStaffName, staffName)
+                .set(OrganizationMember::getUpdatedAt, updatedAt));
+    }
+
+    default List<OrganizationMember> selectStaffNamesByOrgIdAndUserIds(Long orgId, Collection<Long> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+        return selectList(new LambdaQueryWrapper<OrganizationMember>()
+                .select(OrganizationMember::getUserId, OrganizationMember::getStaffName)
+                .eq(OrganizationMember::getOrgId, orgId)
+                .in(OrganizationMember::getUserId, userIds));
+    }
 }
