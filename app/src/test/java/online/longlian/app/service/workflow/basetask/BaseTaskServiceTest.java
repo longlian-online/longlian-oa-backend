@@ -82,14 +82,45 @@ class BaseTaskServiceTest {
                 .orgId(2L)
                 .name("翻译")
                 .icon("Languages")
+                .color("blue")
                 .description("说明")
                 .metaSchema("[{\"key\":\"secret\"}]")
                 .status(Status.ENABLED)
                 .build()));
 
         assertThat(service.listEnabledOptions(2L)).containsExactly(
-                new BaseTaskOptionResultBO(7L, "翻译", "Languages", "说明", Status.ENABLED));
+                new BaseTaskOptionResultBO(7L, "翻译", "Languages", "blue", "说明", Status.ENABLED));
         verifyNoInteractions(itemTaskNodeMapper, taskTemplateNodeMapper, baseTaskAssembler);
+    }
+
+    @Test
+    void createBaseTask_invalidColor_rejectsWithoutInserting() {
+        var params = online.longlian.app.pojo.bo.workflow.basetask.BaseTaskCreateParamsBO.builder()
+                .orgId(1L)
+                .creatorId(2L)
+                .name("翻译")
+                .color("magenta")
+                .submitFields(List.of())
+                .build();
+        assertThatThrownBy(() -> service.createBaseTask(params))
+                .isInstanceOfSatisfying(AppException.class,
+                        error -> assertThat(error.getCode()).isEqualTo(ResultCode.PARAM_ERROR.getCode()));
+        verify(baseTaskMapper, never()).insert(any(BaseTask.class));
+    }
+
+    @Test
+    void createBaseTask_normalizesColorAndAllowsNull() {
+        var params = online.longlian.app.pojo.bo.workflow.basetask.BaseTaskCreateParamsBO.builder()
+                .orgId(1L)
+                .creatorId(2L)
+                .name("翻译")
+                .color("  Blue ")
+                .submitFields(List.of())
+                .build();
+        service.createBaseTask(params);
+        var captor = org.mockito.ArgumentCaptor.forClass(BaseTask.class);
+        verify(baseTaskMapper).insert(captor.capture());
+        assertThat(captor.getValue().getColor()).isEqualTo("blue");
     }
 
     @Test

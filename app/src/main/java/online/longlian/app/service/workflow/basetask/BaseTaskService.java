@@ -29,12 +29,17 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import online.longlian.app.pojo.bo.workflow.basetask.BaseTaskOptionResultBO;
 import online.longlian.app.pojo.bo.workflow.basetask.PlazaTaskTypeOptionResultBO;
 
 @Service
 @RequiredArgsConstructor
 public class BaseTaskService {
+
+    private static final Set<String> COLORS = Set.of(
+            "blue", "green", "amber", "rose", "violet", "cyan", "orange", "indigo");
 
     private final BaseTaskMapper baseTaskMapper;
     private final TaskTemplateNodeMapper taskTemplateNodeMapper;
@@ -56,7 +61,7 @@ public class BaseTaskService {
                         .orderByAsc(BaseTask::getId))
                 .stream()
                 .map(task -> new BaseTaskOptionResultBO(
-                        task.getId(), task.getName(), task.getIcon(), task.getDescription(), task.getStatus()))
+                        task.getId(), task.getName(), task.getIcon(), task.getColor(), task.getDescription(), task.getStatus()))
                 .toList();
     }
 
@@ -79,6 +84,7 @@ public class BaseTaskService {
                 .name(params.getName())
                 .description(params.getDescription())
                 .icon(params.getIcon())
+                .color(normalizeColor(params.getColor()))
                 .metaSchema(taskFormService.serializeFields(params.getSubmitFields()))
                 .status(Status.ENABLED)
                 .creatorId(params.getCreatorId())
@@ -140,6 +146,7 @@ public class BaseTaskService {
             throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "无权操作该任务");
         }
 
+        String normalizedColor = normalizeColor(params.getColor());
         baseTaskMapper.update(null,
                 new LambdaUpdateWrapper<BaseTask>()
                         .eq(BaseTask::getId, params.getTaskId())
@@ -147,6 +154,7 @@ public class BaseTaskService {
                         .set(BaseTask::getName, params.getName())
                         .set(BaseTask::getDescription, params.getDescription())
                         .set(BaseTask::getIcon, params.getIcon())
+                        .set(BaseTask::getColor, normalizedColor)
                         .set(BaseTask::getMetaSchema, taskFormService.serializeFields(params.getSubmitFields()))
                         .set(BaseTask::getUpdatedAt, LocalDateTime.now(clock)));
     }
@@ -167,5 +175,17 @@ public class BaseTaskService {
                         .set(BaseTask::getStatus, params.getStatus())
                         .set(BaseTask::getUpdatedAt, LocalDateTime.now(clock))
         );
+    }
+
+    private String normalizeColor(String color) {
+        if (color == null || color.isBlank()) {
+            return null;
+        }
+        String normalized = color.trim().toLowerCase(Locale.ROOT);
+        if (!COLORS.contains(normalized)) {
+            throw new AppException(ResultCode.PARAM_ERROR,
+                    "主题色必须是 blue、green、amber、rose、violet、cyan、orange 或 indigo");
+        }
+        return normalized;
     }
 }

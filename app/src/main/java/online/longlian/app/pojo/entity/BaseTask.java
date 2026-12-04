@@ -54,6 +54,12 @@ public class BaseTask implements Serializable {
     private String icon;
 
     /**
+     * 主题色，空为默认。blue/green/amber/rose/violet/cyan/orange/indigo
+     */
+    @TableField("color")
+    private String color;
+
+    /**
      * 任务说明（简介）
      */
     @TableField("description")

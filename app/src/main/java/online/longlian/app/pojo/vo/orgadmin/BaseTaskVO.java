@@ -27,6 +27,9 @@ public class BaseTaskVO {
     @Schema(description = "Lucide 图标组件名")
     private String icon;
 
+    @Schema(description = "主题色，空为默认。blue、green、amber、rose、violet、cyan、orange、indigo")
+    private String color;
+
     @Schema(description = "提交表单字段")
     private List<TaskFormFieldBO> submitFields;
 

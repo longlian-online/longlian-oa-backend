@@ -85,6 +85,7 @@ public class BaseTaskController {
                         .name(baseTaskCreateDTO.getName())
                         .description(baseTaskCreateDTO.getDescription())
                         .icon(baseTaskCreateDTO.getIcon())
+                        .color(baseTaskCreateDTO.getColor())
                         .submitFields(baseTaskCreateDTO.getSubmitFields())
                         .build()
         );
@@ -105,6 +106,7 @@ public class BaseTaskController {
                 .name(dto.getName())
                 .description(dto.getDescription())
                 .icon(dto.getIcon())
+                .color(dto.getColor())
                 .submitFields(dto.getSubmitFields())
                 .build());
     }

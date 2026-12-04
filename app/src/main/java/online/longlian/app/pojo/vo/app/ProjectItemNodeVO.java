@@ -20,6 +20,9 @@ public class ProjectItemNodeVO {
     @Schema(description = "原子任务图标名称")
     private String baseTaskIcon;
 
+    @Schema(description = "原子任务主题色，空为默认无色")
+    private String baseTaskColor;
+
     @Schema(description = "节点顺序（相同值表示并行组）")
     private Integer sort;
 

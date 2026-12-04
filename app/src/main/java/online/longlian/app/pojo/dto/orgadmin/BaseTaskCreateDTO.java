@@ -25,6 +25,10 @@ public class BaseTaskCreateDTO {
     @Schema(description = "Lucide 图标组件名")
     private String icon;
 
+    @Size(max = 16, message = "主题色长度不能超过 16 个字符")
+    @Schema(description = "主题色，空为默认。blue、green、amber、rose、violet、cyan、orange、indigo")
+    private String color;
+
     @NotNull
     @Schema(description = "提交表单字段", requiredMode = Schema.RequiredMode.REQUIRED)
     private List<TaskFormFieldBO> submitFields;

@@ -16,6 +16,8 @@ public class ProjectItemNodeResultBO {
 
     private String baseTaskIcon;
 
+    private String baseTaskColor;
+
     private Integer sort;
 
     private Integer parallelSort;
