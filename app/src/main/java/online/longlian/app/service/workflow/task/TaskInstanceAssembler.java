@@ -24,6 +24,7 @@ import online.longlian.common.enumeration.TaskSubmissionStatus;
 import java.util.Collections;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -183,16 +184,34 @@ class TaskInstanceAssembler {
         Map<Long, String> avatarUrlMap = avatarUrls(userMap.values().stream()
                 .map(User::getAvatarFileId).filter(id -> id != null && id > 0).distinct().toList());
         List<TaskFormFieldBO> fields = taskFormService.parseFields(node.getMetaSchema());
-        List<TaskSubmissionVersionResultBO> versions = new ArrayList<>(submissions.size());
+
+        List<TaskFormValuesResultBO> parsedValues = new ArrayList<>(submissions.size());
+        Set<Long> allResourceIds = new LinkedHashSet<>();
         for (TaskSubmission submission : submissions) {
-            versions.add(assembleVersion(instance, orgId, fields, submission, userMap, avatarUrlMap));
+            try {
+                TaskFormValuesResultBO validated = taskFormService.parseValues(fields, submission.getMetadata());
+                parsedValues.add(validated);
+                allResourceIds.addAll(validated.resourceIds());
+            } catch (AppException exception) {
+                parsedValues.add(null);
+            }
+        }
+        Map<Long, TaskAttachmentResultBO> attachments = allResourceIds.isEmpty()
+                ? Collections.emptyMap()
+                : taskAttachmentPresenter.present(instance.getId(), orgId, List.copyOf(allResourceIds));
+
+        List<TaskSubmissionVersionResultBO> versions = new ArrayList<>(submissions.size());
+        for (int i = 0; i < submissions.size(); i++) {
+            versions.add(assembleVersion(fields, submissions.get(i), parsedValues.get(i),
+                    userMap, avatarUrlMap, attachments));
         }
         return versions;
     }
 
     private TaskSubmissionVersionResultBO assembleVersion(
-            TaskInstance instance, Long orgId, List<TaskFormFieldBO> fields,
-            TaskSubmission submission, Map<Long, User> userMap, Map<Long, String> avatarUrlMap) {
+            List<TaskFormFieldBO> fields, TaskSubmission submission, TaskFormValuesResultBO validated,
+            Map<Long, User> userMap, Map<Long, String> avatarUrlMap,
+            Map<Long, TaskAttachmentResultBO> attachments) {
         TaskSubmissionVersionResultBO version = new TaskSubmissionVersionResultBO();
         version.setVersionNo(submission.getVersionNo());
         version.setStatus(submission.getStatus().name());
@@ -203,15 +222,11 @@ class TaskInstanceAssembler {
             version.setReviewer(participant(submission.getReviewerId(), userMap, avatarUrlMap));
             version.setReviewComment(submission.getReviewComment());
         }
-        try {
-            TaskFormValuesResultBO validated =
-                    taskFormService.parseValues(fields, submission.getMetadata());
-            Map<Long, TaskAttachmentResultBO> attachments = taskAttachmentPresenter.present(
-                    instance.getId(), orgId, validated.resourceIds());
-            version.setFields(displayFields(fields, validated, attachments));
-        } catch (AppException exception) {
+        if (validated == null) {
             version.setUnreadable(true);
             version.setFields(Collections.emptyList());
+        } else {
+            version.setFields(displayFields(fields, validated, attachments));
         }
         return version;
     }
