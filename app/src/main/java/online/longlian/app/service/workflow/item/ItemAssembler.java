@@ -2,8 +2,10 @@ package online.longlian.app.service.workflow.item;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import lombok.RequiredArgsConstructor;
+import online.longlian.app.mapper.BaseTaskMapper;
 import online.longlian.app.mapper.ItemTaskNodeMapper;
 import online.longlian.app.mapper.TaskInstanceMapper;
+import online.longlian.app.pojo.entity.BaseTask;
 import online.longlian.app.pojo.entity.Item;
 import online.longlian.app.pojo.entity.ItemTaskNode;
 import online.longlian.app.pojo.entity.TaskInstance;
@@ -16,6 +18,8 @@ import org.springframework.stereotype.Component;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Component
@@ -24,6 +28,7 @@ public class ItemAssembler {
 
     private final ItemTaskNodeMapper itemTaskNodeMapper;
     private final TaskInstanceMapper taskInstanceMapper;
+    private final BaseTaskMapper baseTaskMapper;
 
     public List<ProjectItemListResultBO> assembleList(List<Item> items) {
         if (items.isEmpty()) {
@@ -37,8 +42,10 @@ public class ItemAssembler {
                                 .orderByAsc(ItemTaskNode::getParallelSort))
                 .stream()
                 .collect(Collectors.groupingBy(ItemTaskNode::getItemId));
-        List<Long> nodeIds = nodesByItemId.values().stream()
+        List<ItemTaskNode> allNodes = nodesByItemId.values().stream()
                 .flatMap(List::stream)
+                .toList();
+        List<Long> nodeIds = allNodes.stream()
                 .map(ItemTaskNode::getId)
                 .toList();
         Map<Long, List<TaskInstance>> instancesByNodeId;
@@ -53,15 +60,27 @@ public class ItemAssembler {
                     .collect(Collectors.groupingBy(TaskInstance::getItemTaskNodeId));
         }
 
+        List<Long> baseTaskIds = allNodes.stream()
+                .map(ItemTaskNode::getBaseTaskId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<Long, BaseTask> baseTaskMap = baseTaskIds.isEmpty()
+                ? Collections.emptyMap()
+                : baseTaskMapper.selectBatchIds(baseTaskIds).stream()
+                        .collect(Collectors.toMap(BaseTask::getId, Function.identity()));
+
         return items.stream()
                 .map(item -> assembleItem(item,
                         nodesByItemId.getOrDefault(item.getId(), Collections.emptyList()),
-                        instancesByNodeId))
+                        instancesByNodeId,
+                        baseTaskMap))
                 .toList();
     }
 
     ProjectItemListResultBO assembleItem(Item item, List<ItemTaskNode> nodes,
-                                    Map<Long, List<TaskInstance>> instancesByNodeId) {
+                                    Map<Long, List<TaskInstance>> instancesByNodeId,
+                                    Map<Long, BaseTask> baseTaskMap) {
         int totalNodes = nodes.size();
         long completedCount = nodes.stream()
                 .flatMap(n -> instancesByNodeId.getOrDefault(n.getId(), Collections.emptyList()).stream())
@@ -80,7 +99,7 @@ public class ItemAssembler {
                 .progressPercent(totalNodes > 0 ? (int) (completedCount * 100 / totalNodes) : 0)
                 .currentNodeName(resolveCurrentNodeName(nodes, instancesByNodeId))
                 .nodes(nodes.stream()
-                        .map(node -> toNodeVO(node, instancesByNodeId, sortCountMap))
+                        .map(node -> toNodeVO(node, instancesByNodeId, sortCountMap, baseTaskMap))
                         .toList())
                 .build();
     }
@@ -99,11 +118,14 @@ public class ItemAssembler {
 
     ProjectItemNodeResultBO toNodeVO(ItemTaskNode node,
                                 Map<Long, List<TaskInstance>> instancesByNodeId,
-                                Map<Integer, Long> sortCountMap) {
+                                Map<Integer, Long> sortCountMap,
+                                Map<Long, BaseTask> baseTaskMap) {
         List<TaskInstance> instances = instancesByNodeId.getOrDefault(node.getId(), Collections.emptyList());
+        BaseTask baseTask = node.getBaseTaskId() == null ? null : baseTaskMap.get(node.getBaseTaskId());
 
         return ProjectItemNodeResultBO.builder()
                 .name(node.getName())
+                .baseTaskIcon(baseTask != null ? baseTask.getIcon() : null)
                 .sort(node.getSort())
                 .parallelSort(node.getParallelSort())
                 .state(computeNodeState(instances))
