@@ -7,6 +7,7 @@ import online.longlian.app.usecase.notification.spec.ItemCompletedNotificationSp
 import online.longlian.app.usecase.notification.spec.JoinApplicationNotificationSpec;
 import online.longlian.app.usecase.notification.spec.ProjectLeaderTransferredNotificationSpec;
 import online.longlian.app.usecase.notification.spec.TaskAssignedNotificationSpec;
+import online.longlian.app.usecase.notification.spec.TaskCompletedNotificationSpec;
 import online.longlian.app.usecase.notification.spec.TaskNotificationQuerySupport;
 import online.longlian.app.usecase.notification.spec.TaskReadyNotificationSpec;
 import online.longlian.app.usecase.notification.spec.TaskRejectedNotificationSpec;
@@ -85,7 +86,8 @@ class CollaborationNotificationRegistryTest {
                 new ItemCompletedNotificationSpec(querySupport),
                 new JoinApplicationNotificationSpec(applications, users),
                 new DeletionRequestNotificationSpec(deletions, users, querySupport),
-                new ProjectLeaderTransferredNotificationSpec(querySupport)));
+                new ProjectLeaderTransferredNotificationSpec(querySupport),
+                new TaskCompletedNotificationSpec(querySupport)));
 
         List<CollaborationNotificationKindMetaBO> kinds = registry.listKinds();
         assertThat(kinds).hasSize(InboxNotificationKind.values().length);

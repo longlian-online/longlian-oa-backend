@@ -99,7 +99,8 @@ public class InboxEmailOutboxHandler implements OutboxHandler {
         NotificationSourceResultBO source = match == null ? null : match.getSource();
         boolean taskKind = payload.kind() == InboxNotificationKind.TASK_READY
                 || payload.kind() == InboxNotificationKind.TASK_ASSIGNED
-                || payload.kind() == InboxNotificationKind.TASK_REJECTED;
+                || payload.kind() == InboxNotificationKind.TASK_REJECTED
+                || payload.kind() == InboxNotificationKind.TASK_COMPLETED;
         if (match == null || source == null
                 || (taskKind && source.getTaskSlot() == null)
                 || (payload.kind() == InboxNotificationKind.TASK_REJECTED && source.getTaskInstanceId() == null)

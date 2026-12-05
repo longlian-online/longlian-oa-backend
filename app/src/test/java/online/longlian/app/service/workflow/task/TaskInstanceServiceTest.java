@@ -422,7 +422,12 @@ class TaskInstanceServiceTest {
         var after = List.of(progressNode(11L, 1, true), progressNode(12L, 1, false),
                 progressNode(21L, 2, false));
         service.submitTask(prepareSubmit(before, after));
-        assertThat(capturedNotifications().getNotifications()).isEmpty();
+        assertThat(capturedNotifications().getNotifications()).singleElement().satisfies(notification -> {
+            assertThat(notification.getRecipientUserId()).isEqualTo(99L);
+            assertThat(notification.getKind()).isEqualTo(InboxNotificationKind.TASK_COMPLETED);
+            assertThat(notification.getSourceId()).isEqualTo(100L);
+            assertThat(notification.getTriggerId()).isEqualTo(901L);
+        });
         verify(taskInstanceMapper, never()).selectList(any());
     }
 
@@ -437,7 +442,11 @@ class TaskInstanceServiceTest {
                 TaskInstance.builder().id(201L).assigneeId(1L).build(),
                 TaskInstance.builder().id(202L).assigneeId(1L).build()));
         service.submitTask(params);
-        assertThat(capturedNotifications().getNotifications()).isEmpty();
+        assertThat(capturedNotifications().getNotifications()).singleElement().satisfies(notification -> {
+            assertThat(notification.getRecipientUserId()).isEqualTo(99L);
+            assertThat(notification.getKind()).isEqualTo(InboxNotificationKind.TASK_COMPLETED);
+            assertThat(notification.getSourceId()).isEqualTo(100L);
+        });
     }
 
     @Test
@@ -451,11 +460,17 @@ class TaskInstanceServiceTest {
                 TaskInstance.builder().id(201L).assigneeId(1L).build(),
                 TaskInstance.builder().id(202L).assigneeId(4L).build()));
         service.submitTask(params);
-        assertThat(capturedNotifications().getNotifications()).singleElement().satisfies(notification -> {
-            assertThat(notification.getRecipientUserId()).isEqualTo(4L);
-            assertThat(notification.getSourceId()).isEqualTo(202L);
-            assertThat(notification.getKind()).isEqualTo(InboxNotificationKind.TASK_READY);
-        });
+        assertThat(capturedNotifications().getNotifications()).satisfiesExactlyInAnyOrder(
+                notification -> {
+                    assertThat(notification.getRecipientUserId()).isEqualTo(4L);
+                    assertThat(notification.getSourceId()).isEqualTo(202L);
+                    assertThat(notification.getKind()).isEqualTo(InboxNotificationKind.TASK_READY);
+                },
+                notification -> {
+                    assertThat(notification.getRecipientUserId()).isEqualTo(99L);
+                    assertThat(notification.getSourceId()).isEqualTo(100L);
+                    assertThat(notification.getKind()).isEqualTo(InboxNotificationKind.TASK_COMPLETED);
+                });
     }
 
     @Test
@@ -469,6 +484,7 @@ class TaskInstanceServiceTest {
                 TaskInstance.builder().id(401L).assigneeId(4L).build()));
         service.submitTask(params);
         assertThat(capturedNotifications().getNotifications())
+                .filteredOn(n -> n.getKind() == InboxNotificationKind.TASK_READY)
                 .extracting(NotificationCreateBO::getSourceId).containsExactly(401L);
     }
 
@@ -477,16 +493,23 @@ class TaskInstanceServiceTest {
         var params = prepareSubmit(List.of(progressNode(11L, 1, true), progressNode(21L, 2, false)),
                 List.of(progressNode(11L, 1, true), progressNode(21L, 2, true)));
         service.submitTask(params);
-        assertThat(capturedNotifications().getNotifications()).singleElement().satisfies(notification -> {
-            assertThat(notification.getRecipientUserId()).isEqualTo(99L);
-            assertThat(notification.getKind()).isEqualTo(InboxNotificationKind.ITEM_COMPLETED);
-            assertThat(notification.getSourceId()).isEqualTo(1L);
-            assertThat(notification.getTriggerId()).isEqualTo(901L);
-        });
+        assertThat(capturedNotifications().getNotifications()).satisfiesExactlyInAnyOrder(
+                notification -> {
+                    assertThat(notification.getRecipientUserId()).isEqualTo(99L);
+                    assertThat(notification.getKind()).isEqualTo(InboxNotificationKind.TASK_COMPLETED);
+                    assertThat(notification.getSourceId()).isEqualTo(100L);
+                    assertThat(notification.getTriggerId()).isEqualTo(901L);
+                },
+                notification -> {
+                    assertThat(notification.getRecipientUserId()).isEqualTo(99L);
+                    assertThat(notification.getKind()).isEqualTo(InboxNotificationKind.ITEM_COMPLETED);
+                    assertThat(notification.getSourceId()).isEqualTo(1L);
+                    assertThat(notification.getTriggerId()).isEqualTo(901L);
+                });
     }
 
     @Test
-    void shouldOmitItemCompletionWhenPlanningCreatorSubmitsLastTask() {
+    void shouldOmitTaskAndItemCompletionWhenPlanningLeaderSubmitsLastTask() {
         var params = prepareSubmit(List.of(progressNode(11L, 1, true), progressNode(21L, 2, false)),
                 List.of(progressNode(11L, 1, true), progressNode(21L, 2, true)));
         var project = enabledProject();
@@ -847,13 +870,21 @@ class TaskInstanceServiceTest {
 
         service.proxySubmitTask(proxyParams(1L, 20L));
 
-        assertThat(capturedNotifications().getNotifications()).singleElement().satisfies(notification -> {
-            assertThat(notification.getRecipientUserId()).isEqualTo(1L);
-            assertThat(notification.getSourceId()).isEqualTo(202L);
-            assertThat(notification.getKind()).isEqualTo(InboxNotificationKind.TASK_READY);
-            assertThat(notification.getTriggerId()).isEqualTo(901L);
-            assertThat(notification.getCreatedAt()).isEqualTo(triggeredAt);
-        });
+        assertThat(capturedNotifications().getNotifications()).satisfiesExactlyInAnyOrder(
+                notification -> {
+                    assertThat(notification.getRecipientUserId()).isEqualTo(1L);
+                    assertThat(notification.getSourceId()).isEqualTo(202L);
+                    assertThat(notification.getKind()).isEqualTo(InboxNotificationKind.TASK_READY);
+                    assertThat(notification.getTriggerId()).isEqualTo(901L);
+                    assertThat(notification.getCreatedAt()).isEqualTo(triggeredAt);
+                },
+                notification -> {
+                    assertThat(notification.getRecipientUserId()).isEqualTo(1L);
+                    assertThat(notification.getSourceId()).isEqualTo(100L);
+                    assertThat(notification.getKind()).isEqualTo(InboxNotificationKind.TASK_COMPLETED);
+                    assertThat(notification.getTriggerId()).isEqualTo(901L);
+                    assertThat(notification.getCreatedAt()).isEqualTo(triggeredAt);
+                });
     }
 
     @Test
@@ -867,12 +898,19 @@ class TaskInstanceServiceTest {
 
         service.proxySubmitTask(proxyParams(1L, 20L));
 
-        assertThat(capturedNotifications().getNotifications()).singleElement().satisfies(notification -> {
-            assertThat(notification.getRecipientUserId()).isEqualTo(1L);
-            assertThat(notification.getKind()).isEqualTo(InboxNotificationKind.ITEM_COMPLETED);
-            assertThat(notification.getSourceId()).isEqualTo(1L);
-            assertThat(notification.getTriggerId()).isEqualTo(901L);
-        });
+        assertThat(capturedNotifications().getNotifications()).satisfiesExactlyInAnyOrder(
+                notification -> {
+                    assertThat(notification.getRecipientUserId()).isEqualTo(1L);
+                    assertThat(notification.getKind()).isEqualTo(InboxNotificationKind.TASK_COMPLETED);
+                    assertThat(notification.getSourceId()).isEqualTo(100L);
+                    assertThat(notification.getTriggerId()).isEqualTo(901L);
+                },
+                notification -> {
+                    assertThat(notification.getRecipientUserId()).isEqualTo(1L);
+                    assertThat(notification.getKind()).isEqualTo(InboxNotificationKind.ITEM_COMPLETED);
+                    assertThat(notification.getSourceId()).isEqualTo(1L);
+                    assertThat(notification.getTriggerId()).isEqualTo(901L);
+                });
     }
 
     @Test

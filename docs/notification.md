@@ -15,7 +15,7 @@
 | **个人设置开关** | 受 `user.config` 四层串联门控：`emailNotificationsEnabled` → `notificationKinds` → `organizationNotifications[orgId].emailNotificationsEnabled` → `organizationNotifications[orgId].notificationKinds` | **无开关，强制发送**（即使关闭全局邮件开关仍投递） |
 | **Outbox 类型** | `OutboxMessageType.INBOX_EMAIL (1)` | 独立业务枚举（如 `GROUP_APPLICATION_APPROVED_EMAIL (3)`） |
 | **邮件页脚标识** | 「协作通知」 | 「系统通知」 |
-| **典型场景** | `TASK_READY`、`TASK_ASSIGNED`、`TASK_REJECTED`、`ITEM_COMPLETED`、`JOIN_APPLICATION`、`DELETION_REQUEST`、`PROJECT_LEADER_TRANSFERRED` | 入组申请通过邮件（`GROUP_APPLICATION_APPROVED_EMAIL`） |
+| **典型场景** | `TASK_READY`、`TASK_ASSIGNED`、`TASK_REJECTED`、`TASK_COMPLETED`、`ITEM_COMPLETED`、`JOIN_APPLICATION`、`DELETION_REQUEST`、`PROJECT_LEADER_TRANSFERRED` | 入组申请通过邮件（`GROUP_APPLICATION_APPROVED_EMAIL`） |
 
 > 验证码邮件（登录、注册、找回密码）属于同步/即时的交互验证链路，由 `EmailNotificationService` 与 `EmailVerifyCodeAsyncSender` 直接发送，不走 `outbox_message`。
 
@@ -168,6 +168,7 @@ classDiagram
     CollaborationNotificationSpec <|.. ProjectLeaderTransferredNotificationSpec
     AbstractTaskInstanceNotificationSpec <|-- TaskReadyNotificationSpec
     AbstractTaskInstanceNotificationSpec <|-- TaskAssignedNotificationSpec
+    AbstractTaskInstanceNotificationSpec <|-- TaskCompletedNotificationSpec
     AbstractTaskInstanceNotificationSpec --> TaskNotificationQuerySupport
 ```
 

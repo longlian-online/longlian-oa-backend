@@ -178,6 +178,10 @@ class TaskInstanceMutationSupport {
                         target.getId(), result.getSubmissionId(), result.getTriggeredAt()));
             }
         }
+        if (project.getLeaderId() != null && !Objects.equals(project.getLeaderId(), actorUserId)) {
+            notifications.add(new NotificationCreateBO(project.getLeaderId(), InboxNotificationKind.TASK_COMPLETED,
+                    instance.getId(), result.getSubmissionId(), result.getTriggeredAt()));
+        }
         if (!afterNodes.isEmpty() && afterNodes.stream().allMatch(node -> Boolean.TRUE.equals(node.getCompleted()))
                 && !beforeNodes.stream().allMatch(node -> Boolean.TRUE.equals(node.getCompleted()))
                 && !Objects.equals(project.getLeaderId(), actorUserId)) {
