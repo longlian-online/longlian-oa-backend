@@ -7,6 +7,7 @@ import online.longlian.common.annotation.ModelEnum;
 @Getter
 @AllArgsConstructor
 @ModelEnum(model = "permission", field = "status")
+@ModelEnum(model = "org_permission", field = "status")
 @ModelEnum(model = "role", field = "status")
 @ModelEnum(model = "user", field = "status")
 @ModelEnum(model = "organization", field = "status")

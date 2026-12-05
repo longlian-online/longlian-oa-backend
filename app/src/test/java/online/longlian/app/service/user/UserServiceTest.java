@@ -106,8 +106,11 @@ class UserServiceTest {
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), User.class);
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), GroupApplication.class);
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), Organization.class);
+        online.longlian.app.service.rbac.OrgRbacService orgRbacService = mock(online.longlian.app.service.rbac.OrgRbacService.class);
+        online.longlian.app.service.rbac.OrgRoleService orgRoleService = mock(online.longlian.app.service.rbac.OrgRoleService.class);
+        lenient().when(orgRbacService.resolveEffectivePermissions(any(), any())).thenReturn(List.of());
         UserProfileHandler profileHandler = new UserProfileHandler(
-                organizationMapper, organizationMemberMapper, resourceService, userMapper,
+                organizationMapper, organizationMemberMapper, resourceService, orgRbacService, userMapper,
                 organizationMembershipService, online.longlian.app.common.config.JacksonConfig.createObjectMapper());
         UserSecurityHandler securityHandler = new UserSecurityHandler(
                 passwordEncoder, userMapper, otpServiceFactory, sessionService, tokenBlacklistService, openApiKeyService);
@@ -115,7 +118,7 @@ class UserServiceTest {
                 passwordEncoder, organizationMapper, organizationMemberMapper, organizationJoinOtpMapper,
                 groupApplicationMapper, userMapper, otpServiceFactory,
                 mock(online.longlian.app.infra.event.DomainEventBus.class),
-                Clock.systemUTC(), adminReviewNotificationPublisher);
+                Clock.systemUTC(), adminReviewNotificationPublisher, orgRoleService);
         service = new UserService(profileHandler, securityHandler, onboardingHandler);
     }
 
@@ -241,7 +244,8 @@ class UserServiceTest {
         when(failingMapper.writeValueAsString(any()))
                 .thenThrow(new com.fasterxml.jackson.core.JsonProcessingException("broken") { });
         UserProfileHandler failingHandler = new UserProfileHandler(
-                organizationMapper, organizationMemberMapper, resourceService, userMapper,
+                organizationMapper, organizationMemberMapper, resourceService,
+                mock(online.longlian.app.service.rbac.OrgRbacService.class), userMapper,
                 organizationMembershipService, failingMapper);
         assertThatThrownBy(() -> failingHandler.replaceConfig(new UserConfigParamsBO(1L, Map.of("k", "v"))))
                 .isInstanceOf(IllegalStateException.class)

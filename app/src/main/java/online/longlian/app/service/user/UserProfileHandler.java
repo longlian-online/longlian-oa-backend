@@ -24,6 +24,7 @@ import online.longlian.app.pojo.entity.Organization;
 import online.longlian.app.pojo.entity.OrganizationMember;
 import online.longlian.app.pojo.entity.User;
 import online.longlian.app.service.organization.OrganizationMembershipService;
+import online.longlian.app.service.rbac.OrgRbacService;
 import online.longlian.app.infra.storage.ImageResizePreset;
 import online.longlian.app.infra.storage.ResourceService;
 import online.longlian.common.enumeration.Status;
@@ -51,6 +52,7 @@ public class UserProfileHandler {
     private final OrganizationMapper organizationMapper;
     private final OrganizationMemberMapper organizationMemberMapper;
     private final ResourceService resourceService;
+    private final OrgRbacService orgRbacService;
     private final UserMapper userMapper;
     private final OrganizationMembershipService organizationMembershipService;
     private final ObjectMapper objectMapper;
@@ -175,20 +177,24 @@ public class UserProfileHandler {
         Map<Long, String> avatarUrlMap = avatarFileIds.isEmpty()
                 ? Collections.emptyMap()
                 : ImageResizePreset.AVATAR.apply(resourceService.getResourceReadUrls(avatarFileIds));
-        Map<Long, String> roles = members.stream()
+        Map<Long, OrganizationMember> memberByOrg = members.stream()
                 .filter(member -> member.getOrgId() != null)
                 .collect(Collectors.toMap(
                         OrganizationMember::getOrgId,
-                        OrganizationMember::getOrgRole,
+                        member -> member,
                         (left, right) -> left));
 
         return orgs.stream()
-                .map(org -> OrgSimpleInfoBO.builder()
-                        .id(org.getId())
-                        .name(org.getName())
-                        .avatarUrl(avatarUrlMap.get(org.getAvatarFileId()))
-                        .role(roles.get(org.getId()))
-                        .build())
+                .map(org -> {
+                    OrganizationMember member = memberByOrg.get(org.getId());
+                    return OrgSimpleInfoBO.builder()
+                            .id(org.getId())
+                            .name(org.getName())
+                            .avatarUrl(avatarUrlMap.get(org.getAvatarFileId()))
+                            .role(member != null ? member.getOrgRole() : null)
+                            .permissions(orgRbacService.resolveEffectivePermissions(org.getId(), member))
+                            .build();
+                })
                 .toList();
     }
 

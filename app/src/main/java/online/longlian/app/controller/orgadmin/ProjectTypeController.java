@@ -28,7 +28,7 @@ import online.longlian.app.pojo.vo.orgadmin.ProjectTypeAdminVO;
 import online.longlian.app.pojo.vo.common.ProjectTypeCustomFieldVO;
 import online.longlian.app.service.project.type.ProjectTypeService;
 import org.springframework.beans.BeanUtils;
-import org.springframework.security.access.prepost.PreAuthorize;
+import online.longlian.app.common.annotation.RequireOrgPermission;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -38,7 +38,7 @@ import java.util.List;
 @RequestMapping("/orgadmin/project-types")
 @RestController
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('ORG_ADMIN')")
+@RequireOrgPermission("org:project-types")
 public class ProjectTypeController {
 
     private final ProjectTypeService projectTypeService;

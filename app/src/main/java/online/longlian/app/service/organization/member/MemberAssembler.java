@@ -6,8 +6,10 @@ import online.longlian.app.pojo.bo.workflow.mytask.ClaimedTaskLoadResultBO;
 import online.longlian.app.pojo.bo.common.UserSummaryBO;
 import online.longlian.app.pojo.bo.organization.member.OrgAdminApplicationInfoResultBO;
 import online.longlian.app.pojo.bo.organization.member.OrgMemberInfoResultBO;
+import online.longlian.app.pojo.bo.rbac.RbacBOs.OrgRoleBriefBO;
 import online.longlian.app.pojo.entity.GroupApplication;
 import online.longlian.app.pojo.entity.OrganizationMember;
+import online.longlian.app.service.rbac.OrgRbacService;
 import online.longlian.app.usecase.mytask.ClaimedTaskLoadService;
 import online.longlian.app.service.user.UserSummaryResolver;
 import online.longlian.common.enumeration.ApplicationType;
@@ -27,6 +29,7 @@ class MemberAssembler {
 
     private final UserSummaryResolver userSummaryResolver;
     private final ClaimedTaskLoadService claimedTaskLoadService;
+    private final OrgRbacService orgRbacService;
 
     public List<OrgMemberInfoResultBO> assembleMembers(Long orgId, List<OrganizationMember> members) {
         if (members.isEmpty()) {
@@ -45,8 +48,11 @@ class MemberAssembler {
                 .stream()
                 .collect(Collectors.groupingBy(ClaimedTaskLoadResultBO::getAssigneeId, Collectors.counting()));
 
+        Map<Long, List<OrgRoleBriefBO>> rolesByMember = orgRbacService.listMemberRolesMap(
+                orgId, members.stream().map(OrganizationMember::getId).toList());
+
         return members.stream()
-                .map(member -> toMemberInfoResult(member, userMap, claimedCountByUser))
+                .map(member -> toMemberInfoResult(member, userMap, claimedCountByUser, rolesByMember))
                 .toList();
     }
 
@@ -69,7 +75,10 @@ class MemberAssembler {
                 .toList();
     }
 
-    private OrgMemberInfoResultBO toMemberInfoResult(OrganizationMember member, Map<Long, UserSummaryBO> userMap, Map<Long, Long> claimedCountByUser) {
+    private OrgMemberInfoResultBO toMemberInfoResult(OrganizationMember member,
+                                                     Map<Long, UserSummaryBO> userMap,
+                                                     Map<Long, Long> claimedCountByUser,
+                                                     Map<Long, List<OrgRoleBriefBO>> rolesByMember) {
         UserSummaryBO user = userMap.get(member.getUserId());
         return OrgMemberInfoResultBO.builder()
                 .id(member.getId())
@@ -82,6 +91,7 @@ class MemberAssembler {
                 .submitCount(member.getSubmitCount())
                 .claimedTaskCount(claimedCountByUser.getOrDefault(member.getUserId(), 0L).intValue())
                 .orgRole(member.getOrgRole())
+                .roles(rolesByMember.getOrDefault(member.getId(), List.of()))
                 .status(member.getStatus())
                 .build();
     }

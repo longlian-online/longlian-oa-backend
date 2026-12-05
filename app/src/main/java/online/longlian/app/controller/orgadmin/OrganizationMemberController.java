@@ -46,7 +46,10 @@ import online.longlian.app.pojo.vo.orgadmin.OrgMemberClaimedTaskVO;
 import online.longlian.app.pojo.vo.orgadmin.OrgMemberInfoVO;
 import online.longlian.app.service.organization.member.OrganizationMemberService;
 import org.springframework.beans.BeanUtils;
-import org.springframework.security.access.prepost.PreAuthorize;
+import online.longlian.app.common.annotation.RequireOrgOwner;
+import online.longlian.app.common.annotation.RequireOrgPermission;
+import online.longlian.app.pojo.dto.orgadmin.OrgMemberAssignRolesDTO;
+import online.longlian.app.pojo.vo.orgadmin.OrgRoleBriefVO;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -56,7 +59,7 @@ import java.util.List;
 @RequestMapping("/orgadmin/members")
 @RestController
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('ORG_ADMIN')")
+@RequireOrgPermission("org:members")
 public class OrganizationMemberController {
 
     private final OrganizationMemberService organizationMemberService;
@@ -65,6 +68,7 @@ public class OrganizationMemberController {
         summary = "分页查询待审核入组申请列表",
         description = "仅返回 status=PENDING(待审核) 的申请，默认按申请时间倒序"
     )
+    @RequireOrgPermission("org:applications")
     @PostMapping("/applications")
     @ResponseMessage("查询成功")
     public PageResultVO<ApplicationInfoVO> listApplications(
@@ -96,6 +100,7 @@ public class OrganizationMemberController {
         description = "管理员对单条申请执行通过(APPROVED)或拒绝(REJECTED)操作"
     )
     @Parameter(name = "applicationId", description = "入组申请ID")
+    @RequireOrgPermission("org:applications")
     @PutMapping("/applications/{applicationId}/review")
     @ResponseMessage("审核完成")
     public void reviewApplication(@UserSession(OrganizationDeclaration.REQUIRED) SessionContext sessionContext,
@@ -136,6 +141,11 @@ public class OrganizationMemberController {
                 .map(bo -> {
                     OrgMemberInfoVO orgMemberInfoVO = new OrgMemberInfoVO();
                     BeanUtils.copyProperties(bo, orgMemberInfoVO);
+                    orgMemberInfoVO.setRoles(bo.getRoles() == null
+                            ? List.of()
+                            : bo.getRoles().stream()
+                                    .map(r -> new OrgRoleBriefVO(r.id(), r.name()))
+                                    .toList());
                     return orgMemberInfoVO;
                 })
                 .toList();
@@ -237,7 +247,7 @@ public class OrganizationMemberController {
     }
 
     @Operation(summary = "调整成员组织角色", description = "仅组织所有者可调整。不能修改所有者，也不能把成员设为所有者。")
-    @PreAuthorize("hasRole('ORG_OWNER')")
+    @RequireOrgOwner
     @PatchMapping("/{memberId}/role")
     @ResponseMessage("角色修改成功")
     public void changeMemberRole(@UserSession(OrganizationDeclaration.REQUIRED) SessionContext sessionContext,
@@ -252,10 +262,25 @@ public class OrganizationMemberController {
                         .build());
     }
 
+    @Operation(summary = "分配成员自定义组织角色（多选覆盖）", description = "仅组织所有者可操作。空数组表示清空全部自定义管理角色。")
+    @RequireOrgOwner
+    @PutMapping("/{memberId}/roles")
+    @ResponseMessage("角色分配成功")
+    public List<OrgRoleBriefVO> assignMemberRoles(@UserSession(OrganizationDeclaration.REQUIRED) SessionContext sessionContext,
+                                                  @PathVariable Long memberId,
+                                                  @RequestBody @Valid OrgMemberAssignRolesDTO dto) {
+        return organizationMemberService.assignMemberRoles(
+                        sessionContext.orgId(), sessionContext.userId(), memberId, dto.getRoleIds())
+                .stream()
+                .map(r -> new OrgRoleBriefVO(r.id(), r.name()))
+                .toList();
+    }
+
     @Operation(
         summary = "分页查询加入组织邀请码",
         description = "只返回当前组织尚未过期且尚未手动失效的邀请码，按创建时间倒序"
     )
+    @RequireOrgPermission("org:invites")
     @PostMapping("/invite-codes")
     @ResponseMessage("查询成功")
     public PageResultVO<JoinInviteCodeVO> listJoinInviteCodes(
@@ -282,6 +307,7 @@ public class OrganizationMemberController {
         summary = "生成加入组织邀请码（管理员）",
         description = "生成 6 位字母数字邀请码。必须指定到期时间；不传使用上限表示不限次数"
     )
+    @RequireOrgPermission("org:invites")
     @PostMapping("/invite-codes/join-org")
     @ResponseMessage("生成成功")
     public InviteCodeVO generateJoinOrgInviteCode(
@@ -301,6 +327,7 @@ public class OrganizationMemberController {
 
     @Operation(summary = "手动失效加入组织邀请码", description = "只能失效当前组织仍待使用的邀请码，失效后不再展示")
     @Parameter(name = "inviteId", description = "邀请记录 ID")
+    @RequireOrgPermission("org:invites")
     @PostMapping("/invite-codes/{inviteId}/revoke")
     @ResponseMessage("邀请码已失效")
     public void revokeJoinInviteCode(

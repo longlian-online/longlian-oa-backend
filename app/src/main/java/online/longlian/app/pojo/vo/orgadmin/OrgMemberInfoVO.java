@@ -7,6 +7,7 @@ import lombok.Data;
 import online.longlian.common.enumeration.Status;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Data
 @Schema(description = "组员信息")
@@ -41,8 +42,11 @@ public class OrgMemberInfoVO {
     @Schema(description = "当前接取的任务数")
     private Integer claimedTaskCount;
 
-    @Schema(description = "组织内角色：ORG_OWNER-所有者，ORG_ADMIN-管理员，ORG_USER-普通组员")
+    @Schema(description = "组织内基础身份：ORG_OWNER-所有者，ORG_USER-普通成员")
     private String orgRole;
+
+    @Schema(description = "成员绑定的自定义组织角色列表")
+    private List<OrgRoleBriefVO> roles;
 
     @Schema(description = "成员状态：ENABLED-启用，DISABLED-禁用")
     private Status status;

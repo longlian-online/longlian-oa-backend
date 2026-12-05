@@ -76,6 +76,8 @@ class OrganizationMemberServiceTest {
     @Mock private MemberSubmissionHandler memberSubmissionHandler;
     @Mock private ClaimedTaskLoadService claimedTaskLoadService;
     @Mock private LockService lockService;
+    @Mock private online.longlian.app.service.rbac.OrgRbacService orgRbacService;
+    @Mock private online.longlian.app.service.rbac.OrgRoleService orgRoleService;
 
     private OrganizationMemberService service;
     private RecordingTransactionManager transactions;
@@ -88,11 +90,16 @@ class OrganizationMemberServiceTest {
         lock = mock(LockService.Lock.class);
         lenient().when(lockService.tryAcquireOrThrow("org:member:role:1", 0, TimeUnit.SECONDS)).thenReturn(lock);
         lenient().when(organizationMemberMapper.selectOne(any())).thenReturn(operator(InviteConstants.ROLE_ORG_OWNER, Status.ENABLED));
+        lenient().when(organizationMemberMapper.findEnabledByUserIdAndOrgId(any(), any()))
+                .thenReturn(operator(InviteConstants.ROLE_ORG_OWNER, Status.ENABLED));
+        lenient().when(orgRbacService.hasAnyPermission(any(), any(), any())).thenReturn(true);
+        lenient().when(orgRoleService.initializeDefaultAdminRole(any()))
+                .thenReturn(online.longlian.app.pojo.entity.OrgRole.builder().id(99L).orgId(1L).name("组织管理员").build());
         service = new OrganizationMemberService(clock, groupApplicationMapper, organizationMemberMapper,
                 organizationJoinOtpMapper, oneTimePasswordMapper, oneTimePasswordService, otpServiceFactory,
                 memberQueryBuilder, memberAssembler,
                 applicationReviewHandler, memberStatusHandler, memberSubmissionHandler, claimedTaskLoadService,
-                lockService, transactions);
+                lockService, transactions, orgRbacService, orgRoleService);
     }
 
     @Test
@@ -179,9 +186,8 @@ class OrganizationMemberServiceTest {
 
     @Test
     void shouldRejectDisabledOrMissingOperator() {
-        when(organizationMemberMapper.selectOne(any()))
-                .thenReturn(operator(InviteConstants.ROLE_ORG_ADMIN, Status.DISABLED))
-                .thenReturn(null);
+        when(organizationMemberMapper.findEnabledByUserIdAndOrgId(any(), any())).thenReturn(null);
+        when(organizationMemberMapper.selectOne(any())).thenReturn(null);
 
         assertThatThrownBy(() -> service.changeMemberStatus(statusParams(Status.DISABLED)))
                 .isInstanceOf(AppException.class)
@@ -198,7 +204,7 @@ class OrganizationMemberServiceTest {
     void shouldRejectDisablingMemberPromotedBeforeStatusMutation() {
         when(memberStatusHandler.getAndValidateMember(2L, 1L)).thenReturn(member(InviteConstants.ROLE_ORG_ADMIN, Status.ENABLED));
         doThrow(new AppException(ResultCode.OPERATION_FAIL, "管理员不可被禁用"))
-                .when(memberStatusHandler).validateNotAdminDisable(any(), eq(Status.DISABLED));
+                .when(memberStatusHandler).validateCanChangeStatus(any(), any(), eq(Status.DISABLED), anyBoolean());
 
         assertThatThrownBy(() -> service.changeMemberStatus(statusParams(Status.DISABLED)))
                 .isInstanceOf(AppException.class)

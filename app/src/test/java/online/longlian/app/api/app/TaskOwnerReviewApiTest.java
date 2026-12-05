@@ -269,6 +269,10 @@ public class TaskOwnerReviewApiTest extends BaseApiTest {
         assertCode(request().body(body(action, revision(), "理由")).post(path(action)), ResultCode.UNAUTHORIZED);
         assertCode(operate(unrelated, action, revision(), "非负责人或执行人"), ResultCode.UNAUTHORIZED_OPERATION);
         jdbcTemplate.update("UPDATE organization_member SET org_role = 'ORG_ADMIN' WHERE id = 3");
+        long defaultRoleId = ensureDefaultAdminRoleForTest(1L);
+        jdbcTemplate.update(
+                "INSERT IGNORE INTO `org_member_role` (id, org_id, member_id, role_id) VALUES (?, 1, 3, ?)",
+                nextId(), defaultRoleId);
         assertThat(instances()).isEqualTo(before.instances());
         assertThat(submissions()).isEqualTo(before.submissions());
         assertCode(operate(unrelated, action, revision(), "管理员审核"), ResultCode.SUCCESS);

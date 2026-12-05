@@ -91,6 +91,8 @@ class ProjectServiceTest {
     @Mock
     private OrganizationMembershipService organizationMembershipService;
     @Mock
+    private online.longlian.app.service.rbac.OrgRbacService orgRbacService;
+    @Mock
     private ClaimedTaskLoadService claimedTaskLoadService;
     @Mock
     private ProjectMemberSubmissionStats projectMemberSubmissionStats;
@@ -119,7 +121,7 @@ class ProjectServiceTest {
                 projectTypeCustomFormService,
                 projectAttachmentHandler,
                 organizationMembershipService,
-                new PlanningAccessPolicy(projectMapper, organizationMembershipService),
+                new PlanningAccessPolicy(projectMapper, orgRbacService),
                 claimedTaskLoadService,
                 projectMemberSubmissionStats,
                 org.mockito.Mockito.mock(online.longlian.app.infra.event.DomainEventBus.class),
@@ -127,7 +129,7 @@ class ProjectServiceTest {
                 inboxNotificationService,
                 Clock.fixed(Instant.parse("2026-09-19T00:00:00Z"), ZoneOffset.UTC)
         );
-        lenient().when(organizationMembershipService.isEnabledAdministrator(any(), any())).thenReturn(false);
+        lenient().when(orgRbacService.hasPermission(any(), any(), any())).thenReturn(false);
         lenient().when(itemMapper.selectCount(any())).thenReturn(0L);
         lenient().when(projectTypeCustomFormService.requiredFieldNames(any(), any())).thenReturn(List.of());
     }
@@ -726,7 +728,7 @@ class ProjectServiceTest {
     @Test
     void deleteProject_orgAdmin_softDeletesWithoutBecomingCreator() {
         when(projectMapper.selectById(100L)).thenReturn(enabledProject(3L));
-        when(organizationMembershipService.isEnabledAdministrator(2L, 1L)).thenReturn(true);
+        when(orgRbacService.hasPermission(1L, 2L, online.longlian.app.service.rbac.OrgRbacService.PERM_PLANNING_OVERRIDE)).thenReturn(true);
 
         service.deleteProject(deleteParams(2L));
 
@@ -737,7 +739,7 @@ class ProjectServiceTest {
     @Test
     void deleteProject_orgAdminStillSubmitsReviewWhenItemsExist() {
         when(projectMapper.selectById(100L)).thenReturn(enabledProject(3L));
-        when(organizationMembershipService.isEnabledAdministrator(2L, 1L)).thenReturn(true);
+        when(orgRbacService.hasPermission(1L, 2L, online.longlian.app.service.rbac.OrgRbacService.PERM_PLANNING_OVERRIDE)).thenReturn(true);
         when(itemMapper.selectCount(any())).thenReturn(1L);
 
         assertThatThrownBy(() -> service.deleteProject(deleteParams(2L)))
@@ -749,7 +751,7 @@ class ProjectServiceTest {
     @Test
     void getProjectDetail_orgAdminCanManageWithoutBeingCreator() {
         when(projectMapper.selectById(100L)).thenReturn(enabledProject(3L));
-        when(organizationMembershipService.isEnabledAdministrator(2L, 1L)).thenReturn(true);
+        when(orgRbacService.hasPermission(1L, 2L, online.longlian.app.service.rbac.OrgRbacService.PERM_PLANNING_OVERRIDE)).thenReturn(true);
         when(projectProgressHandler.computeProgress(100L)).thenReturn(ProjectProgressBO.builder()
                 .progressPercent(0).claimedTaskCount(0).pendingTaskCount(0).build());
         when(projectWorkshopMapper.selectCount(any())).thenReturn(0L);
@@ -884,7 +886,7 @@ class ProjectServiceTest {
     @Test
     void transferLeader_byOrgAdmin_updatesLeaderAndAddsToWorkshop() {
         when(projectMapper.selectByIdForUpdate(100L)).thenReturn(enabledProject(2L));
-        when(organizationMembershipService.isEnabledAdministrator(9L, 1L)).thenReturn(true);
+        when(orgRbacService.hasPermission(1L, 9L, online.longlian.app.service.rbac.OrgRbacService.PERM_PLANNING_OVERRIDE)).thenReturn(true);
 
         service.transferLeader(ProjectTransferLeaderParamsBO.builder()
                 .projectId(100L).orgId(1L).operatorId(9L).newLeaderId(5L).build());
@@ -898,7 +900,7 @@ class ProjectServiceTest {
     @Test
     void transferLeader_byOrgAdminToSelf_skipsSelfNotification() {
         when(projectMapper.selectByIdForUpdate(100L)).thenReturn(enabledProject(2L));
-        when(organizationMembershipService.isEnabledAdministrator(9L, 1L)).thenReturn(true);
+        when(orgRbacService.hasPermission(1L, 9L, online.longlian.app.service.rbac.OrgRbacService.PERM_PLANNING_OVERRIDE)).thenReturn(true);
 
         service.transferLeader(ProjectTransferLeaderParamsBO.builder()
                 .projectId(100L).orgId(1L).operatorId(9L).newLeaderId(9L).build());

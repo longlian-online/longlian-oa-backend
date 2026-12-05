@@ -6,7 +6,7 @@ import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.mapper.ProjectMapper;
 import online.longlian.app.pojo.entity.Project;
-import online.longlian.app.service.organization.OrganizationMembershipService;
+import online.longlian.app.service.rbac.OrgRbacService;
 import online.longlian.common.enumeration.Status;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,26 +27,26 @@ class PlanningAccessPolicyTest {
     @Mock
     private ProjectMapper projectMapper;
     @Mock
-    private OrganizationMembershipService organizationMembershipService;
+    private OrgRbacService orgRbacService;
 
     private PlanningAccessPolicy policy;
 
     @BeforeEach
     void setUp() {
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), Project.class);
-        policy = new PlanningAccessPolicy(projectMapper, organizationMembershipService);
+        policy = new PlanningAccessPolicy(projectMapper, orgRbacService);
     }
 
     @Test
     void isManager_creatorReturnsTrueWithoutCheckingOrgAdmin() {
         assertThat(policy.isManager(10L, 10L, 1L)).isTrue();
-        verifyNoInteractions(organizationMembershipService);
+        verifyNoInteractions(orgRbacService);
     }
 
     @Test
     void isManager_orgAdminReturnsTrueAndRegularMemberReturnsFalse() {
-        when(organizationMembershipService.isEnabledAdministrator(20L, 1L)).thenReturn(true);
-        when(organizationMembershipService.isEnabledAdministrator(30L, 1L)).thenReturn(false);
+        when(orgRbacService.hasPermission(1L, 20L, OrgRbacService.PERM_PLANNING_OVERRIDE)).thenReturn(true);
+        when(orgRbacService.hasPermission(1L, 30L, OrgRbacService.PERM_PLANNING_OVERRIDE)).thenReturn(false);
 
         Project project = Project.builder().id(100L).orgId(1L).creatorId(10L).leaderId(10L).resourceStatus(Status.ENABLED).build();
         assertThat(policy.isManager(project, 20L)).isTrue();
@@ -55,7 +55,7 @@ class PlanningAccessPolicyTest {
 
     @Test
     void requireManager_throwsWhenNotManager() {
-        when(organizationMembershipService.isEnabledAdministrator(30L, 1L)).thenReturn(false);
+        when(orgRbacService.hasPermission(1L, 30L, OrgRbacService.PERM_PLANNING_OVERRIDE)).thenReturn(false);
 
         assertThatThrownBy(() -> policy.requireManager(10L, 30L, 1L))
                 .isInstanceOf(AppException.class)
@@ -95,8 +95,8 @@ class PlanningAccessPolicyTest {
     void lockManagedProject_locksAndChecksPermission() {
         Project enabled = Project.builder().id(100L).orgId(1L).creatorId(10L).leaderId(10L).resourceStatus(Status.ENABLED).build();
         when(projectMapper.selectByIdForUpdate(100L)).thenReturn(enabled);
-        when(organizationMembershipService.isEnabledAdministrator(20L, 1L)).thenReturn(true);
-        when(organizationMembershipService.isEnabledAdministrator(30L, 1L)).thenReturn(false);
+        when(orgRbacService.hasPermission(1L, 20L, OrgRbacService.PERM_PLANNING_OVERRIDE)).thenReturn(true);
+        when(orgRbacService.hasPermission(1L, 30L, OrgRbacService.PERM_PLANNING_OVERRIDE)).thenReturn(false);
 
         assertThat(policy.lockManagedProject(100L, 20L, 1L)).isSameAs(enabled);
         assertThat(policy.lockManagedProject(100L, 10L, 1L, "无权操作")).isSameAs(enabled);
