@@ -220,4 +220,14 @@ class MySubmissionServiceTest {
         assertThat(result.getList().get(1).getSubmissions().getFirst().isUnreadable()).isTrue();
         verify(userSummaryResolver, never()).resolveByIds(any());
     }
+
+    @Test
+    void mapperDefaultMethodShortCircuitsOnNullOrEmptyInstanceIds() {
+        TaskSubmissionMapper realDefaultMapper = org.mockito.Mockito.mock(
+                TaskSubmissionMapper.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+
+        assertThat(realDefaultMapper.selectMySubmissionsByInstanceIds(7L, null)).isEmpty();
+        assertThat(realDefaultMapper.selectMySubmissionsByInstanceIds(7L, List.of())).isEmpty();
+        verify(realDefaultMapper, never()).selectList(any());
+    }
 }

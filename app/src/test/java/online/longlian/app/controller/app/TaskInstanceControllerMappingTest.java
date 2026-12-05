@@ -139,12 +139,18 @@ class TaskInstanceControllerMappingTest {
                 .submissionCount(1)
                 .submissions(List.of(entry))
                 .build();
-        when(mySubmissionService.listMySubmissions(any())).thenReturn(new PageResultBO<>(List.of(resultBO), 1L));
+        MySubmissionResultBO emptySubmissions = MySubmissionResultBO.builder()
+                .instanceId(11L)
+                .submissions(null)
+                .build();
+        when(mySubmissionService.listMySubmissions(any()))
+                .thenReturn(new PageResultBO<>(List.of(resultBO, emptySubmissions), 2L));
 
         var response = controller.listMySubmissions(new SessionContext(7L, 1L), new MySubmissionListDTO());
 
-        assertThat(response.getTotal()).isEqualTo(1L);
-        assertThat(response.getList()).singleElement().satisfies((MySubmissionVO vo) -> {
+        assertThat(response.getTotal()).isEqualTo(2L);
+        assertThat(response.getList()).hasSize(2);
+        assertThat(response.getList().get(0)).satisfies((MySubmissionVO vo) -> {
             assertThat(vo.getInstanceId()).isEqualTo(10L);
             assertThat(vo.getProjectName()).isEqualTo("星尘旅社");
             assertThat(vo.getLatestSubmittedAt()).isEqualTo(submittedAt);
@@ -159,5 +165,6 @@ class TaskInstanceControllerMappingTest {
                                 field -> assertThat(field.text()).isEqualTo("内容"));
             });
         });
+        assertThat(response.getList().get(1).getSubmissions()).isEmpty();
     }
 }
