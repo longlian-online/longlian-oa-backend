@@ -26,6 +26,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
@@ -96,7 +97,7 @@ public class MySubmissionService {
             Long orgId,
             List<TaskSubmission> submissions,
             Map<Long, UserSummaryBO> reviewerMap) {
-        List<TaskFormFieldBO> formFields = parseFormFieldsOrNull(row.getMetaSchema());
+        Optional<List<TaskFormFieldBO>> formFields = parseFormFields(row.getMetaSchema());
         List<MySubmissionResultBO.SubmissionEntryResultBO> entries = submissions.stream()
                 .map(submission -> toSubmissionEntry(row.getInstanceId(), orgId, formFields, submission, reviewerMap))
                 .toList();
@@ -114,18 +115,18 @@ public class MySubmissionService {
                 .build();
     }
 
-    private List<TaskFormFieldBO> parseFormFieldsOrNull(String metaSchema) {
+    private Optional<List<TaskFormFieldBO>> parseFormFields(String metaSchema) {
         try {
-            return taskFormService.parseFields(metaSchema);
+            return Optional.of(taskFormService.parseFields(metaSchema));
         } catch (AppException exception) {
-            return null;
+            return Optional.empty();
         }
     }
 
     private MySubmissionResultBO.SubmissionEntryResultBO toSubmissionEntry(
             Long instanceId,
             Long orgId,
-            List<TaskFormFieldBO> formFields,
+            Optional<List<TaskFormFieldBO>> formFields,
             TaskSubmission submission,
             Map<Long, UserSummaryBO> reviewerMap) {
         MySubmissionResultBO.SubmissionEntryResultBO.SubmissionEntryResultBOBuilder builder =
@@ -140,15 +141,16 @@ public class MySubmissionService {
                     .reviewComment(submission.getReviewComment());
         }
 
-        if (formFields == null) {
+        if (formFields.isEmpty()) {
             return builder.fields(Collections.emptyList()).unreadable(true).build();
         }
 
         try {
-            TaskFormValuesResultBO validated = taskFormService.parseValues(formFields, submission.getMetadata());
+            List<TaskFormFieldBO> parsedFields = formFields.get();
+            TaskFormValuesResultBO validated = taskFormService.parseValues(parsedFields, submission.getMetadata());
             Map<Long, TaskAttachmentResultBO> attachments = taskAttachmentPresenter.present(
                     instanceId, orgId, validated.resourceIds());
-            builder.fields(taskInstanceAssembler.displayFields(formFields, validated, attachments))
+            builder.fields(taskInstanceAssembler.displayFields(parsedFields, validated, attachments))
                     .unreadable(false);
         } catch (AppException exception) {
             builder.fields(Collections.emptyList())
