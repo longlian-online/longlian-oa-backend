@@ -3,9 +3,8 @@
 <mapper namespace="online.longlian.app.mapper.TaskSubmissionMapper">
 
     <!--
-      我的历史提交：跨 task_submission / task_instance / item_task_node / item / project 五表关联并支持关键词与状态筛选，
-      LambdaQueryWrapper 无法清晰表达，统一放在 XML 中与分页列表共用过滤条件。
-      只返回当前组织内未删除且启用（resource_status = 1）企划下的提交记录。
+      我的历史任务：按任务实例聚合当前用户在当前组织内未删除且启用（resource_status = 1）企划下的提交记录，
+      支持关键词匹配与按该任务最近一次提交时间排序；跨五表关联与聚合分页，LambdaQueryWrapper 无法清晰表达。
     -->
     <sql id="mySubmissionWhere">
         FROM task_submission ts
@@ -16,9 +15,6 @@
         WHERE ts.deleted_at IS NULL
           AND ts.submitter_id = #{params.userId}
           AND p.org_id = #{params.orgId}
-        <if test="params.statusCode != null">
-          AND ts.status = #{params.statusCode}
-        </if>
         <if test="params.matchPattern != null">
           AND (p.title LIKE #{params.matchPattern} ESCAPE '!'
             OR i.title LIKE #{params.matchPattern} ESCAPE '!'
@@ -27,35 +23,28 @@
     </sql>
 
     <select id="selectMySubmissionCount" resultType="long">
-        SELECT COUNT(1)
+        SELECT COUNT(DISTINCT ts.task_instance_id)
         <include refid="mySubmissionWhere"/>
     </select>
 
     <select id="selectMySubmissions" resultType="online.longlian.app.pojo.bo.workflow.mytask.MySubmissionRowBO">
-        SELECT ts.id AS submissionId,
-               ts.task_instance_id AS instanceId,
+        SELECT ti.id AS instanceId,
                ts.item_id AS itemId,
                ts.project_id AS projectId,
-               ts.item_task_node_id AS nodeId,
                p.title AS projectName,
                i.title AS itemTitle,
                n.name AS nodeName,
-               n.sort AS stageSort,
                n.meta_schema AS metaSchema,
-               ts.version_no AS versionNo,
-               ts.status AS status,
-               ts.metadata AS metadata,
-               ts.created_at AS submittedAt,
-               ts.reviewer_id AS reviewerId,
-               ts.reviewed_at AS reviewedAt,
-               ts.review_comment AS reviewComment
+               MAX(ts.created_at) AS latestSubmittedAt
         <include refid="mySubmissionWhere"/>
+        GROUP BY ti.id, ts.item_id, ts.project_id,
+                 p.title, i.title, n.name, n.meta_schema
         <choose>
             <when test="params.desc">
-                ORDER BY ts.created_at DESC, ts.id DESC
+                ORDER BY latestSubmittedAt DESC, ti.id DESC
             </when>
             <otherwise>
-                ORDER BY ts.created_at ASC, ts.id ASC
+                ORDER BY latestSubmittedAt ASC, ti.id ASC
             </otherwise>
         </choose>
         LIMIT #{size} OFFSET #{offset}

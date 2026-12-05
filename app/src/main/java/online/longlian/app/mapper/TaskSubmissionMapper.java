@@ -74,12 +74,24 @@ public interface TaskSubmissionMapper extends BaseMapper<TaskSubmission> {
             """)
     List<ProjectLatestSubmissionBO> selectLatestForProjects(@Param("projectIds") List<Long> projectIds);
 
-    /** 我的历史提交总数（五表关联与动态筛选定义在 TaskSubmissionMapper.xml） */
+    /** 我的历史任务总数（按任务实例去重，五表关联定义在 TaskSubmissionMapper.xml） */
     long selectMySubmissionCount(@Param("params") MySubmissionSearchParamsBO params);
 
-    /** 我的历史提交分页列表（五表关联与动态排序定义在 TaskSubmissionMapper.xml） */
+    /** 我的历史任务分页列表（按任务实例聚合并按最近一次提交时间排序，定义在 TaskSubmissionMapper.xml） */
     List<MySubmissionRowBO> selectMySubmissions(@Param("params") MySubmissionSearchParamsBO params,
                                                 @Param("offset") int offset,
                                                 @Param("size") int size);
+
+    /** 批量查询当前用户在指定任务实例下的全部未删除提交记录（按版本号倒序） */
+    default List<TaskSubmission> selectMySubmissionsByInstanceIds(Long userId, List<Long> instanceIds) {
+        if (instanceIds == null || instanceIds.isEmpty()) {
+            return List.of();
+        }
+        return selectList(new LambdaQueryWrapper<TaskSubmission>()
+                .eq(TaskSubmission::getSubmitterId, userId)
+                .in(TaskSubmission::getTaskInstanceId, instanceIds)
+                .orderByDesc(TaskSubmission::getVersionNo)
+                .orderByDesc(TaskSubmission::getId));
+    }
 
 }

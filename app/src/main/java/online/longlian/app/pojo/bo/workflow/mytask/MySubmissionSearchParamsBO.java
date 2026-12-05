@@ -9,7 +9,6 @@ public class MySubmissionSearchParamsBO {
 
     private final Long userId;
     private final Long orgId;
-    private final Integer statusCode;
     private final String matchPattern;
     private final boolean desc;
 }

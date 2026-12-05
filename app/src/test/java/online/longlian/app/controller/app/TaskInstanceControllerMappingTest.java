@@ -119,24 +119,25 @@ class TaskInstanceControllerMappingTest {
     @Test
     void shouldMapMySubmissionsToVO() {
         LocalDateTime submittedAt = LocalDateTime.of(2026, 12, 5, 19, 30);
-        MySubmissionResultBO resultBO = MySubmissionResultBO.builder()
+        MySubmissionResultBO.SubmissionEntryResultBO entry = MySubmissionResultBO.SubmissionEntryResultBO.builder()
                 .submissionId(100L)
+                .versionNo(2)
+                .submittedAt(submittedAt)
+                .reviewer(new TaskSubmissionVersionResultBO.TaskParticipantResultBO("8", "清茶", "avatar-url"))
+                .reviewComment("请核对人名")
+                .fields(List.of(new TaskInstanceDetailResultBO.TaskTextFieldResultBO("summary", "摘要", "text", "内容")))
+                .unreadable(false)
+                .build();
+        MySubmissionResultBO resultBO = MySubmissionResultBO.builder()
                 .instanceId(10L)
                 .itemId(20L)
                 .projectId(30L)
                 .projectName("星尘旅社")
                 .itemTitle("第 42 话")
                 .nodeName("翻译")
-                .stageSort(1)
-                .slotIndex(1)
-                .slotTotal(2)
-                .versionNo(2)
-                .status("REJECTED")
-                .submittedAt(submittedAt)
-                .reviewer(new TaskSubmissionVersionResultBO.TaskParticipantResultBO("8", "清茶", "avatar-url"))
-                .reviewComment("请核对人名")
-                .fields(List.of(new TaskInstanceDetailResultBO.TaskTextFieldResultBO("summary", "摘要", "text", "内容")))
-                .unreadable(false)
+                .latestSubmittedAt(submittedAt)
+                .submissionCount(1)
+                .submissions(List.of(entry))
                 .build();
         when(mySubmissionService.listMySubmissions(any())).thenReturn(new PageResultBO<>(List.of(resultBO), 1L));
 
@@ -144,14 +145,19 @@ class TaskInstanceControllerMappingTest {
 
         assertThat(response.getTotal()).isEqualTo(1L);
         assertThat(response.getList()).singleElement().satisfies((MySubmissionVO vo) -> {
-            assertThat(vo.getSubmissionId()).isEqualTo(100L);
+            assertThat(vo.getInstanceId()).isEqualTo(10L);
             assertThat(vo.getProjectName()).isEqualTo("星尘旅社");
-            assertThat(vo.getSlotTotal()).isEqualTo(2);
-            assertThat(vo.getReviewer().nickname()).isEqualTo("清茶");
-            assertThat(vo.getReviewComment()).isEqualTo("请核对人名");
-            assertThat(vo.getFields()).singleElement()
-                    .isInstanceOfSatisfying(TaskInstanceDetailVO.TaskTextFieldVO.class,
-                            field -> assertThat(field.text()).isEqualTo("内容"));
+            assertThat(vo.getLatestSubmittedAt()).isEqualTo(submittedAt);
+            assertThat(vo.getSubmissionCount()).isEqualTo(1);
+            assertThat(vo.getSubmissions()).singleElement().satisfies(sub -> {
+                assertThat(sub.getSubmissionId()).isEqualTo(100L);
+                assertThat(sub.getVersionNo()).isEqualTo(2);
+                assertThat(sub.getReviewer().nickname()).isEqualTo("清茶");
+                assertThat(sub.getReviewComment()).isEqualTo("请核对人名");
+                assertThat(sub.getFields()).singleElement()
+                        .isInstanceOfSatisfying(TaskInstanceDetailVO.TaskTextFieldVO.class,
+                                field -> assertThat(field.text()).isEqualTo("内容"));
+            });
         });
     }
 }

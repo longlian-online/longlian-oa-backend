@@ -106,8 +106,8 @@ public class TaskInstanceController {
     }
 
     @Operation(
-            summary = "我的历史提交",
-            description = "分页返回当前用户在当前组织内提交过的任务版本，支持按状态、关键词筛选及提交时间排序"
+            summary = "我的历史任务",
+            description = "按任务实例分页聚合当前用户在当前组织内提交过的任务，按该任务最近一次提交时间排序，并携带该任务的全部提交记录"
     )
     @GetMapping("/submissions/mine")
     @ResponseMessage("查询成功")
@@ -118,7 +118,6 @@ public class TaskInstanceController {
                 MySubmissionParamsBO.builder()
                         .userId(sessionContext.userId())
                         .orgId(sessionContext.orgId())
-                        .status(listDTO.getStatus())
                         .keyword(listDTO.getKeyword())
                         .sortDirection(listDTO.getSortDirection())
                         .page(new PageParamsBO(listDTO.getPageNum(), listDTO.getPageSize()))
@@ -507,9 +506,22 @@ public class TaskInstanceController {
 
     private MySubmissionVO toMySubmissionVO(MySubmissionResultBO resultBO) {
         MySubmissionVO vo = new MySubmissionVO();
-        BeanUtils.copyProperties(resultBO, vo, "reviewer", "fields");
-        vo.setReviewer(toTaskParticipantVO(resultBO.getReviewer()));
-        vo.setFields(toDisplayFieldVOs(resultBO.getFields()));
+        BeanUtils.copyProperties(resultBO, vo, "submissions");
+        List<MySubmissionVO.SubmissionEntryVO> entries = resultBO.getSubmissions() == null
+                ? List.of()
+                : resultBO.getSubmissions().stream()
+                        .map(entry -> MySubmissionVO.SubmissionEntryVO.builder()
+                                .submissionId(entry.getSubmissionId())
+                                .versionNo(entry.getVersionNo())
+                                .submittedAt(entry.getSubmittedAt())
+                                .reviewedAt(entry.getReviewedAt())
+                                .reviewer(toTaskParticipantVO(entry.getReviewer()))
+                                .reviewComment(entry.getReviewComment())
+                                .fields(toDisplayFieldVOs(entry.getFields()))
+                                .unreadable(entry.isUnreadable())
+                                .build())
+                        .toList();
+        vo.setSubmissions(entries);
         return vo;
     }
 

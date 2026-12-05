@@ -3,7 +3,6 @@ package online.longlian.app.usecase.mytask;
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.enumeration.SortDirection;
 import online.longlian.app.common.exception.AppException;
-import online.longlian.app.mapper.TaskInstanceMapper;
 import online.longlian.app.mapper.TaskSubmissionMapper;
 import online.longlian.app.pojo.bo.common.PageResultBO;
 import online.longlian.app.pojo.bo.common.TaskFormFieldBO;
@@ -13,15 +12,13 @@ import online.longlian.app.pojo.bo.workflow.mytask.MySubmissionParamsBO;
 import online.longlian.app.pojo.bo.workflow.mytask.MySubmissionResultBO;
 import online.longlian.app.pojo.bo.workflow.mytask.MySubmissionRowBO;
 import online.longlian.app.pojo.bo.workflow.mytask.MySubmissionSearchParamsBO;
-import online.longlian.app.pojo.bo.workflow.task.ItemStageNodeStatusBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskAttachmentResultBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskSubmissionVersionResultBO;
+import online.longlian.app.pojo.entity.TaskSubmission;
 import online.longlian.app.service.user.UserSummaryResolver;
 import online.longlian.app.service.workflow.task.TaskAttachmentPresenter;
 import online.longlian.app.service.workflow.task.TaskInstanceAssembler;
 import online.longlian.app.service.workflow.task.form.TaskFormService;
-import online.longlian.app.service.workflow.task.stage.SlotLabels;
-import online.longlian.common.enumeration.TaskSubmissionStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -32,15 +29,14 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
- * 我的历史提交：按提交时间分页返回当前用户在当前组织提交过的任务版本，
- * 复用槽位编号、表单解析、附件呈现与用户摘要解析。
+ * 我的历史任务：按任务实例分页聚合当前用户在当前组织提交过的任务，
+ * 列表按该任务最近一次提交时间排序，展开后按版本号倒序展示每次提交记录。
  */
 @Service
 @RequiredArgsConstructor
 public class MySubmissionService {
 
     private final TaskSubmissionMapper taskSubmissionMapper;
-    private final TaskInstanceMapper taskInstanceMapper;
     private final TaskFormService taskFormService;
     private final TaskAttachmentPresenter taskAttachmentPresenter;
     private final TaskInstanceAssembler taskInstanceAssembler;
@@ -51,7 +47,6 @@ public class MySubmissionService {
         MySubmissionSearchParamsBO searchParams = MySubmissionSearchParamsBO.builder()
                 .userId(params.getUserId())
                 .orgId(params.getOrgId())
-                .statusCode(params.getStatus() == null ? null : params.getStatus().getCode())
                 .matchPattern(buildMatchPattern(params.getKeyword()))
                 .desc(desc)
                 .build();
@@ -64,18 +59,20 @@ public class MySubmissionService {
         int pageNum = params.getPage().getPageNum();
         int pageSize = params.getPage().getPageSize();
         int offset = (pageNum - 1) * pageSize;
-        List<MySubmissionRowBO> rows = taskSubmissionMapper.selectMySubmissions(searchParams, offset, pageSize);
-        if (rows.isEmpty()) {
+        List<MySubmissionRowBO> taskRows = taskSubmissionMapper.selectMySubmissions(searchParams, offset, pageSize);
+        if (taskRows.isEmpty()) {
             return new PageResultBO<>(Collections.emptyList(), total);
         }
 
-        List<Long> itemIds = rows.stream().map(MySubmissionRowBO::getItemId).distinct().toList();
-        Map<Long, List<ItemStageNodeStatusBO>> nodesByItem = taskInstanceMapper.selectItemStageNodeStatuses(itemIds)
-                .stream().collect(Collectors.groupingBy(ItemStageNodeStatusBO::getItemId));
+        List<Long> instanceIds = taskRows.stream().map(MySubmissionRowBO::getInstanceId).toList();
+        List<TaskSubmission> allSubmissions = taskSubmissionMapper.selectMySubmissionsByInstanceIds(
+                params.getUserId(), instanceIds);
+        Map<Long, List<TaskSubmission>> submissionsByInstance = allSubmissions.stream()
+                .collect(Collectors.groupingBy(TaskSubmission::getTaskInstanceId));
 
-        List<Long> reviewerIds = rows.stream()
-                .filter(row -> row.getStatus() == TaskSubmissionStatus.REJECTED)
-                .map(MySubmissionRowBO::getReviewerId)
+        List<Long> reviewerIds = allSubmissions.stream()
+                .filter(submission -> StringUtils.hasText(submission.getReviewComment()))
+                .map(TaskSubmission::getReviewerId)
                 .filter(Objects::nonNull)
                 .distinct()
                 .toList();
@@ -83,11 +80,11 @@ public class MySubmissionService {
                 ? Collections.emptyMap()
                 : userSummaryResolver.resolveByIds(reviewerIds);
 
-        List<MySubmissionResultBO> results = rows.stream()
+        List<MySubmissionResultBO> results = taskRows.stream()
                 .map(row -> toResultBO(
                         row,
                         params.getOrgId(),
-                        nodesByItem.getOrDefault(row.getItemId(), Collections.emptyList()),
+                        submissionsByInstance.getOrDefault(row.getInstanceId(), Collections.emptyList()),
                         reviewerMap))
                 .toList();
 
@@ -97,37 +94,61 @@ public class MySubmissionService {
     private MySubmissionResultBO toResultBO(
             MySubmissionRowBO row,
             Long orgId,
-            List<ItemStageNodeStatusBO> itemNodes,
+            List<TaskSubmission> submissions,
             Map<Long, UserSummaryBO> reviewerMap) {
-        SlotLabels.Position slot = SlotLabels.of(row.getNodeId(), itemNodes);
-        MySubmissionResultBO.MySubmissionResultBOBuilder builder = MySubmissionResultBO.builder()
-                .submissionId(row.getSubmissionId())
+        List<TaskFormFieldBO> formFields = parseFormFieldsOrNull(row.getMetaSchema());
+        List<MySubmissionResultBO.SubmissionEntryResultBO> entries = submissions.stream()
+                .map(submission -> toSubmissionEntry(row.getInstanceId(), orgId, formFields, submission, reviewerMap))
+                .toList();
+
+        return MySubmissionResultBO.builder()
                 .instanceId(row.getInstanceId())
                 .itemId(row.getItemId())
                 .projectId(row.getProjectId())
                 .projectName(row.getProjectName())
                 .itemTitle(row.getItemTitle())
                 .nodeName(row.getNodeName())
-                .stageSort(row.getStageSort())
-                .slotIndex(slot.slotIndex())
-                .slotTotal(slot.slotTotal())
-                .serialStep(slot.serialStep())
-                .versionNo(row.getVersionNo())
-                .status(row.getStatus().name())
-                .submittedAt(row.getSubmittedAt());
+                .latestSubmittedAt(row.getLatestSubmittedAt())
+                .submissionCount(entries.size())
+                .submissions(entries)
+                .build();
+    }
 
-        if (row.getStatus() == TaskSubmissionStatus.REJECTED) {
-            builder.reviewedAt(row.getReviewedAt())
-                    .reviewer(toParticipant(row.getReviewerId(), reviewerMap))
-                    .reviewComment(row.getReviewComment());
+    private List<TaskFormFieldBO> parseFormFieldsOrNull(String metaSchema) {
+        try {
+            return taskFormService.parseFields(metaSchema);
+        } catch (AppException exception) {
+            return null;
+        }
+    }
+
+    private MySubmissionResultBO.SubmissionEntryResultBO toSubmissionEntry(
+            Long instanceId,
+            Long orgId,
+            List<TaskFormFieldBO> formFields,
+            TaskSubmission submission,
+            Map<Long, UserSummaryBO> reviewerMap) {
+        MySubmissionResultBO.SubmissionEntryResultBO.SubmissionEntryResultBOBuilder builder =
+                MySubmissionResultBO.SubmissionEntryResultBO.builder()
+                        .submissionId(submission.getId())
+                        .versionNo(submission.getVersionNo())
+                        .submittedAt(submission.getCreatedAt());
+
+        if (StringUtils.hasText(submission.getReviewComment())) {
+            builder.reviewedAt(submission.getReviewedAt())
+                    .reviewer(toParticipant(submission.getReviewerId(), reviewerMap))
+                    .reviewComment(submission.getReviewComment());
+        }
+
+        if (formFields == null) {
+            return builder.fields(Collections.emptyList()).unreadable(true).build();
         }
 
         try {
-            List<TaskFormFieldBO> fields = taskFormService.parseFields(row.getMetaSchema());
-            TaskFormValuesResultBO validated = taskFormService.parseValues(fields, row.getMetadata());
+            TaskFormValuesResultBO validated = taskFormService.parseValues(formFields, submission.getMetadata());
             Map<Long, TaskAttachmentResultBO> attachments = taskAttachmentPresenter.present(
-                    row.getInstanceId(), orgId, validated.resourceIds());
-            builder.fields(taskInstanceAssembler.displayFields(fields, validated, attachments))
+                    instanceId, orgId, validated.resourceIds());
+            builder.fields(taskInstanceAssembler.displayFields(formFields, validated, attachments))
                     .unreadable(false);
         } catch (AppException exception) {
             builder.fields(Collections.emptyList())

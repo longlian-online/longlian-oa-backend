@@ -12,23 +12,26 @@ import java.util.List;
 @Builder
 public class MySubmissionResultBO {
 
-    private final Long submissionId;
     private final Long instanceId;
     private final Long itemId;
     private final Long projectId;
     private final String projectName;
     private final String itemTitle;
     private final String nodeName;
-    private final Integer stageSort;
-    private final Integer slotIndex;
-    private final Integer slotTotal;
-    private final Integer serialStep;
-    private final Integer versionNo;
-    private final String status;
-    private final LocalDateTime submittedAt;
-    private final LocalDateTime reviewedAt;
-    private final TaskSubmissionVersionResultBO.TaskParticipantResultBO reviewer;
-    private final String reviewComment;
-    private final List<TaskInstanceDetailResultBO.TaskDisplayFieldResultBO> fields;
-    private final boolean unreadable;
+    private final LocalDateTime latestSubmittedAt;
+    private final int submissionCount;
+    private final List<SubmissionEntryResultBO> submissions;
+
+    @Getter
+    @Builder
+    public static class SubmissionEntryResultBO {
+        private final Long submissionId;
+        private final Integer versionNo;
+        private final LocalDateTime submittedAt;
+        private final LocalDateTime reviewedAt;
+        private final TaskSubmissionVersionResultBO.TaskParticipantResultBO reviewer;
+        private final String reviewComment;
+        private final List<TaskInstanceDetailResultBO.TaskDisplayFieldResultBO> fields;
+        private final boolean unreadable;
+    }
 }

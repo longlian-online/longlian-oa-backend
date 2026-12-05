@@ -21,10 +21,10 @@ import static org.hamcrest.Matchers.nullValue;
 class MySubmissionApiTest extends BaseApiTest {
 
     @Test
-    void shouldListMySubmissionsNewestFirstWithFiltersPaginationAndAttachments() {
+    void shouldGroupSubmissionsByTaskOrderedByLatestSubmissionTime() {
         String token = setupWorkshopData();
 
-        // v1 提交并重置，v2 重新提交；再提交第二个任务
+        // 任务 1：提交 v1 → 重置 → 提交 v2（最新时间 12-03）
         createTaskResource(101L, 1L, 1L, 0L, FileProcessStatus.Uploaded);
         assertSuccess(submit(token, 1L, Map.of("summary", "v1初稿", "attachment", file(101L))));
         assertSuccess(authRequest(token).post("/app/task/instance/1/reset"));
@@ -32,6 +32,7 @@ class MySubmissionApiTest extends BaseApiTest {
         createTaskResource(102L, 1L, 1L, 0L, FileProcessStatus.Uploaded);
         assertSuccess(submit(token, 1L, Map.of("summary", "v2终稿", "attachment", file(102L))));
 
+        // 任务 2：提交 v1（时间 12-02，附带打回意见）
         assertSuccess(submit(token, 2L, Map.of("summary", "校对记录")));
         createTestUser(5L, "reviewer", "123456", "reviewer@example.com");
         jdbcTemplate.update(
@@ -39,47 +40,40 @@ class MySubmissionApiTest extends BaseApiTest {
                         "reviewed_at = '2026-12-05 11:00:00', review_comment = '第 3 页漏字' " +
                         "WHERE task_instance_id = 2");
 
-        // 明确排序时间，确保 DESC / ASC 顺序稳定
         jdbcTemplate.update("UPDATE task_submission SET created_at = '2026-12-01 10:00:00' WHERE task_instance_id = 1 AND version_no = 1");
-        jdbcTemplate.update("UPDATE task_submission SET created_at = '2026-12-02 10:00:00' WHERE task_instance_id = 1 AND version_no = 2");
-        jdbcTemplate.update("UPDATE task_submission SET created_at = '2026-12-03 10:00:00' WHERE task_instance_id = 2 AND version_no = 1");
+        jdbcTemplate.update("UPDATE task_submission SET created_at = '2026-12-02 10:00:00' WHERE task_instance_id = 2 AND version_no = 1");
+        jdbcTemplate.update("UPDATE task_submission SET created_at = '2026-12-03 10:00:00' WHERE task_instance_id = 1 AND version_no = 2");
 
-        // 默认按提交时间倒序，返回全部 3 条；不内嵌附件读取链接
+        // 按任务聚合后共 2 个任务；任务 1 最近提交时间为 12-03 排在第一位，展开包含 v2 与 v1
         Response all = authRequest(token).get("/app/task/instance/submissions/mine");
         all.then().statusCode(200)
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()))
-                .body("data.total", equalTo(3))
-                .body("data.list", hasSize(3))
-                .body("data.list[0].instanceId", equalTo("2"))
-                .body("data.list[0].status", equalTo("REJECTED"))
-                .body("data.list[0].nodeName", equalTo("校对"))
-                .body("data.list[0].reviewer.id", equalTo("5"))
-                .body("data.list[0].reviewer.nickname", equalTo("reviewer"))
-                .body("data.list[0].reviewComment", equalTo("第 3 页漏字"))
-                .body("data.list[0].reviewedAt", notNullValue())
-                .body("data.list[1].instanceId", equalTo("1"))
-                .body("data.list[1].versionNo", equalTo(2))
-                .body("data.list[1].status", equalTo("SUBMITTED"))
-                .body("data.list[1].projectName", equalTo("星尘旅社"))
-                .body("data.list[1].itemTitle", equalTo("第 42 话"))
-                .body("data.list[1].slotIndex", equalTo(1))
-                .body("data.list[1].slotTotal", equalTo(2))
-                .body("data.list[1].fields.key", contains("summary", "attachment"))
-                .body("data.list[1].fields[0].text", equalTo("v2终稿"))
-                .body("data.list[1].fields[1].file.id", equalTo("102"))
-                .body("data.list[1].fields[1].file.availability", equalTo("available"))
-                .body("data.list[1].fields[1].file.readUrl", nullValue())
-                .body("data.list[2].versionNo", equalTo(1))
-                .body("data.list[2].status", equalTo("RESET"));
+                .body("data.total", equalTo(2))
+                .body("data.list", hasSize(2))
+                .body("data.list[0].instanceId", equalTo("1"))
+                .body("data.list[0].projectName", equalTo("星尘旅社"))
+                .body("data.list[0].itemTitle", equalTo("第 42 话"))
+                .body("data.list[0].nodeName", equalTo("翻译"))
+                .body("data.list[0].latestSubmittedAt", equalTo("2026-12-03 10:00:00"))
+                .body("data.list[0].submissionCount", equalTo(2))
+                .body("data.list[0].submissions", hasSize(2))
+                .body("data.list[0].submissions[0].versionNo", equalTo(2))
+                .body("data.list[0].submissions[0].fields.key", contains("summary", "attachment"))
+                .body("data.list[0].submissions[0].fields[0].text", equalTo("v2终稿"))
+                .body("data.list[0].submissions[0].fields[1].file.id", equalTo("102"))
+                .body("data.list[0].submissions[0].fields[1].file.availability", equalTo("available"))
+                .body("data.list[0].submissions[0].fields[1].file.readUrl", nullValue())
+                .body("data.list[0].submissions[1].versionNo", equalTo(1))
+                .body("data.list[0].submissions[1].fields[0].text", equalTo("v1初稿"))
+                .body("data.list[1].instanceId", equalTo("2"))
+                .body("data.list[1].nodeName", equalTo("校对"))
+                .body("data.list[1].latestSubmittedAt", equalTo("2026-12-02 10:00:00"))
+                .body("data.list[1].submissionCount", equalTo(1))
+                .body("data.list[1].submissions[0].reviewer.id", equalTo("5"))
+                .body("data.list[1].submissions[0].reviewer.nickname", equalTo("reviewer"))
+                .body("data.list[1].submissions[0].reviewComment", equalTo("第 3 页漏字"))
+                .body("data.list[1].submissions[0].reviewedAt", notNullValue());
         org.assertj.core.api.Assertions.assertThat(all.asString()).doesNotContain("token=");
-
-        // 状态筛选
-        authRequest(token)
-                .queryParam("status", "REJECTED")
-                .get("/app/task/instance/submissions/mine")
-                .then().statusCode(200)
-                .body("data.total", equalTo(1))
-                .body("data.list[0].status", equalTo("REJECTED"));
 
         // 关键词搜索（匹配节点名）
         authRequest(token)
@@ -87,19 +81,18 @@ class MySubmissionApiTest extends BaseApiTest {
                 .get("/app/task/instance/submissions/mine")
                 .then().statusCode(200)
                 .body("data.total", equalTo(1))
-                .body("data.list[0].nodeName", equalTo("校对"));
+                .body("data.list[0].instanceId", equalTo("2"));
 
-        // 升序 + 分页
+        // 升序 + 分页（按任务最近一次提交时间升序，任务 2 排在任务 1 前面）
         authRequest(token)
                 .queryParam("sortDirection", "ASC")
                 .queryParam("pageNum", 1)
-                .queryParam("pageSize", 2)
+                .queryParam("pageSize", 1)
                 .get("/app/task/instance/submissions/mine")
                 .then().statusCode(200)
-                .body("data.total", equalTo(3))
-                .body("data.list", hasSize(2))
-                .body("data.list[0].status", equalTo("RESET"))
-                .body("data.list[1].status", equalTo("SUBMITTED"));
+                .body("data.total", equalTo(2))
+                .body("data.list", hasSize(1))
+                .body("data.list[0].instanceId", equalTo("2"));
     }
 
     @Test
@@ -107,7 +100,6 @@ class MySubmissionApiTest extends BaseApiTest {
         String token = setupWorkshopData();
         assertSuccess(submit(token, 1L, Map.of("summary", "我的提交")));
 
-        // 其他用户的提交不应出现在当前用户历史中
         createTestUser(2L, "other", "123456", "other@example.com");
         createOrganizationMember(2L, 1L, 2L, "ORG_USER");
         jdbcTemplate.update("UPDATE task_instance SET assignee_id = 2 WHERE id = 2");
@@ -118,14 +110,12 @@ class MySubmissionApiTest extends BaseApiTest {
                 .body("data.total", equalTo(1))
                 .body("data.list[0].instanceId", equalTo("1"));
 
-        // 切换组织后隔离
         createOrganization(2L, "其他组织");
         createOrganizationMember(3L, 2L, 1L, "ORG_ADMIN");
         authRequest(token, 2L).get("/app/task/instance/submissions/mine").then().statusCode(200)
                 .body("data.total", equalTo(0))
                 .body("data.list", empty());
 
-        // 停用企划后不展示
         jdbcTemplate.update("UPDATE project SET resource_status = 0 WHERE id = 1");
         authRequest(token).get("/app/task/instance/submissions/mine").then().statusCode(200)
                 .body("data.total", equalTo(0))
@@ -177,7 +167,6 @@ class MySubmissionApiTest extends BaseApiTest {
                 "VALUES (1, 1, '翻译', ?, 1, 1)", schema);
         jdbcTemplate.update("INSERT INTO item_task_flow (id, item_id, project_id, task_template_id, name) " +
                 "VALUES (1, 1, 1, 1, '任务流')");
-        // 阶段 1 有 2 个并行槽（翻译、校对）
         jdbcTemplate.update("INSERT INTO item_task_node " +
                 "(id, item_task_flow_id, item_id, project_id, base_task_id, name, meta_schema, sort, parallel_sort) " +
                 "VALUES (1, 1, 1, 1, 1, '翻译', ?, 1, 1)", schema);
