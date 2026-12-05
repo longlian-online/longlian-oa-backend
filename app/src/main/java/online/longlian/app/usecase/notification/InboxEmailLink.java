@@ -90,7 +90,8 @@ final class InboxEmailLink {
                 .queryParam("orgId", orgId)
                 .queryParam("projectId", source.getProjectId())
                 .queryParam("itemId", source.getItemId());
-        if (kind == InboxNotificationKind.TASK_READY || kind == InboxNotificationKind.TASK_ASSIGNED) {
+        if (kind == InboxNotificationKind.TASK_READY || kind == InboxNotificationKind.TASK_ASSIGNED
+                || kind == InboxNotificationKind.TASK_COMPLETED) {
             builder.queryParam("taskInstanceId", sourceId);
         } else if (kind == InboxNotificationKind.TASK_REJECTED) {
             // 打回通知的 sourceId 是提交记录，跳转需要提交所属的任务实例。

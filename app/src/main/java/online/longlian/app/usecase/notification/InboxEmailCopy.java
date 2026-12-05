@@ -18,6 +18,7 @@ public final class InboxEmailCopy {
             case ITEM_COMPLETED -> taskTitle(source) + "的全部任务已完成。";
             case TASK_REJECTED -> rejectedCopy(source);
             case PROJECT_LEADER_TRANSFERRED -> "你已成为企划「" + source.getProjectTitle() + "」的负责人。";
+            case TASK_COMPLETED -> taskTitle(source) + "的「" + slotLabel(source.getTaskSlot()) + "」已完成。";
         };
     }
 
