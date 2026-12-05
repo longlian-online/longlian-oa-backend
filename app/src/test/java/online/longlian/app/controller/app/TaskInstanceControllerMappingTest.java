@@ -1,15 +1,19 @@
 package online.longlian.app.controller.app;
 
 import online.longlian.app.common.resolver.SessionContext;
+import online.longlian.app.pojo.bo.workflow.mytask.MySubmissionResultBO;
 import online.longlian.app.pojo.bo.workflow.plaza.PlazaProjectGroupResultBO;
 import online.longlian.app.pojo.bo.workflow.plaza.PlazaTaskResultBO;
 import online.longlian.app.pojo.bo.common.PageResultBO;
+import online.longlian.app.pojo.dto.app.MySubmissionListDTO;
 import online.longlian.app.pojo.dto.app.TaskPlazaListDTO;
 import online.longlian.app.pojo.bo.workflow.task.TaskAttachmentResultBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskInstanceDetailResultBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskSubmissionVersionResultBO;
+import online.longlian.app.pojo.vo.app.MySubmissionVO;
 import online.longlian.app.pojo.vo.app.TaskInstanceDetailVO;
 import online.longlian.app.pojo.vo.app.TaskSubmissionVersionVO;
+import online.longlian.app.usecase.mytask.MySubmissionService;
 import online.longlian.app.usecase.mytask.MyTaskService;
 import online.longlian.app.service.workflow.task.TaskInstanceService;
 import online.longlian.app.usecase.taskplaza.TaskPlazaService;
@@ -27,14 +31,17 @@ import static org.mockito.Mockito.when;
 class TaskInstanceControllerMappingTest {
 
     private final TaskInstanceService taskInstanceService = mock(TaskInstanceService.class);
+    private final MySubmissionService mySubmissionService = mock(MySubmissionService.class);
     private final TaskInstanceController controller = new TaskInstanceController(
-            taskInstanceService, mock(TaskPlazaService.class), mock(BaseTaskService.class), mock(MyTaskService.class));
+            taskInstanceService, mock(TaskPlazaService.class), mock(BaseTaskService.class),
+            mock(MyTaskService.class), mySubmissionService);
 
     @Test
     void shouldPreserveBaseTaskIconInPlazaResponse() {
         TaskPlazaService plazaService = mock(TaskPlazaService.class);
         TaskInstanceController plazaController = new TaskInstanceController(
-                taskInstanceService, plazaService, mock(BaseTaskService.class), mock(MyTaskService.class));
+                taskInstanceService, plazaService, mock(BaseTaskService.class),
+                mock(MyTaskService.class), mySubmissionService);
         PlazaProjectGroupResultBO group = new PlazaProjectGroupResultBO();
         group.setTasks(List.of(PlazaTaskResultBO.builder().baseTaskIcon("BookOpen").build()));
         when(plazaService.getTaskPlaza(any())).thenReturn(new PageResultBO<>(List.of(group), 1L));
@@ -107,5 +114,57 @@ class TaskInstanceControllerMappingTest {
                     .isInstanceOfSatisfying(TaskInstanceDetailVO.TaskTextFieldVO.class,
                             field -> assertThat(field.text()).isEqualTo("内容"));
         });
+    }
+
+    @Test
+    void shouldMapMySubmissionsToVO() {
+        LocalDateTime submittedAt = LocalDateTime.of(2026, 12, 5, 19, 30);
+        MySubmissionResultBO.SubmissionEntryResultBO entry = MySubmissionResultBO.SubmissionEntryResultBO.builder()
+                .submissionId(100L)
+                .versionNo(2)
+                .submittedAt(submittedAt)
+                .reviewer(new TaskSubmissionVersionResultBO.TaskParticipantResultBO("8", "清茶", "avatar-url"))
+                .reviewComment("请核对人名")
+                .fields(List.of(new TaskInstanceDetailResultBO.TaskTextFieldResultBO("summary", "摘要", "text", "内容")))
+                .unreadable(false)
+                .build();
+        MySubmissionResultBO resultBO = MySubmissionResultBO.builder()
+                .instanceId(10L)
+                .itemId(20L)
+                .projectId(30L)
+                .projectName("星尘旅社")
+                .itemTitle("第 42 话")
+                .nodeName("翻译")
+                .latestSubmittedAt(submittedAt)
+                .submissionCount(1)
+                .submissions(List.of(entry))
+                .build();
+        MySubmissionResultBO emptySubmissions = MySubmissionResultBO.builder()
+                .instanceId(11L)
+                .submissions(null)
+                .build();
+        when(mySubmissionService.listMySubmissions(any()))
+                .thenReturn(new PageResultBO<>(List.of(resultBO, emptySubmissions), 2L));
+
+        var response = controller.listMySubmissions(new SessionContext(7L, 1L), new MySubmissionListDTO());
+
+        assertThat(response.getTotal()).isEqualTo(2L);
+        assertThat(response.getList()).hasSize(2);
+        assertThat(response.getList().get(0)).satisfies((MySubmissionVO vo) -> {
+            assertThat(vo.getInstanceId()).isEqualTo(10L);
+            assertThat(vo.getProjectName()).isEqualTo("星尘旅社");
+            assertThat(vo.getLatestSubmittedAt()).isEqualTo(submittedAt);
+            assertThat(vo.getSubmissionCount()).isEqualTo(1);
+            assertThat(vo.getSubmissions()).singleElement().satisfies(sub -> {
+                assertThat(sub.getSubmissionId()).isEqualTo(100L);
+                assertThat(sub.getVersionNo()).isEqualTo(2);
+                assertThat(sub.getReviewer().nickname()).isEqualTo("清茶");
+                assertThat(sub.getReviewComment()).isEqualTo("请核对人名");
+                assertThat(sub.getFields()).singleElement()
+                        .isInstanceOfSatisfying(TaskInstanceDetailVO.TaskTextFieldVO.class,
+                                field -> assertThat(field.text()).isEqualTo("内容"));
+            });
+        });
+        assertThat(response.getList().get(1).getSubmissions()).isEmpty();
     }
 }
