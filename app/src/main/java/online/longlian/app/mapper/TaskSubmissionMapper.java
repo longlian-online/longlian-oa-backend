@@ -2,6 +2,8 @@ package online.longlian.app.mapper;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import online.longlian.app.pojo.bo.workflow.mytask.MySubmissionRowBO;
+import online.longlian.app.pojo.bo.workflow.mytask.MySubmissionSearchParamsBO;
 import online.longlian.app.pojo.entity.TaskSubmission;
 import online.longlian.app.pojo.bo.project.workshop.ProjectLatestSubmissionBO;
 import org.apache.ibatis.annotations.Param;
@@ -71,5 +73,25 @@ public interface TaskSubmissionMapper extends BaseMapper<TaskSubmission> {
             </script>
             """)
     List<ProjectLatestSubmissionBO> selectLatestForProjects(@Param("projectIds") List<Long> projectIds);
+
+    /** 我的历史任务总数（按任务实例去重，五表关联定义在 TaskSubmissionMapper.xml） */
+    long selectMySubmissionCount(@Param("params") MySubmissionSearchParamsBO params);
+
+    /** 我的历史任务分页列表（按任务实例聚合并按最近一次提交时间排序，定义在 TaskSubmissionMapper.xml） */
+    List<MySubmissionRowBO> selectMySubmissions(@Param("params") MySubmissionSearchParamsBO params,
+                                                @Param("offset") int offset,
+                                                @Param("size") int size);
+
+    /** 批量查询当前用户在指定任务实例下的全部未删除提交记录（按版本号倒序） */
+    default List<TaskSubmission> selectMySubmissionsByInstanceIds(Long userId, List<Long> instanceIds) {
+        if (instanceIds == null || instanceIds.isEmpty()) {
+            return List.of();
+        }
+        return selectList(new LambdaQueryWrapper<TaskSubmission>()
+                .eq(TaskSubmission::getSubmitterId, userId)
+                .in(TaskSubmission::getTaskInstanceId, instanceIds)
+                .orderByDesc(TaskSubmission::getVersionNo)
+                .orderByDesc(TaskSubmission::getId));
+    }
 
 }
