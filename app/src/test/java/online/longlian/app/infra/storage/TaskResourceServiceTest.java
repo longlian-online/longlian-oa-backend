@@ -44,6 +44,8 @@ class TaskResourceServiceTest {
     private StorageServiceFactory storageFactory;
     @Mock
     private StorageService storageService;
+    @Mock
+    private ResourceReadMetadataCache resourceReadMetadataCache;
 
     private StorageProperties properties;
     private ResourceService service;
@@ -324,7 +326,8 @@ class TaskResourceServiceTest {
     private ResourceService serviceAt(long epochSeconds) {
         Clock clock = Clock.fixed(Instant.ofEpochSecond(epochSeconds), ZoneOffset.UTC);
         return new ResourceService(resourceMapper, storageFactory, new CdnUrlSigner(properties, clock),
-                new LocalFileUrlSigner("test-local-signing-secret-32-bytes", properties, clock), properties, clock);
+                new LocalFileUrlSigner("test-local-signing-secret-32-bytes", properties, clock), properties, clock,
+                resourceReadMetadataCache);
     }
 
 }

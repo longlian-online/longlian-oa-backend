@@ -15,6 +15,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -32,13 +34,15 @@ class ResourceDeprecationServiceTest {
 
     @Mock
     private ResourceMapper resourceMapper;
+    @Mock
+    private ResourceReadMetadataCache resourceReadMetadataCache;
 
     private ResourceDeprecationService service;
 
     @BeforeEach
     void setUp() {
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), Resource.class);
-        service = new ResourceDeprecationService(resourceMapper);
+        service = new ResourceDeprecationService(resourceMapper, resourceReadMetadataCache);
     }
 
     @Test
@@ -99,6 +103,36 @@ class ResourceDeprecationServiceTest {
         assertThat(output).contains("资源弃置: id=4, bizType=cover, bizId=20, orgId=1, executeTime=2026-11-07T03:04:05")
                 .contains("资源弃置本轮完成: count=1, executeTime=2026-11-07T03:04:05")
                 .doesNotContain("id=9");
+        verify(resourceReadMetadataCache).evictAll(List.of(4L));
+    }
+
+    @Test
+    void deprecateTaskSubmitFile_evictsCacheOnlyAfterCommit() {
+        LocalDateTime executeTime = LocalDateTime.of(2026, 11, 7, 3, 4, 5);
+        when(resourceMapper.deprecateTaskSubmitFile(10L, 20L, 1L, executeTime,
+                FileProcessStatus.Activated.getCode(), FileProcessStatus.Deprecated.getCode())).thenReturn(1);
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            assertThat(service.deprecateTaskSubmitFile(10L, 20L, 1L, executeTime)).isTrue();
+            verify(resourceReadMetadataCache, never()).evict(10L);
+
+            for (TransactionSynchronization sync : TransactionSynchronizationManager.getSynchronizations()) {
+                sync.afterCommit();
+            }
+            verify(resourceReadMetadataCache).evict(10L);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void deprecateTaskSubmitFile_doesNotEvictWhenStillReferenced() {
+        LocalDateTime executeTime = LocalDateTime.of(2026, 11, 7, 3, 4, 5);
+        when(resourceMapper.deprecateTaskSubmitFile(10L, 20L, 1L, executeTime,
+                FileProcessStatus.Activated.getCode(), FileProcessStatus.Deprecated.getCode())).thenReturn(0);
+
+        assertThat(service.deprecateTaskSubmitFile(10L, 20L, 1L, executeTime)).isFalse();
+        verify(resourceReadMetadataCache, never()).evict(10L);
     }
 
     private Resource resource(long id) {

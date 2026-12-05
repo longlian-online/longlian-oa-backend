@@ -47,6 +47,8 @@ class ResourceServiceExtendedTest {
     private StorageServiceFactory storageFactory;
     @Mock
     private StorageService storageService;
+    @Mock
+    private ResourceReadMetadataCache resourceReadMetadataCache;
 
     private ResourceService resourceService;
 
@@ -63,7 +65,8 @@ class ResourceServiceExtendedTest {
         props.setCdn(cdn);
         resourceService = new ResourceService(resourceMapper, storageFactory,
                 new CdnUrlSigner("https://cdn.example", "test-secret", CLOCK),
-                new LocalFileUrlSigner("test-local-signing-secret-32-bytes", props, CLOCK), props, CLOCK);
+                new LocalFileUrlSigner("test-local-signing-secret-32-bytes", props, CLOCK),
+                props, CLOCK, resourceReadMetadataCache);
     }
 
     @Test
@@ -76,6 +79,49 @@ class ResourceServiceExtendedTest {
     void getResourceReadUrls_nullList_returnsEmptyMap() {
         Map<Long, ResourceReadUrlGetResultBO> result = resourceService.getResourceReadUrls(null);
         assertThat(result).isEmpty();
+    }
+
+    @Test
+    void getResourceReadUrls_onlyNullElements_returnsEmptyWithoutQuery() {
+        Map<Long, ResourceReadUrlGetResultBO> result = resourceService.getResourceReadUrls(
+                Collections.singletonList(null));
+        assertThat(result).isEmpty();
+        verifyNoInteractions(resourceReadMetadataCache, resourceMapper);
+    }
+
+    @Test
+    void getResourceReadUrls_fullCacheHit_skipsDatabaseQuery() {
+        Resource cached = Resource.builder()
+                .id(1L).storageKey("avatar/1.png").storageType(StorageType.COS).orgId(10L)
+                .build();
+        when(resourceReadMetadataCache.getAll(List.of(1L))).thenReturn(Map.of(1L, cached));
+
+        Map<Long, ResourceReadUrlGetResultBO> result = resourceService.getResourceReadUrls(List.of(1L, 1L));
+
+        assertThat(result).containsOnlyKeys(1L);
+        assertThat(result.get(1L).getUrl())
+                .matches("https://cdn.example/avatar/1.png\\?token=[0-9a-f]{32}&t=1721029680");
+        verifyNoInteractions(resourceMapper);
+        verify(resourceReadMetadataCache, never()).putAll(any());
+    }
+
+    @Test
+    void getResourceReadUrls_partialCacheHit_queriesOnlyMissedIdsAndBackfillsCache() {
+        Resource cached = Resource.builder()
+                .id(1L).storageKey("avatar/1.png").storageType(StorageType.COS).orgId(10L)
+                .build();
+        Resource loaded = Resource.builder()
+                .id(2L).storageKey("cover/2.png").storageType(StorageType.COS).orgId(10L)
+                .build();
+        when(resourceReadMetadataCache.getAll(List.of(1L, 2L))).thenReturn(Map.of(1L, cached));
+        when(resourceMapper.selectList(any())).thenReturn(List.of(loaded));
+
+        Map<Long, ResourceReadUrlGetResultBO> result = resourceService.getResourceReadUrls(List.of(1L, 2L));
+
+        assertThat(result).containsOnlyKeys(1L, 2L);
+        assertThat(result.get(1L).getKey()).isEqualTo("avatar/1.png");
+        assertThat(result.get(2L).getKey()).isEqualTo("cover/2.png");
+        verify(resourceReadMetadataCache).putAll(List.of(loaded));
     }
 
     @Test
@@ -165,7 +211,7 @@ class ResourceServiceExtendedTest {
         when(resourceMapper.selectList(any())).thenReturn(List.of(resource));
         ResourceService invalidService = new ResourceService(resourceMapper, storageFactory,
                 new CdnUrlSigner(cdn, CLOCK), new LocalFileUrlSigner("test-local-signing-secret-32-bytes", props, CLOCK),
-                props, CLOCK);
+                props, CLOCK, resourceReadMetadataCache);
 
         assertThatThrownBy(() -> invalidService.getResourceReadUrl(1L))
                 .isInstanceOf(IllegalStateException.class)
@@ -181,7 +227,8 @@ class ResourceServiceExtendedTest {
         props.setCdn(cdn);
         resourceService = new ResourceService(resourceMapper, storageFactory,
                 new CdnUrlSigner("https://cdn.example", "test-secret", CLOCK),
-                new LocalFileUrlSigner("test-local-signing-secret-32-bytes", props, CLOCK), props, CLOCK);
+                new LocalFileUrlSigner("test-local-signing-secret-32-bytes", props, CLOCK),
+                props, CLOCK, resourceReadMetadataCache);
 
         Resource resource = Resource.builder()
                 .id(1L).storageKey("avatar/1.png").storageType(StorageType.COS).orgId(10L)
@@ -403,7 +450,7 @@ class ResourceServiceExtendedTest {
         ResourceService plain = new ResourceService(resourceMapper, storageFactory,
                 new CdnUrlSigner("https://cdn.example", "test-secret", CLOCK),
                 new LocalFileUrlSigner("test-local-signing-secret-32-bytes", props, CLOCK),
-                props, CLOCK);
+                props, CLOCK, resourceReadMetadataCache);
         Resource resource = Resource.builder()
                 .id(1L).storageKey("task_submit/1.pdf").storageType(StorageType.COS).orgId(1L)
                 .bizType("task_submit").fileName("brief.pdf").build();
@@ -447,7 +494,8 @@ class ResourceServiceExtendedTest {
         props.setCdn(cdn);
         ResourceService plain = new ResourceService(resourceMapper, storageFactory,
                 new CdnUrlSigner("https://cdn.example", "test-secret", CLOCK),
-                new LocalFileUrlSigner("test-local-signing-secret-32-bytes", props, CLOCK), props, CLOCK);
+                new LocalFileUrlSigner("test-local-signing-secret-32-bytes", props, CLOCK),
+                props, CLOCK, resourceReadMetadataCache);
         when(storageFactory.get(StorageType.COS)).thenReturn(storageService);
         when(storageService.getResourceReadUrl(eq("avatar/1.png"), any()))
                 .thenReturn("https://cos.example/avatar/1.png?sign=native");
@@ -498,6 +546,6 @@ class ResourceServiceExtendedTest {
         props.setCdn(cdn);
         return new ResourceService(resourceMapper, storageFactory,
                 new CdnUrlSigner(cdn, clock), new LocalFileUrlSigner("test-local-signing-secret-32-bytes", props, clock),
-                props, clock);
+                props, clock, resourceReadMetadataCache);
     }
 }

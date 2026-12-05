@@ -49,7 +49,7 @@ class StoragePresignedTtlTest {
         ResourceService resourceService = new ResourceService(
                 resourceMapper, mock(StorageServiceFactory.class),
                 mock(CdnUrlSigner.class), mock(LocalFileUrlSigner.class),
-                props, Clock.systemUTC());
+                props, Clock.systemUTC(), mock(ResourceReadMetadataCache.class));
         assertThat(resourceService.signReadUrlWithTtl(null, 60L)).isEmpty();
         assertThat(resourceService.signReadUrlWithTtl(999L, 60L)).isEmpty();
     }
