@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="online.longlian.app.mapper.TaskSubmissionMapper">
+
+    <!--
+      我的历史提交：跨 task_submission / task_instance / item_task_node / item / project 五表关联并支持关键词与状态筛选，
+      LambdaQueryWrapper 无法清晰表达，统一放在 XML 中与分页列表共用过滤条件。
+      只返回当前组织内未删除且启用（resource_status = 1）企划下的提交记录。
+    -->
+    <sql id="mySubmissionWhere">
+        FROM task_submission ts
+        JOIN task_instance ti ON ti.id = ts.task_instance_id AND ti.deleted_at IS NULL
+        JOIN item_task_node n ON n.id = ts.item_task_node_id AND n.deleted_at IS NULL
+        JOIN item i ON i.id = ts.item_id AND i.deleted_at IS NULL
+        JOIN project p ON p.id = ts.project_id AND p.deleted_at IS NULL AND p.resource_status = 1
+        WHERE ts.deleted_at IS NULL
+          AND ts.submitter_id = #{params.userId}
+          AND p.org_id = #{params.orgId}
+        <if test="params.statusCode != null">
+          AND ts.status = #{params.statusCode}
+        </if>
+        <if test="params.matchPattern != null">
+          AND (p.title LIKE #{params.matchPattern} ESCAPE '!'
+            OR i.title LIKE #{params.matchPattern} ESCAPE '!'
+            OR n.name LIKE #{params.matchPattern} ESCAPE '!')
+        </if>
+    </sql>
+
+    <select id="selectMySubmissionCount" resultType="long">
+        SELECT COUNT(1)
+        <include refid="mySubmissionWhere"/>
+    </select>
+
+    <select id="selectMySubmissions" resultType="online.longlian.app.pojo.bo.workflow.mytask.MySubmissionRowBO">
+        SELECT ts.id AS submissionId,
+               ts.task_instance_id AS instanceId,
+               ts.item_id AS itemId,
+               ts.project_id AS projectId,
+               ts.item_task_node_id AS nodeId,
+               p.title AS projectName,
+               i.title AS itemTitle,
+               n.name AS nodeName,
+               n.sort AS stageSort,
+               n.meta_schema AS metaSchema,
+               ts.version_no AS versionNo,
+               ts.status AS status,
+               ts.metadata AS metadata,
+               ts.created_at AS submittedAt,
+               ts.reviewer_id AS reviewerId,
+               ts.reviewed_at AS reviewedAt,
+               ts.review_comment AS reviewComment
+        <include refid="mySubmissionWhere"/>
+        <choose>
+            <when test="params.desc">
+                ORDER BY ts.created_at DESC, ts.id DESC
+            </when>
+            <otherwise>
+                ORDER BY ts.created_at ASC, ts.id ASC
+            </otherwise>
+        </choose>
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+</mapper>

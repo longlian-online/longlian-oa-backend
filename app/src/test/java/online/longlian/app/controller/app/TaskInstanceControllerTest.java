@@ -5,6 +5,7 @@ import online.longlian.app.pojo.bo.workflow.task.TaskInstanceDetailResultBO;
 import online.longlian.app.pojo.dto.app.TaskSubmitDTO;
 import online.longlian.app.service.workflow.basetask.BaseTaskService;
 import online.longlian.app.service.workflow.task.TaskInstanceService;
+import online.longlian.app.usecase.mytask.MySubmissionService;
 import online.longlian.app.usecase.mytask.MyTaskService;
 import online.longlian.app.usecase.taskplaza.TaskPlazaService;
 import org.junit.jupiter.api.Test;
@@ -30,11 +31,13 @@ class TaskInstanceControllerTest {
     private BaseTaskService baseTaskService;
     @Mock
     private MyTaskService myTaskService;
+    @Mock
+    private MySubmissionService mySubmissionService;
 
     @Test
     void shouldDelegateDraftEndpointsAndHandleNullSubmissionFields() {
         TaskInstanceController controller = new TaskInstanceController(
-                taskInstanceService, taskPlazaService, baseTaskService, myTaskService);
+                taskInstanceService, taskPlazaService, baseTaskService, myTaskService, mySubmissionService);
         SessionContext ctx = new SessionContext(1L, 10L);
 
         when(taskInstanceService.getTaskDraft(any())).thenReturn(Map.of("k", "v"));

@@ -20,9 +20,12 @@ import online.longlian.app.pojo.bo.workflow.task.TaskInstanceRejectParamsBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskInstanceSubmitParamsBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskInstanceProxySubmitParamsBO;
 import online.longlian.app.pojo.dto.app.TaskProxySubmitDTO;
+import online.longlian.app.pojo.bo.workflow.mytask.MySubmissionParamsBO;
+import online.longlian.app.pojo.bo.workflow.mytask.MySubmissionResultBO;
 import online.longlian.app.pojo.bo.workflow.mytask.MyTaskParamsBO;
 import online.longlian.app.pojo.bo.workflow.plaza.TaskPlazaParamsBO;
 import online.longlian.app.pojo.bo.common.PageParamsBO;
+import online.longlian.app.pojo.dto.app.MySubmissionListDTO;
 import online.longlian.app.pojo.dto.app.MyTaskListDTO;
 import online.longlian.app.pojo.dto.app.TaskSubmitDTO;
 import online.longlian.app.pojo.dto.app.TaskAbandonDTO;
@@ -39,6 +42,7 @@ import online.longlian.app.pojo.bo.workflow.mytask.MyTaskResultBO;
 import online.longlian.app.pojo.bo.workflow.plaza.PlazaProjectGroupResultBO;
 import online.longlian.app.pojo.bo.common.PageResultBO;
 import online.longlian.app.pojo.vo.app.ItemTaskInstanceVO;
+import online.longlian.app.pojo.vo.app.MySubmissionVO;
 import online.longlian.app.pojo.vo.app.MyTaskVO;
 import online.longlian.app.pojo.vo.app.PlazaProjectGroupVO;
 import online.longlian.app.pojo.vo.app.PlazaTaskVO;
@@ -50,6 +54,7 @@ import online.longlian.app.pojo.vo.app.ProjectAttachmentDownloadVO;
 import online.longlian.app.pojo.vo.app.TaskInstanceDetailVO;
 import online.longlian.app.pojo.vo.app.TaskSubmissionVersionVO;
 import online.longlian.app.pojo.vo.common.PageResultVO;
+import online.longlian.app.usecase.mytask.MySubmissionService;
 import online.longlian.app.usecase.mytask.MyTaskService;
 import online.longlian.app.service.workflow.task.TaskInstanceService;
 import online.longlian.app.usecase.taskplaza.TaskPlazaService;
@@ -71,6 +76,7 @@ public class TaskInstanceController {
     private final TaskPlazaService taskPlazaService;
     private final BaseTaskService baseTaskService;
     private final MyTaskService myTaskService;
+    private final MySubmissionService mySubmissionService;
 
     @Operation(
             summary = "我的待办",
@@ -97,6 +103,31 @@ public class TaskInstanceController {
             return myTaskVO;
         }).toList();
         return new PageResultVO<>(myTaskVOList, resultBO.getTotal());
+    }
+
+    @Operation(
+            summary = "我的历史提交",
+            description = "分页返回当前用户在当前组织内提交过的任务版本，支持按状态、关键词筛选及提交时间排序"
+    )
+    @GetMapping("/submissions/mine")
+    @ResponseMessage("查询成功")
+    public PageResultVO<MySubmissionVO> listMySubmissions(
+            @UserSession(OrganizationDeclaration.REQUIRED) SessionContext sessionContext,
+            @ModelAttribute @Valid MySubmissionListDTO listDTO) {
+        PageResultBO<MySubmissionResultBO> resultBO = mySubmissionService.listMySubmissions(
+                MySubmissionParamsBO.builder()
+                        .userId(sessionContext.userId())
+                        .orgId(sessionContext.orgId())
+                        .status(listDTO.getStatus())
+                        .keyword(listDTO.getKeyword())
+                        .sortDirection(listDTO.getSortDirection())
+                        .page(new PageParamsBO(listDTO.getPageNum(), listDTO.getPageSize()))
+                        .build());
+
+        List<MySubmissionVO> voList = resultBO.getList().stream()
+                .map(this::toMySubmissionVO)
+                .toList();
+        return new PageResultVO<>(voList, resultBO.getTotal());
     }
 
 
@@ -472,6 +503,14 @@ public class TaskInstanceController {
         }
         return new TaskSubmissionVersionVO.TaskParticipantVO(
                 participantBO.id(), participantBO.nickname(), participantBO.avatarUrl());
+    }
+
+    private MySubmissionVO toMySubmissionVO(MySubmissionResultBO resultBO) {
+        MySubmissionVO vo = new MySubmissionVO();
+        BeanUtils.copyProperties(resultBO, vo, "reviewer", "fields");
+        vo.setReviewer(toTaskParticipantVO(resultBO.getReviewer()));
+        vo.setFields(toDisplayFieldVOs(resultBO.getFields()));
+        return vo;
     }
 
 }

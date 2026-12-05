@@ -2,6 +2,8 @@ package online.longlian.app.mapper;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import online.longlian.app.pojo.bo.workflow.mytask.MySubmissionRowBO;
+import online.longlian.app.pojo.bo.workflow.mytask.MySubmissionSearchParamsBO;
 import online.longlian.app.pojo.entity.TaskSubmission;
 import online.longlian.app.pojo.bo.project.workshop.ProjectLatestSubmissionBO;
 import org.apache.ibatis.annotations.Param;
@@ -71,5 +73,13 @@ public interface TaskSubmissionMapper extends BaseMapper<TaskSubmission> {
             </script>
             """)
     List<ProjectLatestSubmissionBO> selectLatestForProjects(@Param("projectIds") List<Long> projectIds);
+
+    /** 我的历史提交总数（五表关联与动态筛选定义在 TaskSubmissionMapper.xml） */
+    long selectMySubmissionCount(@Param("params") MySubmissionSearchParamsBO params);
+
+    /** 我的历史提交分页列表（五表关联与动态排序定义在 TaskSubmissionMapper.xml） */
+    List<MySubmissionRowBO> selectMySubmissions(@Param("params") MySubmissionSearchParamsBO params,
+                                                @Param("offset") int offset,
+                                                @Param("size") int size);
 
 }
