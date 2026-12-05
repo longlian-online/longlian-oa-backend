@@ -7,6 +7,10 @@ import online.longlian.app.mapper.ResourceMapper;
 import online.longlian.app.pojo.entity.Resource;
 import online.longlian.common.enumeration.FileProcessStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -25,17 +29,29 @@ public class ResourceDeprecationService {
     private static final int BATCH_SIZE = 100;
 
     private final ResourceMapper resourceMapper;
+    private final ResourceReadMetadataCache resourceReadMetadataCache;
 
     /** 文件页删除任务提交文件。封面、头像或企划附件仍引用时返回 false。 */
+    @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
     public boolean deprecateTaskSubmitFile(Long resourceId, Long taskInstanceId, Long orgId, LocalDateTime executeTime) {
         int updated = resourceMapper.deprecateTaskSubmitFile(resourceId, taskInstanceId, orgId, executeTime,
                 FileProcessStatus.Activated.getCode(), FileProcessStatus.Deprecated.getCode());
         if (updated != 1) {
             return false;
         }
+        evictAfterCommit(resourceId);
         log.info("资源弃置: id={}, bizType=task_submit, bizId={}, orgId={}, executeTime={}",
                 resourceId, taskInstanceId, orgId, executeTime);
         return true;
+    }
+
+    private void evictAfterCommit(Long resourceId) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                resourceReadMetadataCache.evict(resourceId);
+            }
+        });
     }
 
     public Set<Long> deprecatedIds(Collection<Long> resourceIds) {
@@ -59,13 +75,18 @@ public class ResourceDeprecationService {
             if (batch.isEmpty()) {
                 break;
             }
+            List<Long> batchDeprecatedIds = new ArrayList<>();
             for (Resource resource : batch) {
                 lastId = resource.getId();
                 int updated = resourceMapper.deprecateIfUnreferenced(resource.getId(), executeTime,
                         FileProcessStatus.Activated.getCode(), FileProcessStatus.Deprecated.getCode());
                 if (updated == 1) {
                     deprecated.add(resource);
+                    batchDeprecatedIds.add(resource.getId());
                 }
+            }
+            if (!batchDeprecatedIds.isEmpty()) {
+                resourceReadMetadataCache.evictAll(batchDeprecatedIds);
             }
             if (batch.size() < BATCH_SIZE) {
                 break;

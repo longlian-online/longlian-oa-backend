@@ -259,7 +259,6 @@ class TaskInstanceAssemblerTest {
         User submitter = User.builder().id(5L).nickname("阿苏").build();
         User reviewer = User.builder().id(9L).nickname("小林").build();
         when(userMapper.selectBatchIds(anyCollection())).thenReturn(List.of(submitter, reviewer));
-        when(taskAttachmentPresenter.present(1L, 10L, List.of())).thenReturn(Map.of());
 
         List<online.longlian.app.pojo.bo.workflow.task.TaskSubmissionVersionResultBO> versions =
                 assembler.assembleSubmissionVersions(instance, node, List.of(rejected, reset), 10L);
@@ -282,6 +281,8 @@ class TaskInstanceAssemblerTest {
         assertFalse(first.isUnreadable());
         verify(userMapper).selectBatchIds(java.util.Set.of(5L, 9L));
         verify(resourceService, never()).getResourceReadUrls(anyList());
+        verify(taskAttachmentPresenter, never()).present(org.mockito.ArgumentMatchers.anyLong(),
+                org.mockito.ArgumentMatchers.anyLong(), anyList());
     }
 
     @Test
@@ -340,7 +341,6 @@ class TaskInstanceAssemblerTest {
                 .createdAt(LocalDateTime.of(2026, 10, 8, 8, 0))
                 .build();
         when(userMapper.selectBatchIds(anyCollection())).thenReturn(List.of(User.builder().id(5L).nickname("阿苏").build()));
-        when(taskAttachmentPresenter.present(1L, 10L, List.of())).thenReturn(Map.of());
 
         List<online.longlian.app.pojo.bo.workflow.task.TaskSubmissionVersionResultBO> versions =
                 assembler.assembleSubmissionVersions(instance, node, List.of(good, broken), 10L);
@@ -381,7 +381,6 @@ class TaskInstanceAssemblerTest {
                 List.of(User.builder().id(5L).nickname("阿苏").avatarFileId(77L).build()));
         ResourceReadUrlGetResultBO signed = new ResourceReadUrlGetResultBO("https://cdn.test/77", 1L, "a/77.png");
         when(resourceService.getResourceReadUrls(List.of(77L))).thenReturn(Map.of(77L, signed));
-        when(taskAttachmentPresenter.present(1L, 10L, List.of())).thenReturn(Map.of());
 
         List<online.longlian.app.pojo.bo.workflow.task.TaskSubmissionVersionResultBO> versions =
                 assembler.assembleSubmissionVersions(
@@ -396,5 +395,51 @@ class TaskInstanceAssemblerTest {
         assertEquals(" ", rejected.getReviewComment());
         assertNull(versions.get(2).getReviewer());
         verify(resourceService).getResourceReadUrls(List.of(77L));
+    }
+
+    @Test
+    void shouldBatchLoadAttachmentsOnceAcrossMultipleSubmissionVersions() {
+        TaskFormService forms = new TaskFormService();
+        List<TaskFormFieldBO> fields = List.of(new TaskFormFieldBO("file", "附件", "file", false, List.of()));
+        ItemTaskNode node = ItemTaskNode.builder().name("翻译").sort(1).metaSchema(forms.serializeFields(fields)).build();
+        TaskInstance instance = TaskInstance.builder().id(1L).status(TaskInstanceStatus.COMPLETED).build();
+        TaskSubmission v3 = TaskSubmission.builder()
+                .id(13L).versionNo(3).metadata("{\"file\":{\"fileId\":\"101\"}}")
+                .status(online.longlian.common.enumeration.TaskSubmissionStatus.SUBMITTED)
+                .submitterId(5L).createdAt(LocalDateTime.of(2026, 10, 9, 8, 0))
+                .build();
+        TaskSubmission v2Broken = TaskSubmission.builder()
+                .id(12L).versionNo(2).metadata("{")
+                .status(online.longlian.common.enumeration.TaskSubmissionStatus.RESET)
+                .submitterId(5L).createdAt(LocalDateTime.of(2026, 10, 8, 8, 0))
+                .build();
+        TaskSubmission v1 = TaskSubmission.builder()
+                .id(11L).versionNo(1).metadata("{\"file\":{\"fileId\":\"102\"}}")
+                .status(online.longlian.common.enumeration.TaskSubmissionStatus.REJECTED)
+                .submitterId(5L).createdAt(LocalDateTime.of(2026, 10, 7, 8, 0))
+                .build();
+        TaskAttachmentResultBO attachment101 = new TaskAttachmentResultBO();
+        attachment101.setId("101");
+        attachment101.setName("v3.pdf");
+        attachment101.setAvailability("available");
+        TaskAttachmentResultBO attachment102 = new TaskAttachmentResultBO();
+        attachment102.setId("102");
+        attachment102.setName("v1.pdf");
+        attachment102.setAvailability("available");
+        when(userMapper.selectBatchIds(anyCollection())).thenReturn(List.of(User.builder().id(5L).nickname("阿苏").build()));
+        when(taskAttachmentPresenter.present(1L, 10L, List.of(101L, 102L)))
+                .thenReturn(Map.of(101L, attachment101, 102L, attachment102));
+
+        List<online.longlian.app.pojo.bo.workflow.task.TaskSubmissionVersionResultBO> versions =
+                assembler.assembleSubmissionVersions(instance, node, List.of(v3, v2Broken, v1), 10L);
+
+        assertEquals(3, versions.size());
+        assertEquals(List.of(new TaskInstanceDetailResultBO.TaskFileFieldResultBO("file", "附件", "file", attachment101)),
+                versions.get(0).getFields());
+        assertTrue(versions.get(1).isUnreadable());
+        assertTrue(versions.get(1).getFields().isEmpty());
+        assertEquals(List.of(new TaskInstanceDetailResultBO.TaskFileFieldResultBO("file", "附件", "file", attachment102)),
+                versions.get(2).getFields());
+        verify(taskAttachmentPresenter).present(1L, 10L, List.of(101L, 102L));
     }
 }

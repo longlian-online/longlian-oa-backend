@@ -31,7 +31,8 @@ class CosStorageServiceTest {
 
         assertThat(ImageResizePreset.AVATAR.getParam()).isNotBlank();
 
-        ResourceDeprecationService deprecationService = new ResourceDeprecationService(resourceMapper);
+        ResourceDeprecationService deprecationService = new ResourceDeprecationService(
+                resourceMapper, mock(ResourceReadMetadataCache.class));
         assertThat(deprecationService.deprecatedIds(null)).isEmpty();
         assertThat(deprecationService.deprecatedIds(List.of())).isEmpty();
     }

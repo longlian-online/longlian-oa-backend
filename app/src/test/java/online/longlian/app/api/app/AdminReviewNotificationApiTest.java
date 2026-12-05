@@ -1,6 +1,7 @@
 package online.longlian.app.api.app;
 
 import online.longlian.app.api.BaseApiTest;
+import online.longlian.app.common.constants.RedisConstants;
 import online.longlian.app.common.result.ResultCode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -55,6 +56,7 @@ public class AdminReviewNotificationApiTest extends BaseApiTest {
                 .body("data.list[0].thumbnailUrl", containsString("eo-img.resize=w/144/h/144"));
 
         jdbcTemplate.update("UPDATE resource SET process_status = 0 WHERE id = 700");
+        stringRedisTemplate.delete(RedisConstants.RESOURCE_READ_METADATA + 700);
         authRequest(loginAs("owner", "123456"), 1L)
                 .get("/app/notifications")
                 .then()
@@ -105,6 +107,7 @@ public class AdminReviewNotificationApiTest extends BaseApiTest {
                 .body("data.list[0].thumbnailUrl", containsString("eo-img.resize=w/144/h/144"));
 
         jdbcTemplate.update("UPDATE resource SET process_status = 0 WHERE id = 700");
+        stringRedisTemplate.delete(RedisConstants.RESOURCE_READ_METADATA + 700);
         authRequest(loginAs("owner", "123456"), 1L)
                 .get("/app/notifications")
                 .then()

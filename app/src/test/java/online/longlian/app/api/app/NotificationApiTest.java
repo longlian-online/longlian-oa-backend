@@ -3,6 +3,7 @@ package online.longlian.app.api.app;
 import io.restassured.response.Response;
 import com.fasterxml.jackson.databind.JsonNode;
 import online.longlian.app.api.BaseApiTest;
+import online.longlian.app.common.constants.RedisConstants;
 import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.common.properties.StorageProperties;
 import online.longlian.app.common.util.MailUtil;
@@ -457,6 +458,7 @@ class NotificationApiTest extends BaseApiTest {
         String thumbnail=list(owner).jsonPath().getString("data.list[0].thumbnailUrl");
         assertThat(thumbnail).contains("700.png","eo-img.resize=w/144/h/144");
         jdbcTemplate.update("UPDATE resource SET process_status=0 WHERE id=700");
+        stringRedisTemplate.delete(RedisConstants.RESOURCE_READ_METADATA + 700);
         assertThat(list(owner).jsonPath().getString("data.list[0].thumbnailUrl")).contains("701.png");
         jdbcTemplate.update("UPDATE project SET thumbnail_file_id=702,cover_file_id=702 WHERE id=10");
         assertThat(list(owner).jsonPath().getString("data.list[0].thumbnailUrl")).isNull();
