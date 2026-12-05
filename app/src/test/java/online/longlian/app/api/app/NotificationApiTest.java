@@ -370,7 +370,8 @@ class NotificationApiTest extends BaseApiTest {
         outboxDispatcher.dispatch(testNow().plusSeconds(1));
         verify(mailUtil).send(argThat(mail -> mail.receiver().equals("notifyowner@example.com")
                 && mail.title().equals("任务完成")
-                && mail.content().contains("「企划原名 · 项目原名」的「翻译（第 1 步） · 1/2」已完成。")));
+                && mail.content().contains(org.springframework.web.util.HtmlUtils.htmlEscape(
+                        "「企划原名 · 项目原名」的「翻译（第 1 步） · 1/2」已完成。"))));
 
         jdbcTemplate.update("UPDATE task_instance SET assignee_id=1 WHERE id=102");
         success(submit(owner, 102));
