@@ -37,7 +37,7 @@ public class AdminOrgPermissionController {
     private final OrgPermissionService orgPermissionService;
 
     @Operation(summary = "查询组织权限目录")
-    @GetMapping("")
+    @GetMapping({"", "/"})
     @ResponseMessage("查询成功")
     public List<OrgPermissionVO> list(@RequestParam(required = false) String keyword,
                                       @RequestParam(required = false) String groupName,
@@ -48,7 +48,7 @@ public class AdminOrgPermissionController {
     }
 
     @Operation(summary = "新增组织权限定义")
-    @PostMapping("")
+    @PostMapping({"", "/"})
     @ResponseMessage("创建成功")
     public OrgPermissionVO create(@RequestBody @Valid OrgPermissionCreateDTO dto) {
         OrgPermissionResultBO result = orgPermissionService.create(new OrgPermissionCreateBO(
