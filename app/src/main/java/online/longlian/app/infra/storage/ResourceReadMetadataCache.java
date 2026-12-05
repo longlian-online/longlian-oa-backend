@@ -28,7 +28,7 @@ import java.util.Objects;
 @RequiredArgsConstructor
 class ResourceReadMetadataCache {
 
-    static final Duration CACHE_TTL = Duration.ofMinutes(15);
+    static final Duration CACHE_TTL = Duration.ofDays(7);
 
     private final StringRedisTemplate redis;
     private final ObjectMapper objectMapper;

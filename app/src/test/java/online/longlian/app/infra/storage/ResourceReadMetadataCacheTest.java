@@ -14,6 +14,7 @@ import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -129,7 +130,7 @@ class ResourceReadMetadataCacheTest {
 
         String expectedJson = objectMapper.writeValueAsString(new ResourceReadMetadataCache.CachedMetadata(
                 1L, "cover/1.png", StorageType.LOCAL, 2L, "cover", "c.png"));
-        verify(valueOps).set(ResourceReadMetadataCache.cacheKey(1L), expectedJson, ResourceReadMetadataCache.CACHE_TTL);
+        verify(valueOps).set(ResourceReadMetadataCache.cacheKey(1L), expectedJson, Duration.ofDays(7));
         verify(valueOps, never()).set(eq(ResourceReadMetadataCache.cacheKey(2L)), anyString(), any());
         verify(valueOps, never()).set(eq(ResourceReadMetadataCache.cacheKey(3L)), anyString(), any());
     }
