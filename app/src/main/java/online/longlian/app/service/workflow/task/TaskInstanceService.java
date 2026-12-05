@@ -12,6 +12,8 @@ import online.longlian.app.pojo.bo.project.workshop.ProjectWorkshopAddResultBO;
 import online.longlian.app.pojo.bo.workflow.task.ItemTaskInstanceResultBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskAttachmentDownloadParamsBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskClaimResultBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskDraftValuesResultBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskHandoverNoteResultBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskInstanceAbandonParamsBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskInstanceAssignParamsBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskInstanceDetailParamsBO;
@@ -126,12 +128,12 @@ public class TaskInstanceService {
     public void submitTask(TaskInstanceSubmitParamsBO params) {
         mutationSupport.submitAndRecord(params.getInstanceId(), params.getOrgId(), null, params.getUserId(),
                 (instance, project) -> taskInstanceCommandHandler.submit(
-                        instance, params.getUserId(), params.getOrgId(), params.getValues()),
+                        instance, params.getUserId(), params.getOrgId(), params.getValues(), params.getHandoverNote()),
                 (instance, result) -> operationLogService.log(params.getUserId(), instance.getProjectId(),
                         instance.getItemId(), UserOperationType.TASK_SUBMIT, params));
     }
 
-    public Map<String, Object> getTaskDraft(TaskInstanceOperateParamsBO params) {
+    public TaskDraftValuesResultBO getTaskDraft(TaskInstanceOperateParamsBO params) {
         return draftHandler.getTaskDraft(params);
     }
 
@@ -143,6 +145,10 @@ public class TaskInstanceService {
         draftHandler.submitTaskDraft(params);
     }
 
+    public List<TaskHandoverNoteResultBO> listPreviousStageHandoverNotes(TaskInstanceOperateParamsBO params) {
+        return queryHandler.listPreviousStageHandoverNotes(params);
+    }
+
     public void proxySubmitTask(TaskInstanceProxySubmitParamsBO params) {
         mutationSupport.submitAndRecord(params.getInstanceId(), params.getOrgId(), params.getUserId(), params.getAssigneeId(),
                 (instance, project) -> {
@@ -152,7 +158,8 @@ public class TaskInstanceService {
                     organizationMembershipService.requireAssignableMember(params.getAssigneeId(), params.getOrgId());
                     return taskInstanceCommandHandler.proxySubmit(
                             instance, params.getAssigneeId(), params.getOrgId(), params.getUserId(),
-                            params.getValues(), params.getSubmittedAt(), params.getExpectedRevision());
+                            params.getValues(), params.getHandoverNote(),
+                            params.getSubmittedAt(), params.getExpectedRevision());
                 },
                 (instance, result) -> {
                     Map<String, Object> audit = new LinkedHashMap<>();

@@ -96,6 +96,10 @@ public class TaskInstance implements Serializable {
     @TableField("draft_metadata")
     private String draftMetadata;
 
+    /** 接取人暂存的交接备注，仅本人可见；正式提交或放弃后清空。 */
+    @TableField("draft_handover_note")
+    private String draftHandoverNote;
+
     @TableField("draft_updated_at")
     private LocalDateTime draftUpdatedAt;
 

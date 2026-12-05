@@ -36,6 +36,8 @@ import online.longlian.app.pojo.dto.app.TaskRejectDTO;
 import online.longlian.app.pojo.bo.workflow.task.TaskSubmissionVersionsParamsBO;
 import online.longlian.app.pojo.bo.workflow.task.ItemTaskInstanceResultBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskAttachmentResultBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskDraftValuesResultBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskHandoverNoteResultBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskInstanceDetailResultBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskSubmissionVersionResultBO;
 import online.longlian.app.pojo.bo.workflow.mytask.MyTaskResultBO;
@@ -48,6 +50,8 @@ import online.longlian.app.pojo.vo.app.PlazaProjectGroupVO;
 import online.longlian.app.pojo.vo.app.PlazaTaskVO;
 import online.longlian.app.pojo.vo.app.TaskAttachmentVO;
 import online.longlian.app.pojo.vo.app.TaskClaimResultVO;
+import online.longlian.app.pojo.vo.app.TaskDraftValuesVO;
+import online.longlian.app.pojo.vo.app.TaskHandoverNoteVO;
 import online.longlian.app.pojo.bo.project.ProjectAttachmentDownloadResultBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskAttachmentDownloadParamsBO;
 import online.longlian.app.pojo.vo.app.ProjectAttachmentDownloadVO;
@@ -255,6 +259,32 @@ public class TaskInstanceController {
     }
 
     @Operation(
+            summary = "上一阶段交接备注列表",
+            description = "返回紧邻上一阶段最新有效提交留下的交接备注（仅包含已填写备注的任务）"
+    )
+    @Parameter(name = "instanceId", description = "任务实例ID")
+    @GetMapping("/{instanceId}/handover-notes")
+    @ResponseMessage("查询成功")
+    public List<TaskHandoverNoteVO> listPreviousStageHandoverNotes(
+            @UserSession(OrganizationDeclaration.REQUIRED) SessionContext sessionContext,
+            @PathVariable Long instanceId) {
+        List<TaskHandoverNoteResultBO> resultBOList = taskInstanceService.listPreviousStageHandoverNotes(
+                TaskInstanceOperateParamsBO.builder()
+                        .instanceId(instanceId)
+                        .userId(sessionContext.userId())
+                        .orgId(sessionContext.orgId())
+                        .build());
+        return resultBOList.stream()
+                .map(bo -> new TaskHandoverNoteVO(
+                        bo.taskInstanceId(),
+                        bo.taskName(),
+                        toTaskParticipantVO(bo.submitter()),
+                        bo.submittedAt(),
+                        bo.handoverNote()))
+                .toList();
+    }
+
+    @Operation(
         summary = "接取任务",
         description = "接取 PENDING 状态的任务，接取后任务状态变为 CLAIMED，归属当前登录用户；未加入企划时自动加入，返回本次是否新增关联"
     )
@@ -329,21 +359,23 @@ public class TaskInstanceController {
                         .userId(sessionContext.userId())
                         .orgId(sessionContext.orgId())
                         .values(taskSubmitDTO.getValues())
+                        .handoverNote(taskSubmitDTO.getHandoverNote())
                         .build());
     }
 
-    @Operation(summary = "读取暂存", description = "返回当前接取人的暂存字段；没有暂存时值为空")
+    @Operation(summary = "读取暂存", description = "返回当前接取人的暂存字段与交接备注；没有暂存时值为空")
     @GetMapping("/{instanceId}/draft")
     @ResponseMessage("查询成功")
-    public online.longlian.app.pojo.vo.app.TaskDraftValuesVO getTaskDraft(
+    public TaskDraftValuesVO getTaskDraft(
             @UserSession(OrganizationDeclaration.REQUIRED) SessionContext sessionContext,
             @PathVariable Long instanceId) {
-        return new online.longlian.app.pojo.vo.app.TaskDraftValuesVO(taskInstanceService.getTaskDraft(
+        TaskDraftValuesResultBO draft = taskInstanceService.getTaskDraft(
                 TaskInstanceOperateParamsBO.builder()
                         .instanceId(instanceId)
                         .userId(sessionContext.userId())
                         .orgId(sessionContext.orgId())
-                        .build()));
+                        .build());
+        return new TaskDraftValuesVO(draft.values(), draft.handoverNote());
     }
 
     @Operation(summary = "暂存任务", description = "覆盖当前接取人的一条暂存提交，不改变任务状态、提交计数和阶段解锁")
@@ -357,6 +389,7 @@ public class TaskInstanceController {
                 .userId(sessionContext.userId())
                 .orgId(sessionContext.orgId())
                 .values(taskSubmitDTO.getValues())
+                .handoverNote(taskSubmitDTO.getHandoverNote())
                 .build());
     }
 
@@ -391,6 +424,7 @@ public class TaskInstanceController {
                 .submittedAt(request.getSubmittedAt())
                 .expectedRevision(request.getExpectedRevision())
                 .values(request.getValues())
+                .handoverNote(request.getHandoverNote())
                 .build());
     }
 
@@ -442,12 +476,14 @@ public class TaskInstanceController {
         TaskInstanceDetailResultBO.TaskSubmissionResultBO submission = resultBO.getSubmission();
         if (submission != null) {
             detailVO.setSubmission(new TaskInstanceDetailVO.TaskSubmissionVO(
-                    submission.state(), submission.submittedAt(), toDisplayFieldVOs(submission.fields())));
+                    submission.state(), submission.submittedAt(), toDisplayFieldVOs(submission.fields()),
+                    submission.handoverNote()));
         }
         TaskInstanceDetailResultBO.TaskDraftResultBO draft = resultBO.getDraft();
         if (draft != null) {
             detailVO.setDraft(new TaskInstanceDetailVO.TaskDraftVO(
-                    draft.updatedAt(), toDisplayFieldVOs(draft.fields()), draft.unreadable()));
+                    draft.updatedAt(), toDisplayFieldVOs(draft.fields()), draft.unreadable(),
+                    draft.handoverNote()));
         }
         return detailVO;
     }

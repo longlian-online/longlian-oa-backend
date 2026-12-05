@@ -35,6 +35,9 @@ public class TaskSubmissionVersionVO {
     @Schema(description = "打回意见，仅 REJECTED 存在")
     private String reviewComment;
 
+    @Schema(description = "留给下一阶段的交接备注")
+    private String handoverNote;
+
     @Schema(description = "按表单快照组织的展示字段")
     private List<TaskInstanceDetailVO.TaskDisplayFieldVO> fields;
 

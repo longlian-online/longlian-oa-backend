@@ -12,9 +12,11 @@ import online.longlian.app.mapper.TaskSubmissionMapper;
 import online.longlian.app.pojo.bo.project.ProjectAttachmentDownloadResultBO;
 import online.longlian.app.pojo.bo.workflow.task.ItemTaskInstanceResultBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskAttachmentDownloadParamsBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskHandoverNoteResultBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskInstanceDetailParamsBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskInstanceDetailResultBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskInstanceListParamsBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskInstanceOperateParamsBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskSubmissionVersionResultBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskSubmissionVersionsParamsBO;
 import online.longlian.app.pojo.entity.Item;
@@ -117,6 +119,35 @@ class TaskInstanceQueryHandler {
                         .orderByDesc(TaskSubmission::getVersionNo));
 
         return taskInstanceAssembler.assembleSubmissionVersions(instance, node, submissions, params.getOrgId());
+    }
+
+    public List<TaskHandoverNoteResultBO> listPreviousStageHandoverNotes(TaskInstanceOperateParamsBO params) {
+        TaskInstance instance = requireVisibleInstance(params.getInstanceId(), params.getOrgId());
+        List<ItemTaskNode> allNodes = itemTaskNodeMapper.selectByItemIdOrdered(instance.getItemId());
+        ItemTaskNode currentNode = allNodes.stream()
+                .filter(node -> Objects.equals(node.getId(), instance.getItemTaskNodeId()))
+                .findFirst()
+                .orElseThrow(() -> new AppException(ResultCode.DATA_NOT_EXIT, "任务节点不存在"));
+        Integer previousSort = allNodes.stream()
+                .map(ItemTaskNode::getSort)
+                .filter(sort -> sort != null && currentNode.getSort() != null && sort < currentNode.getSort())
+                .max(Integer::compareTo)
+                .orElse(null);
+        if (previousSort == null) {
+            return Collections.emptyList();
+        }
+        List<ItemTaskNode> previousStageNodes = allNodes.stream()
+                .filter(node -> Objects.equals(node.getSort(), previousSort))
+                .toList();
+        List<Long> previousNodeIds = previousStageNodes.stream().map(ItemTaskNode::getId).toList();
+        List<TaskInstance> previousInstances = taskInstanceMapper.selectByItemAndNodeIds(
+                instance.getItemId(), previousNodeIds);
+        if (previousInstances.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<Long> previousInstanceIds = previousInstances.stream().map(TaskInstance::getId).toList();
+        List<TaskSubmission> submittedRecords = taskSubmissionMapper.selectSubmittedByInstanceIds(previousInstanceIds);
+        return taskInstanceAssembler.assembleHandoverNotes(previousStageNodes, previousInstances, submittedRecords);
     }
 
     TaskInstance requireVisibleInstance(Long instanceId, Long orgId) {

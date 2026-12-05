@@ -6,6 +6,7 @@ import online.longlian.app.pojo.bo.workflow.mytask.MySubmissionRowBO;
 import online.longlian.app.pojo.bo.workflow.mytask.MySubmissionSearchParamsBO;
 import online.longlian.app.pojo.entity.TaskSubmission;
 import online.longlian.app.pojo.bo.project.workshop.ProjectLatestSubmissionBO;
+import online.longlian.common.enumeration.TaskSubmissionStatus;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Select;
@@ -90,6 +91,17 @@ public interface TaskSubmissionMapper extends BaseMapper<TaskSubmission> {
         return selectList(new LambdaQueryWrapper<TaskSubmission>()
                 .eq(TaskSubmission::getSubmitterId, userId)
                 .in(TaskSubmission::getTaskInstanceId, instanceIds)
+                .orderByDesc(TaskSubmission::getVersionNo)
+                .orderByDesc(TaskSubmission::getId));
+    }
+
+    default List<TaskSubmission> selectSubmittedByInstanceIds(List<Long> instanceIds) {
+        if (instanceIds == null || instanceIds.isEmpty()) {
+            return List.of();
+        }
+        return selectList(new LambdaQueryWrapper<TaskSubmission>()
+                .in(TaskSubmission::getTaskInstanceId, instanceIds)
+                .eq(TaskSubmission::getStatus, TaskSubmissionStatus.SUBMITTED)
                 .orderByDesc(TaskSubmission::getVersionNo)
                 .orderByDesc(TaskSubmission::getId));
     }

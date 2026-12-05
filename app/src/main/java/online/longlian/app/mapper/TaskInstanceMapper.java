@@ -1,5 +1,6 @@
 package online.longlian.app.mapper;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import online.longlian.app.pojo.bo.workflow.mytask.ClaimedTaskLoadRowBO;
 import online.longlian.app.pojo.bo.workflow.task.ItemStageNodeStatusBO;
@@ -63,4 +64,13 @@ public interface TaskInstanceMapper extends BaseMapper<TaskInstance> {
 
     /** 指定项目内全部任务节点及其完成情况（前置判定用） */
     List<ItemStageNodeStatusBO> selectItemStageNodeStatuses(@Param("itemIds") List<Long> itemIds);
+
+    default List<TaskInstance> selectByItemAndNodeIds(Long itemId, List<Long> nodeIds) {
+        if (nodeIds == null || nodeIds.isEmpty()) {
+            return List.of();
+        }
+        return selectList(new LambdaQueryWrapper<TaskInstance>()
+                .eq(TaskInstance::getItemId, itemId)
+                .in(TaskInstance::getItemTaskNodeId, nodeIds));
+    }
 }

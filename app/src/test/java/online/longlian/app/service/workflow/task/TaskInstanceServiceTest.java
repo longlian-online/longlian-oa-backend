@@ -18,6 +18,7 @@ import online.longlian.app.pojo.bo.workflow.task.TaskClaimResultBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskInstanceDetailParamsBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskInstanceListParamsBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskInstanceOperateParamsBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskDraftValuesResultBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskInstanceAbandonParamsBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskInstanceAssignParamsBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskInstanceRejectParamsBO;
@@ -533,7 +534,7 @@ class TaskInstanceServiceTest {
         project.setCreatorId(99L);
         project.setLeaderId(99L);
         when(projectMapper.selectById(2L)).thenReturn(project);
-        when(taskInstanceCommandHandler.submit(eq(instance), eq(1L), eq(10L), anyMap()))
+        when(taskInstanceCommandHandler.submit(eq(instance), eq(1L), eq(10L), anyMap(), isNull()))
                 .thenReturn(new TaskInstanceSubmitResultBO(901L, LocalDateTime.of(2026, 10, 22, 12, 0), before));
         when(taskInstanceMapper.selectItemStageNodeStatuses(List.of(1L))).thenReturn(after);
         return TaskInstanceSubmitParamsBO.builder().instanceId(100L).orgId(10L).userId(1L).values(Map.of()).build();
@@ -836,7 +837,7 @@ class TaskInstanceServiceTest {
         assertThatThrownBy(() -> service.proxySubmitTask(proxyParams(1L, 20L)))
                 .isInstanceOf(AppException.class)
                 .hasMessageContaining("仅企划负责人可代提交");
-        verify(taskInstanceCommandHandler, never()).proxySubmit(any(), any(), any(), any(), any(), any(), any());
+        verify(taskInstanceCommandHandler, never()).proxySubmit(any(), any(), any(), any(), any(), any(), any(), any());
         verify(projectService, never()).addToWorkshop(any());
     }
 
@@ -845,7 +846,7 @@ class TaskInstanceServiceTest {
     void proxySubmitTask_recordsMemberWithoutAddingWorkshop() {
         TaskInstance instance = proxyInstance(1L);
         LocalDateTime submittedAt = LocalDateTime.of(2026, 10, 1, 9, 30);
-        when(taskInstanceCommandHandler.proxySubmit(eq(instance), eq(20L), eq(10L), eq(1L), any(), eq(submittedAt), eq("0")))
+        when(taskInstanceCommandHandler.proxySubmit(eq(instance), eq(20L), eq(10L), eq(1L), any(), isNull(), eq(submittedAt), eq("0")))
                 .thenReturn(new TaskInstanceSubmitResultBO(9L, submittedAt, List.of()));
         when(taskInstanceMapper.selectItemStageNodeStatuses(any())).thenReturn(List.of());
 
@@ -859,7 +860,7 @@ class TaskInstanceServiceTest {
     void proxySubmitTask_notifiesAsAssigneeRatherThanOperator() {
         TaskInstance instance = proxyInstance(1L);
         LocalDateTime triggeredAt = LocalDateTime.of(2026, 10, 22, 12, 0);
-        when(taskInstanceCommandHandler.proxySubmit(eq(instance), eq(20L), eq(10L), eq(1L), any(), any(), eq("0")))
+        when(taskInstanceCommandHandler.proxySubmit(eq(instance), eq(20L), eq(10L), eq(1L), any(), isNull(), any(), eq("0")))
                 .thenReturn(new TaskInstanceSubmitResultBO(901L, triggeredAt, List.of(
                         progressNode(11L, 1, false), progressNode(21L, 2, false))));
         when(taskInstanceMapper.selectItemStageNodeStatuses(List.of(1L))).thenReturn(List.of(
@@ -890,7 +891,7 @@ class TaskInstanceServiceTest {
     @Test
     void proxySubmitTask_notifiesCreatorWhenAssigneeFinishesItem() {
         TaskInstance instance = proxyInstance(1L);
-        when(taskInstanceCommandHandler.proxySubmit(eq(instance), eq(20L), eq(10L), eq(1L), any(), any(), eq("0")))
+        when(taskInstanceCommandHandler.proxySubmit(eq(instance), eq(20L), eq(10L), eq(1L), any(), isNull(), any(), eq("0")))
                 .thenReturn(new TaskInstanceSubmitResultBO(901L, LocalDateTime.of(2026, 10, 22, 12, 0),
                         List.of(progressNode(11L, 1, false))));
         when(taskInstanceMapper.selectItemStageNodeStatuses(List.of(1L))).thenReturn(List.of(
@@ -915,15 +916,17 @@ class TaskInstanceServiceTest {
 
     @Test
     void getTaskDraft_returnsDraftForAssigneeAndRejectsOthers() {
-        TaskInstance instance = TaskInstance.builder().id(100L).projectId(2L).itemId(1L).assigneeId(1L).build();
+        TaskInstance instance = TaskInstance.builder().id(100L).projectId(2L).itemId(1L).assigneeId(1L)
+                .draftHandoverNote("译名说明").build();
         when(taskInstanceMapper.selectById(100L)).thenReturn(instance);
         when(itemMapper.selectById(1L)).thenReturn(writableItem());
         when(projectMapper.selectById(2L)).thenReturn(enabledProject());
         when(taskInstanceCommandHandler.readDraftValues(instance)).thenReturn(Map.of("note", "v1"));
 
-        Map<String, Object> draft = service.getTaskDraft(TaskInstanceOperateParamsBO.builder()
+        TaskDraftValuesResultBO draft = service.getTaskDraft(TaskInstanceOperateParamsBO.builder()
                 .instanceId(100L).orgId(10L).userId(1L).build());
-        assertThat(draft).containsEntry("note", "v1");
+        assertThat(draft.values()).containsEntry("note", "v1");
+        assertThat(draft.handoverNote()).isEqualTo("译名说明");
 
         assertThatThrownBy(() -> service.getTaskDraft(TaskInstanceOperateParamsBO.builder()
                 .instanceId(100L).orgId(10L).userId(2L).build()))
@@ -935,13 +938,13 @@ class TaskInstanceServiceTest {
     void saveTaskDraft_delegatesToCommandHandler() {
         TaskInstance instance = prepareReviewInstance();
         Map<String, Object> values = Map.of("note", "v1");
-        when(taskInstanceCommandHandler.saveDraft(instance, 1L, 10L, values)).thenReturn(100L);
+        when(taskInstanceCommandHandler.saveDraft(instance, 1L, 10L, values, "交接备注")).thenReturn(100L);
 
         Long id = service.saveTaskDraft(TaskInstanceSubmitParamsBO.builder()
-                .instanceId(100L).orgId(10L).userId(1L).values(values).build());
+                .instanceId(100L).orgId(10L).userId(1L).values(values).handoverNote("交接备注").build());
 
         assertThat(id).isEqualTo(100L);
-        verify(taskInstanceCommandHandler).saveDraft(instance, 1L, 10L, values);
+        verify(taskInstanceCommandHandler).saveDraft(instance, 1L, 10L, values, "交接备注");
     }
 
     @Test
