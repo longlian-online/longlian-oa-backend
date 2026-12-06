@@ -2,6 +2,7 @@ package online.longlian.app.pojo.vo.app;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
+import online.longlian.app.common.annotation.JsonLongIdString;
 
 import java.time.LocalDateTime;
 
@@ -9,7 +10,8 @@ import java.time.LocalDateTime;
 @Schema(description = "OpenAPI 密钥信息（不含明文）")
 public class OpenApiKeyVO {
 
-    @Schema(description = "密钥ID")
+    @JsonLongIdString
+    @Schema(type = "string", description = "密钥ID")
     private Long id;
 
     @Schema(description = "密钥名称")

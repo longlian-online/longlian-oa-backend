@@ -30,7 +30,7 @@ class ProjectMembersApiTest extends BaseApiTest {
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.total", equalTo(2))
                 .body("data.list", hasSize(2))
-                .body("data.list[0].userId", equalTo(1))
+                .body("data.list[0].userId", equalTo("1"))
                 .body("data.list[0].nickname", equalTo("昵称"))
                 .body("data.list[0].avatarUrl", allOf(
                         containsString("avatar/10.png"),
@@ -66,7 +66,7 @@ class ProjectMembersApiTest extends BaseApiTest {
         authRequest(token).get(MEMBERS).then()
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.total", equalTo(1)).body("data.list", hasSize(1))
-                .body("data.list[0].userId", equalTo(2));
+                .body("data.list[0].userId", equalTo("2"));
     }
 
     /** 已删除组织成员/用户、其他企划及其他组织的成员不得混入。 */
@@ -99,11 +99,11 @@ class ProjectMembersApiTest extends BaseApiTest {
         authRequest(token).queryParam("pageSize", 12).get(MEMBERS).then()
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.total", equalTo(13)).body("data.list", hasSize(12))
-                .body("data.list[0].userId", equalTo(2));
+                .body("data.list[0].userId", equalTo("2"));
         authRequest(token).queryParam("pageSize", 12).queryParam("pageNum", 2).get(MEMBERS).then()
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.total", equalTo(13)).body("data.list", hasSize(1))
-                .body("data.list[0].userId", equalTo(14));
+                .body("data.list[0].userId", equalTo("14"));
         authRequest(token).queryParam("pageSize", 12).queryParam("pageNum", Integer.MAX_VALUE).get(MEMBERS).then()
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.total", equalTo(13)).body("data.list", hasSize(0));
@@ -174,13 +174,13 @@ class ProjectMembersApiTest extends BaseApiTest {
 
         authRequest(token).queryParam("pageSize", 12).get(MEMBERS).then().statusCode(200)
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()))
-                .body("data.list[0].userId", equalTo(1))
+                .body("data.list[0].userId", equalTo("1"))
                 .body("data.list[0].completedCount", equalTo(2))
                 .body("data.list[0].lastSubmittedAt", equalTo("2026-03-03 10:00:00"))
-                .body("data.list[1].userId", equalTo(2))
+                .body("data.list[1].userId", equalTo("2"))
                 .body("data.list[1].completedCount", equalTo(1))
                 .body("data.list[1].lastSubmittedAt", equalTo("2026-03-05 12:00:00"))
-                .body("data.list[2].userId", equalTo(3))
+                .body("data.list[2].userId", equalTo("3"))
                 .body("data.list[2].completedCount", equalTo(0))
                 .body("data.list[2].lastSubmittedAt", nullValue());
     }

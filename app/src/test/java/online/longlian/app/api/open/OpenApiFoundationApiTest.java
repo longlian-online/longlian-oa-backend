@@ -63,7 +63,7 @@ public class OpenApiFoundationApiTest extends BaseApiTest {
                 .statusCode(200)
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data", hasSize(1))
-                .body("data[0].orgId", equalTo((int) ORG_ID))
+                .body("data[0].orgId", equalTo(Long.toString(ORG_ID)))
                 .body("data[0].orgName", notNullValue())
                 .body("data[0].maxKeys", equalTo(2))
                 .body("data[0].keys", hasSize(1))
