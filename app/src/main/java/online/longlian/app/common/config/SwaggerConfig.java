@@ -42,8 +42,8 @@ public class SwaggerConfig {
                 );
         return new OpenAPI()
                 .info(new Info()
-                        .title("longlian接口文档")
-                        .description("longlian的接口文档示例")
+                        .title("龙联 OA 接口文档")
+                        .description("龙联 OA REST API 文档")
                         .version("v1.0.0")
                         .contact(new Contact().name("longlian")))
                 .servers(List.of(new Server()
@@ -95,6 +95,19 @@ public class SwaggerConfig {
         return GroupedOpenApi.builder()
                 .group("开放接口")
                 .packagesToScan("online.longlian.app.controller.open")
+                .addOpenApiCustomizer(openApi -> {
+                    openApi.info(new Info()
+                            .title("龙联 OA 开放接口 (OpenAPI v1)")
+                            .description("面向外部集成的成员侧开放接口：统一通过 X-Api-Key 认证，"
+                                    + "写接口必填 X-Idempotency-Key 幂等键，响应统一使用 Result 信封（code=0 成功）。"
+                                    + "限流信息通过 X-RateLimit-Limit / X-RateLimit-Remaining / Retry-After 响应头返回。")
+                            .version("v1")
+                            .contact(new Contact().name("longlian")));
+                    openApi.setSecurity(List.of(new SecurityRequirement().addList("XApiKey")));
+                    if (openApi.getComponents() != null && openApi.getComponents().getSecuritySchemes() != null) {
+                        openApi.getComponents().getSecuritySchemes().remove("Authorization");
+                    }
+                })
                 .build();
     }
 }

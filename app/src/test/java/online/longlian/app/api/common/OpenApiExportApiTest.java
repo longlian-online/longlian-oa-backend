@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.aMapWithSize;
 import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.startsWith;
@@ -21,6 +22,7 @@ import static org.hamcrest.Matchers.startsWith;
 class OpenApiExportApiTest extends BaseApiTest {
 
     private static final String DEFAULT_OUTPUT = "target/openapi.json";
+    private static final String DEFAULT_OPEN_OUTPUT = "target/openapi-open.json";
 
     /** 导出当前分支的 OpenAPI 3 契约快照，供 CI 契约 Diff 门禁比对。 */
     @Test
@@ -34,7 +36,36 @@ class OpenApiExportApiTest extends BaseApiTest {
                 .extract()
                 .asString();
 
-        Path output = Path.of(System.getProperty("openapi.output", DEFAULT_OUTPUT));
+        writeSpec(System.getProperty("openapi.output", DEFAULT_OUTPUT), body);
+    }
+
+    /** 单独导出「开放接口」分组契约，并校验关键端点、幂等请求头与写接口响应 Schema 完整性。 */
+    @Test
+    void shouldExportOpenApiGroupSpecWithCompleteContracts() throws IOException {
+        String body = request()
+                .get("/v3/api-docs/开放接口")
+                .then()
+                .statusCode(200)
+                .body("openapi", startsWith("3."))
+                .body("paths", aMapWithSize(greaterThan(0)))
+                .extract()
+                .asString();
+
+        assertThat(body)
+                .contains("/open/v1/me")
+                .contains("/open/v1/my-submissions")
+                .contains("X-Idempotency-Key")
+                .contains("OpenTaskClaimVO")
+                .contains("OpenTaskSubmitVO")
+                .contains("OpenFileCreateVO")
+                .contains("XApiKey")
+                .doesNotContain("\"Authorization\"");
+
+        writeSpec(System.getProperty("openapi.open.output", DEFAULT_OPEN_OUTPUT), body);
+    }
+
+    private void writeSpec(String targetPath, String body) throws IOException {
+        Path output = Path.of(targetPath);
         Path parent = output.getParent();
         if (parent != null) {
             Files.createDirectories(parent);

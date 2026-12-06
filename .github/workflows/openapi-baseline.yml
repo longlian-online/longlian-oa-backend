@@ -52,5 +52,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: openapi-baseline
-          path: app/target/openapi.json
+          path: |
+            app/target/openapi.json
+            app/target/openapi-open.json
           retention-days: 90
