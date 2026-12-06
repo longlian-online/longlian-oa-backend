@@ -175,7 +175,7 @@ public class ProjectWorkshopController {
 
     @Operation(
             summary = "分页查询工坊阻塞追踪列表",
-            description = "按企划分组展示进行中项目的当前阶段阻塞点（无人接取、已接取未提交、待标记完成）。普通企划负责人仅可查看我负责的企划，组织所有者或管理员可切换全组织视角。"
+            description = "按企划分组展示进行中项目的当前阶段阻塞点（无人接取、已接取未提交、待标记完成）。普通企划负责人仅可查看我负责的企划，具备企划代管权限的成员可切换全组织视角。"
     )
     @PostMapping("/blockers")
     @ResponseMessage("查询成功")
