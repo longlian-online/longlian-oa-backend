@@ -320,10 +320,12 @@ class NotificationApiTest extends BaseApiTest {
 
     @Test
     void shouldNotifyLeaderWhenOrgAdminProxySubmitsLastTaskForLeader() {
-        jdbcTemplate.update("UPDATE organization_member SET org_role='ORG_ADMIN' WHERE id=2");
+        createTestUser(5, "notifyadmin", "123456", "notifyadmin@example.com");
+        createOrganizationMember(7, 1, 5, "ORG_ADMIN");
+        String admin = loginAs("notifyadmin", "123456");
         success(submit(worker,101));success(submit(worker,102));
         success(submit(next,201));success(submit(other,202));
-        success(authRequest(worker,1).body(Map.of(
+        success(authRequest(admin,1).body(Map.of(
                 "assigneeId","1",
                 "submittedAt","2026-10-01 09:30:00",
                 "expectedRevision","0",
