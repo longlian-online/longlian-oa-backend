@@ -16,18 +16,30 @@ import online.longlian.app.pojo.bo.project.workshop.WorkshopProjectInfoResultBO;
 import online.longlian.app.pojo.bo.project.workshop.WorkshopTaskTemplateNodeResultBO;
 import online.longlian.app.pojo.bo.project.workshop.WorkshopTaskTemplateResultBO;
 import online.longlian.app.pojo.bo.project.workshop.WorkshopListParamsBO;
+import online.longlian.app.pojo.bo.project.workshop.blocker.WorkshopBlockerItemResultBO;
+import online.longlian.app.pojo.bo.project.workshop.blocker.WorkshopBlockerListParamsBO;
+import online.longlian.app.pojo.bo.project.workshop.blocker.WorkshopBlockerPageResultBO;
+import online.longlian.app.pojo.bo.project.workshop.blocker.WorkshopBlockerProjectResultBO;
+import online.longlian.app.pojo.bo.project.workshop.blocker.WorkshopBlockerSlotResultBO;
 import online.longlian.app.pojo.bo.workflow.template.option.WorkshopTaskTemplateCreateParamsBO;
 import online.longlian.app.pojo.bo.workflow.template.option.WorkshopTaskTemplateListParamsBO;
 import online.longlian.app.pojo.bo.workflow.template.option.WorkshopTaskTemplateNodeCreateParamsBO;
 import online.longlian.app.pojo.bo.workflow.template.option.WorkshopTaskTemplateUpdateParamsBO;
+import online.longlian.app.pojo.dto.app.WorkshopBlockerListDTO;
 import online.longlian.app.pojo.dto.app.WorkshopListDTO;
 import online.longlian.app.pojo.dto.app.WorkshopTaskTemplateCreateDTO;
 import online.longlian.app.pojo.dto.app.WorkshopTaskTemplateDTO;
+import online.longlian.app.pojo.vo.app.WorkshopBlockerItemVO;
+import online.longlian.app.pojo.vo.app.WorkshopBlockerPageVO;
+import online.longlian.app.pojo.vo.app.WorkshopBlockerProjectVO;
+import online.longlian.app.pojo.vo.app.WorkshopBlockerSlotVO;
+import online.longlian.app.pojo.vo.app.WorkshopBlockerSummaryVO;
 import online.longlian.app.pojo.vo.app.WorkshopProjectInfoVO;
 import online.longlian.app.pojo.vo.app.WorkshopTaskTemplateNodeVO;
 import online.longlian.app.pojo.vo.app.WorkshopTaskTemplateVO;
 import online.longlian.app.pojo.vo.common.PageResultVO;
 import online.longlian.app.usecase.workshop.ProjectWorkshopService;
+import online.longlian.app.usecase.workshop.WorkshopBlockerService;
 import org.springframework.beans.BeanUtils;
 import org.springframework.web.bind.annotation.*;
 
@@ -41,6 +53,7 @@ import java.util.List;
 public class ProjectWorkshopController {
 
     private final ProjectWorkshopService projectWorkshopService;
+    private final WorkshopBlockerService workshopBlockerService;
 
     @Operation(
         summary = "分页查询工坊企划列表",
@@ -158,5 +171,94 @@ public class ProjectWorkshopController {
                         .description(workshopTaskTemplateCreateDTO.getDescription())
                         .nodes(nodeBOs)
                         .build());
+    }
+
+    @Operation(
+            summary = "分页查询工坊阻塞追踪列表",
+            description = "按企划分组展示进行中项目的当前阶段阻塞点（无人接取、已接取未提交、待标记完成）。普通企划负责人仅可查看我负责的企划，组织所有者或管理员可切换全组织视角。"
+    )
+    @PostMapping("/blockers")
+    @ResponseMessage("查询成功")
+    public WorkshopBlockerPageVO getWorkshopBlockers(
+            @UserSession(OrganizationDeclaration.REQUIRED) SessionContext sessionContext,
+            @RequestBody @Valid WorkshopBlockerListDTO dto) {
+        WorkshopBlockerPageResultBO result = workshopBlockerService.getWorkshopBlockers(
+                WorkshopBlockerListParamsBO.builder()
+                        .userId(sessionContext.userId())
+                        .orgId(sessionContext.orgId())
+                        .scope(dto.getScope())
+                        .blockerType(dto.getBlockerType())
+                        .minStaleDays(dto.getMinStaleDays())
+                        .onlyRejected(dto.getOnlyRejected())
+                        .projectType(dto.getProjectType())
+                        .keyword(dto.getKeyword())
+                        .sortBy(dto.getSortBy())
+                        .page(new PageParamsBO(dto.getPageNum(), dto.getPageSize()))
+                        .build());
+
+        WorkshopBlockerSummaryVO summaryVO = new WorkshopBlockerSummaryVO(
+                result.summary().allItemCount(),
+                result.summary().unclaimedItemCount(),
+                result.summary().claimedStaleItemCount(),
+                result.summary().readyToCompleteItemCount());
+        List<WorkshopBlockerProjectVO> list = result.list().stream()
+                .map(this::toBlockerProjectVO)
+                .toList();
+        return WorkshopBlockerPageVO.builder()
+                .canViewOrg(result.canViewOrg())
+                .summary(summaryVO)
+                .total(result.total())
+                .list(list)
+                .build();
+    }
+
+    private WorkshopBlockerProjectVO toBlockerProjectVO(WorkshopBlockerProjectResultBO bo) {
+        return WorkshopBlockerProjectVO.builder()
+                .projectId(bo.projectId())
+                .title(bo.title())
+                .typeName(bo.typeName())
+                .thumbnailUrl(bo.thumbnailUrl())
+                .leaderId(bo.leaderId())
+                .leaderNickname(bo.leaderNickname())
+                .leaderAvatarUrl(bo.leaderAvatarUrl())
+                .mine(bo.mine())
+                .maxStaleHours(bo.maxStaleHours())
+                .maxStaleDays(bo.maxStaleDays())
+                .items(bo.items().stream().map(this::toBlockerItemVO).toList())
+                .build();
+    }
+
+    private WorkshopBlockerItemVO toBlockerItemVO(WorkshopBlockerItemResultBO bo) {
+        return WorkshopBlockerItemVO.builder()
+                .itemId(bo.itemId())
+                .itemTitle(bo.itemTitle())
+                .stageIndex(bo.stageIndex())
+                .stageTotal(bo.stageTotal())
+                .stageCompletedCount(bo.stageCompletedCount())
+                .stageNodeCount(bo.stageNodeCount())
+                .allCompleted(bo.allCompleted())
+                .maxStaleHours(bo.maxStaleHours())
+                .maxStaleDays(bo.maxStaleDays())
+                .slots(bo.slots().stream().map(this::toBlockerSlotVO).toList())
+                .build();
+    }
+
+    private WorkshopBlockerSlotVO toBlockerSlotVO(WorkshopBlockerSlotResultBO bo) {
+        return WorkshopBlockerSlotVO.builder()
+                .instanceId(bo.instanceId())
+                .kind(bo.kind())
+                .nodeName(bo.nodeName())
+                .slotIndex(bo.slotIndex())
+                .slotTotal(bo.slotTotal())
+                .serialStep(bo.serialStep())
+                .assigneeId(bo.assigneeId())
+                .assigneeNickname(bo.assigneeNickname())
+                .assigneeAvatarUrl(bo.assigneeAvatarUrl())
+                .blockedSince(bo.blockedSince())
+                .staleHours(bo.staleHours())
+                .staleDays(bo.staleDays())
+                .wasRejected(bo.wasRejected())
+                .draftUpdatedAt(bo.draftUpdatedAt())
+                .build();
     }
 }

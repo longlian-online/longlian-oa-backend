@@ -248,4 +248,53 @@
           <foreach collection="itemIds" item="id" open="(" separator="," close=")">#{id}</foreach>
         GROUP BY n.item_id, n.id, n.name, n.sort, n.parallel_sort
     </select>
+
+    <select id="selectWorkshopBlockerNodeRows" resultType="online.longlian.app.pojo.bo.project.workshop.blocker.WorkshopBlockerNodeRowBO">
+        SELECT p.id AS projectId,
+               p.title AS projectTitle,
+               pt.name AS typeName,
+               p.cover_file_id AS coverFileId,
+               p.thumbnail_file_id AS thumbnailFileId,
+               p.leader_id AS leaderId,
+               i.id AS itemId,
+               i.title AS itemTitle,
+               n.id AS nodeId,
+               n.name AS nodeName,
+               n.sort AS sort,
+               n.parallel_sort AS parallelSort,
+               ti.id AS instanceId,
+               ti.status AS status,
+               ti.assignee_id AS assigneeId,
+               ti.claimed_at AS claimedAt,
+               ti.completed_at AS completedAt,
+               ti.draft_updated_at AS draftUpdatedAt,
+               ti.created_at AS createdAt,
+               ti.updated_at AS updatedAt
+        FROM task_instance ti
+        JOIN item_task_node n ON n.id = ti.item_task_node_id AND n.deleted_at IS NULL
+        JOIN item i ON i.id = ti.item_id AND i.deleted_at IS NULL AND i.status = 1
+        JOIN project p ON p.id = ti.project_id AND p.deleted_at IS NULL
+            AND p.resource_status = 1 AND p.status = 1
+        LEFT JOIN project_type pt ON pt.id = p.type_id AND pt.deleted_at IS NULL
+        WHERE ti.deleted_at IS NULL
+          AND p.org_id = #{orgId}
+        <if test="leaderId != null">
+            AND p.leader_id = #{leaderId}
+        </if>
+        <if test="typeId != null">
+            AND p.type_id = #{typeId}
+        </if>
+        ORDER BY p.id ASC, i.id ASC, n.sort ASC, n.parallel_sort ASC, ti.id ASC
+    </select>
+
+    <select id="selectLatestRejectedAtByInstanceIds" resultType="online.longlian.app.pojo.bo.project.workshop.blocker.TaskInstanceLatestRejectionBO">
+        SELECT task_instance_id AS taskInstanceId,
+               MAX(COALESCE(reviewed_at, updated_at, created_at)) AS latestRejectedAt
+        FROM task_submission
+        WHERE deleted_at IS NULL
+          AND status = 2
+          AND task_instance_id IN
+          <foreach collection="instanceIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        GROUP BY task_instance_id
+    </select>
 </mapper>
