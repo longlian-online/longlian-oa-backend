@@ -481,6 +481,7 @@ public class ProjectService {
         if (!Objects.equals(params.getOperatorId(), params.getNewLeaderId())) {
             inboxNotificationService.createBatch(new NotificationBatchCreateParamsBO(
                     params.getOrgId(),
+                    params.getOperatorId(),
                     List.of(new NotificationCreateBO(
                             params.getNewLeaderId(),
                             InboxNotificationKind.PROJECT_LEADER_TRANSFERRED,

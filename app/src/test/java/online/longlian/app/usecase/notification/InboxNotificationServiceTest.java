@@ -128,14 +128,36 @@ class InboxNotificationServiceTest {
 
     @Test
     void shouldNotEnqueueWhenNothingWasNotified() {
-        service.createBatch(new NotificationBatchCreateParamsBO(1L, List.of()));
-        verifyNoInteractions(writer);
+        service.createBatch(new NotificationBatchCreateParamsBO(1L, 1L, List.of()));
+        verifyNoInteractions(mapper, writer);
+    }
+
+    @Test
+    void shouldSkipSelfTriggeredNotificationsWhenAllFiltered() {
+        service.createBatch(new NotificationBatchCreateParamsBO(1L, 4L, List.of(created(4L))));
+        verifyNoInteractions(mapper, writer);
+    }
+
+    @Test
+    void shouldFilterOutSelfTriggeredNotificationWhileKeepingOtherRecipients() {
+        var nextId = new java.util.concurrent.atomic.AtomicLong(21);
+        doAnswer(invocation -> {
+            UserNotification row = invocation.getArgument(0);
+            row.setId(nextId.getAndIncrement());
+            return 1;
+        }).when(mapper).insert(any(UserNotification.class));
+
+        service.createBatch(new NotificationBatchCreateParamsBO(8L, 4L, List.of(created(4L), created(5L))));
+
+        verify(writer).enqueue(eq(8L), argThat(rows -> rows.size() == 1
+                && rows.getFirst().getRecipientUserId().equals(5L)
+                && rows.getFirst().getId().equals(21L)));
     }
 
     @Test
     void shouldRejectMissingNotificationIdsWithoutEnqueue() {
         when(mapper.insert(any(UserNotification.class))).thenReturn(1);
-        assertThatThrownBy(() -> service.createBatch(new NotificationBatchCreateParamsBO(1L, List.of(created()))))
+        assertThatThrownBy(() -> service.createBatch(new NotificationBatchCreateParamsBO(1L, null, List.of(created()))))
                 .isInstanceOf(IllegalStateException.class).hasMessage("站内通知未生成ID");
         verifyNoInteractions(writer);
     }
@@ -148,12 +170,16 @@ class InboxNotificationServiceTest {
             row.setId(nextId.getAndIncrement());
             return 1;
         }).when(mapper).insert(any(UserNotification.class));
-        service.createBatch(new NotificationBatchCreateParamsBO(8L, List.of(created(), created())));
+        service.createBatch(new NotificationBatchCreateParamsBO(8L, null, List.of(created(), created())));
         verify(writer).enqueue(eq(8L), argThat(rows -> rows.stream().map(UserNotification::getId).toList().equals(List.of(11L, 12L))));
     }
 
     private NotificationCreateBO created() {
-        return NotificationCreateBO.builder().recipientUserId(4L).kind(InboxNotificationKind.TASK_READY)
+        return created(4L);
+    }
+
+    private NotificationCreateBO created(Long recipientUserId) {
+        return NotificationCreateBO.builder().recipientUserId(recipientUserId).kind(InboxNotificationKind.TASK_READY)
                 .sourceId(202L).triggerId(9L).createdAt(LocalDateTime.now(clock)).build();
     }
 

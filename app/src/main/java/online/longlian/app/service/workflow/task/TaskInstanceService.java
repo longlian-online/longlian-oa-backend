@@ -40,6 +40,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * 任务实例服务：将只读查询与草稿暂存分别委托给 QueryHandler / DraftHandler，自身聚焦状态机命令编排。
@@ -97,9 +98,12 @@ public class TaskInstanceService {
                     .build());
             taskInstanceCommandHandler.assign(instance, params.getAssigneeId(), params.getExpectedRevision());
             LocalDateTime assignedAt = LocalDateTime.now(clock);
-            inboxNotificationService.createBatch(new NotificationBatchCreateParamsBO(project.getOrgId(),
-                    List.of(new NotificationCreateBO(params.getAssigneeId(), InboxNotificationKind.TASK_ASSIGNED,
-                            instance.getId(), IdWorker.getId(), assignedAt))));
+            if (!Objects.equals(params.getUserId(), params.getAssigneeId())) {
+                inboxNotificationService.createBatch(new NotificationBatchCreateParamsBO(project.getOrgId(),
+                        params.getUserId(),
+                        List.of(new NotificationCreateBO(params.getAssigneeId(), InboxNotificationKind.TASK_ASSIGNED,
+                                instance.getId(), IdWorker.getId(), assignedAt))));
+            }
             mutationSupport.logOwnerOperation(instance, params.getUserId(), params.getExpectedRevision(), null,
                     UserOperationType.TASK_ASSIGN, "OWNER_ASSIGN", params.getAssigneeId());
             return new TaskClaimResultBO(membership.isAdded());
@@ -126,7 +130,7 @@ public class TaskInstanceService {
     }
 
     public void submitTask(TaskInstanceSubmitParamsBO params) {
-        mutationSupport.submitAndRecord(params.getInstanceId(), params.getOrgId(), null, params.getUserId(),
+        mutationSupport.submitAndRecord(params.getInstanceId(), params.getOrgId(), null, params.getUserId(), false,
                 (instance, project) -> taskInstanceCommandHandler.submit(
                         instance, params.getUserId(), params.getOrgId(), params.getValues(), params.getHandoverNote()),
                 (instance, result) -> operationLogService.log(params.getUserId(), instance.getProjectId(),
@@ -150,7 +154,8 @@ public class TaskInstanceService {
     }
 
     public void proxySubmitTask(TaskInstanceProxySubmitParamsBO params) {
-        mutationSupport.submitAndRecord(params.getInstanceId(), params.getOrgId(), params.getUserId(), params.getAssigneeId(),
+        mutationSupport.submitAndRecord(params.getInstanceId(), params.getOrgId(), params.getUserId(),
+                params.getUserId(), true,
                 (instance, project) -> {
                     if (!mutationSupport.managesPlanning(project, params.getUserId())) {
                         throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "仅企划负责人可代提交");
@@ -193,8 +198,9 @@ public class TaskInstanceService {
             mutationSupport.reopenCompletedItem(instance.getItemId());
             mutationSupport.publishTaskRejected(instance, project, params.getUserId(), previousAssigneeId,
                     result, params.getReviewComment());
-            if (instance.getAssigneeId() != null) {
+            if (instance.getAssigneeId() != null && !Objects.equals(instance.getAssigneeId(), params.getUserId())) {
                 inboxNotificationService.createBatch(new NotificationBatchCreateParamsBO(project.getOrgId(),
+                        params.getUserId(),
                         List.of(new NotificationCreateBO(instance.getAssigneeId(), InboxNotificationKind.TASK_REJECTED,
                                 result.getSubmissionId(), result.getSubmissionId(), result.getTriggeredAt()))));
             }

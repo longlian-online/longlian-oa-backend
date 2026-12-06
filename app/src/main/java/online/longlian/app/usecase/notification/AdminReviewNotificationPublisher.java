@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 
 @Component
 @RequiredArgsConstructor
@@ -19,15 +20,17 @@ public class AdminReviewNotificationPublisher {
     private final OrgRbacService orgRbacService;
     private final InboxNotificationService inboxNotificationService;
 
-    public void publish(Long orgId, InboxNotificationKind kind, Long sourceId, LocalDateTime createdAt) {
+    public void publish(Long orgId, InboxNotificationKind kind, Long sourceId,
+                        LocalDateTime createdAt, Long actorUserId) {
         if (sourceId == null) {
             throw new IllegalStateException("审核通知缺少来源");
         }
         List<Long> recipientUserIds = resolveRecipients(orgId, kind);
         List<NotificationCreateBO> notifications = recipientUserIds.stream()
+                .filter(userId -> actorUserId == null || !Objects.equals(userId, actorUserId))
                 .map(userId -> new NotificationCreateBO(userId, kind, sourceId, sourceId, createdAt))
                 .toList();
-        inboxNotificationService.createBatch(new NotificationBatchCreateParamsBO(orgId, notifications));
+        inboxNotificationService.createBatch(new NotificationBatchCreateParamsBO(orgId, actorUserId, notifications));
     }
 
     private List<Long> resolveRecipients(Long orgId, InboxNotificationKind kind) {

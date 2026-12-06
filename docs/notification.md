@@ -177,6 +177,7 @@ classDiagram
 1. **单向依赖**：`service/` 层禁止反向依赖 `usecase/`。需要触发系统通知的 `service/` 通过 Spring `ApplicationEventPublisher` 发布事务内事件，由 `usecase/notification` 中的监听器订阅并落库 Outbox。
 2. **严禁同步发信**：同步 `@EventListener` 运行在发布方数据库事务内，严禁直接调用 `MailUtil` 或其他远程 IO 客户端；必须先写入 `outbox_message`，由 `OutboxDispatcher` 在事务外异步投递。
 3. **注册全覆盖校验**：`CollaborationNotificationRegistry` 在构造阶段校验 `InboxNotificationKind.values()` 的每个枚举均有且仅有一个 `CollaborationNotificationSpec` Bean 注册，缺失或重复直接 fail-fast。
+4. **自触发统一过滤**：`InboxNotificationService.createBatch()` 强制接收 `actorUserId`（无登录触发者如新用户注册入组时为 `null`），并在写库与入队前统一过滤 `recipientUserId == actorUserId` 的协作通知，保证触发者与接收者为同一人时不产生站内通知与邮件（含代提交场景，按实际操作人而非被代提交人判定）。
 
 ---
 

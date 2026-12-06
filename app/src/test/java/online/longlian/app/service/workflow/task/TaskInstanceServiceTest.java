@@ -282,6 +282,18 @@ class TaskInstanceServiceTest {
     }
 
     @Test
+    void shouldSkipNotificationWhenAssigningTaskToSelf() {
+        TaskInstanceAssignParamsBO params = prepareAssign(1L);
+        params.setAssigneeId(1L);
+        when(projectService.addToWorkshop(any())).thenReturn(new ProjectWorkshopAddResultBO(false));
+
+        service.assignTask(params);
+
+        verify(taskInstanceCommandHandler).assign(any(TaskInstance.class), eq(1L), eq("0"));
+        verifyNoInteractions(inboxNotificationService);
+    }
+
+    @Test
     void shouldRejectAssignmentByNonCreator() {
         TaskInstanceAssignParamsBO params = prepareAssign(99L);
 
@@ -617,6 +629,22 @@ class TaskInstanceServiceTest {
         verify(operationLogService, never()).log(any(), any(), any(), any(), any());
     }
 
+    @Test
+    void shouldSkipNotificationWhenRejectingOwnSubmittedTask() {
+        TaskInstance instance = prepareReviewInstance();
+        when(projectMapper.selectById(2L)).thenReturn(Project.builder().id(2L).orgId(10L)
+                .creatorId(1L).leaderId(1L).resourceStatus(Status.ENABLED).build());
+        instance.setAssigneeId(1L);
+        TaskInstanceRejectParamsBO params = TaskInstanceRejectParamsBO.builder()
+                .instanceId(100L).orgId(10L).userId(1L).expectedRevision("0").reviewComment("重做").build();
+        when(taskInstanceCommandHandler.reject(instance, 1L, true, "0", "重做"))
+                .thenReturn(new TaskInstanceRejectResultBO(903L, LocalDateTime.of(2026, 10, 26, 1, 0)));
+
+        service.rejectTask(params);
+
+        verifyNoInteractions(inboxNotificationService);
+    }
+
     /** 状态或权限校验失败时，不能产生站内信或邮件发件箱。 */
     @ParameterizedTest
     @EnumSource(value = ResultCode.class, names = {"OPERATION_FAIL", "UNAUTHORIZED_OPERATION"})
@@ -859,7 +887,7 @@ class TaskInstanceServiceTest {
     }
 
     @Test
-    void proxySubmitTask_notifiesAsAssigneeRatherThanOperator() {
+    void proxySubmitTask_excludesOperatorFromProgressNotifications() {
         TaskInstance instance = proxyInstance(1L);
         LocalDateTime triggeredAt = LocalDateTime.of(2026, 10, 22, 12, 0);
         when(taskInstanceCommandHandler.proxySubmit(eq(instance), eq(20L), eq(10L), eq(1L), any(), isNull(), any(), eq("0")))
@@ -873,25 +901,19 @@ class TaskInstanceServiceTest {
 
         service.proxySubmitTask(proxyParams(1L, 20L));
 
-        assertThat(capturedNotifications().getNotifications()).satisfiesExactlyInAnyOrder(
-                notification -> {
-                    assertThat(notification.getRecipientUserId()).isEqualTo(1L);
-                    assertThat(notification.getSourceId()).isEqualTo(202L);
-                    assertThat(notification.getKind()).isEqualTo(InboxNotificationKind.TASK_READY);
-                    assertThat(notification.getTriggerId()).isEqualTo(901L);
-                    assertThat(notification.getCreatedAt()).isEqualTo(triggeredAt);
-                },
-                notification -> {
-                    assertThat(notification.getRecipientUserId()).isEqualTo(1L);
-                    assertThat(notification.getSourceId()).isEqualTo(100L);
-                    assertThat(notification.getKind()).isEqualTo(InboxNotificationKind.TASK_COMPLETED);
-                    assertThat(notification.getTriggerId()).isEqualTo(901L);
-                    assertThat(notification.getCreatedAt()).isEqualTo(triggeredAt);
-                });
+        NotificationBatchCreateParamsBO batch = capturedNotifications();
+        assertThat(batch.getActorUserId()).isEqualTo(1L);
+        assertThat(batch.getNotifications()).singleElement().satisfies(notification -> {
+            assertThat(notification.getRecipientUserId()).isEqualTo(20L);
+            assertThat(notification.getSourceId()).isEqualTo(201L);
+            assertThat(notification.getKind()).isEqualTo(InboxNotificationKind.TASK_READY);
+            assertThat(notification.getTriggerId()).isEqualTo(901L);
+            assertThat(notification.getCreatedAt()).isEqualTo(triggeredAt);
+        });
     }
 
     @Test
-    void proxySubmitTask_notifiesCreatorWhenAssigneeFinishesItem() {
+    void proxySubmitTask_omitsCompletionNotificationsWhenLeaderProxySubmitsLastTask() {
         TaskInstance instance = proxyInstance(1L);
         when(taskInstanceCommandHandler.proxySubmit(eq(instance), eq(20L), eq(10L), eq(1L), any(), isNull(), any(), eq("0")))
                 .thenReturn(new TaskInstanceSubmitResultBO(901L, LocalDateTime.of(2026, 10, 22, 12, 0),
@@ -901,7 +923,27 @@ class TaskInstanceServiceTest {
 
         service.proxySubmitTask(proxyParams(1L, 20L));
 
-        assertThat(capturedNotifications().getNotifications()).satisfiesExactlyInAnyOrder(
+        NotificationBatchCreateParamsBO batch = capturedNotifications();
+        assertThat(batch.getActorUserId()).isEqualTo(1L);
+        assertThat(batch.getNotifications()).isEmpty();
+    }
+
+    @Test
+    void proxySubmitTask_notifiesLeaderWhenAdminProxySubmitsLastTaskForLeader() {
+        TaskInstance instance = proxyInstance(1L);
+        when(orgRbacService.hasPermission(10L, 99L, online.longlian.app.common.enumeration.OrgPermission.PLANNING_OVERRIDE))
+                .thenReturn(true);
+        when(taskInstanceCommandHandler.proxySubmit(eq(instance), eq(1L), eq(10L), eq(99L), any(), isNull(), any(), eq("0")))
+                .thenReturn(new TaskInstanceSubmitResultBO(901L, LocalDateTime.of(2026, 10, 22, 12, 0),
+                        List.of(progressNode(11L, 1, false))));
+        when(taskInstanceMapper.selectItemStageNodeStatuses(List.of(1L))).thenReturn(List.of(
+                progressNode(11L, 1, true)));
+
+        service.proxySubmitTask(proxyParams(99L, 1L));
+
+        NotificationBatchCreateParamsBO batch = capturedNotifications();
+        assertThat(batch.getActorUserId()).isEqualTo(99L);
+        assertThat(batch.getNotifications()).satisfiesExactlyInAnyOrder(
                 notification -> {
                     assertThat(notification.getRecipientUserId()).isEqualTo(1L);
                     assertThat(notification.getKind()).isEqualTo(InboxNotificationKind.TASK_COMPLETED);

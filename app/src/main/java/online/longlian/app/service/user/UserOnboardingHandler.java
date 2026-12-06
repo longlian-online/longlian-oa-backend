@@ -223,7 +223,7 @@ public class UserOnboardingHandler {
             throw new AppException(ResultCode.OPERATION_FAIL, "您已提交过入组申请，请等待审核");
         }
         adminReviewNotificationPublisher.publish(application.getOrgId(), InboxNotificationKind.JOIN_APPLICATION,
-                application.getId(), application.getCreatedAt());
+                application.getId(), application.getCreatedAt(), application.getUserId());
         publishJoinAppliedEvent(application);
     }
 

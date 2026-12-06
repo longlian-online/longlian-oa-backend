@@ -820,7 +820,8 @@ class UserServiceTest {
 
         service.registerAndJoinOrganizationByInvite(registerParams());
 
-        verify(adminReviewNotificationPublisher).publish(eq(30L), eq(InboxNotificationKind.JOIN_APPLICATION), eq(77L), any());
+        verify(adminReviewNotificationPublisher).publish(eq(30L), eq(InboxNotificationKind.JOIN_APPLICATION),
+                eq(77L), any(), isNull());
     }
 
     private void stubRegisterValidation() {
