@@ -61,7 +61,7 @@ class OpenProjectCommandControllerTest {
 
         ArgumentCaptor<ProjectCreateParamsBO> projCaptor = ArgumentCaptor.forClass(ProjectCreateParamsBO.class);
         verify(projectService).createProject(projCaptor.capture());
-        assertThat(projCaptor.getValue().getMetadata()).isEqualTo("{}");
+        assertThat(projCaptor.getValue().getMetadata()).isEqualTo("{\"tags\":[]}");
         assertThat(projCaptor.getValue().getDescription()).isEqualTo("");
 
         OpenProjectItemNodeCreateDTO nodeDto = new OpenProjectItemNodeCreateDTO();

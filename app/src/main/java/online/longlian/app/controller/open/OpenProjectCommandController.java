@@ -67,7 +67,7 @@ public class OpenProjectCommandController {
                     .title(dto.getTitle())
                     .alias(dto.getAlias())
                     .typeId(dto.getTypeId())
-                    .metadata(StringUtils.hasText(dto.getMetadata()) ? dto.getMetadata() : "{}")
+                    .metadata(StringUtils.hasText(dto.getMetadata()) ? dto.getMetadata() : "{\"tags\":[]}")
                     .description(dto.getDescription() == null ? "" : dto.getDescription())
                     .coverFileId(dto.getCoverFileId())
                     .thumbnailFileId(dto.getThumbnailFileId())

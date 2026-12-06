@@ -24,7 +24,7 @@ public class OpenProjectCreateDTO {
     @Schema(type = "string", description = "企划类型ID", requiredMode = Schema.RequiredMode.REQUIRED)
     private Long typeId;
 
-    @Schema(description = "扩展信息(JSON对象字符串)，缺省时默认为 \"{}\"；若企划类型配置了必填预置字段则必须提供", example = "{}")
+    @Schema(description = "扩展信息(JSON对象字符串)，缺省时默认为 {\"tags\":[]}；若企划类型配置了必填预置字段则必须提供", example = "{\"tags\":[]}")
     private String metadata;
 
     @Schema(description = "企划简介，缺省时为空字符串")
