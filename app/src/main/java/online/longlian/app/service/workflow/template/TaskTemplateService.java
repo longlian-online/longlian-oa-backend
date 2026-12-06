@@ -14,6 +14,7 @@ import online.longlian.app.pojo.bo.workflow.template.TaskTemplateDetailResultBO;
 import online.longlian.app.pojo.bo.workflow.template.TaskTemplateListParamsBO;
 import online.longlian.app.pojo.bo.workflow.template.TaskTemplateListResultBO;
 import online.longlian.app.pojo.bo.workflow.template.TaskTemplateNodeCreateParamsBO;
+import online.longlian.app.pojo.bo.workflow.template.TaskTemplatePresetSummaryResultBO;
 import online.longlian.app.pojo.bo.workflow.template.TaskTemplateUpdateParamsBO;
 import online.longlian.app.pojo.entity.TaskTemplate;
 import online.longlian.app.pojo.entity.TaskTemplateNode;
@@ -28,6 +29,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 @Service
@@ -56,6 +58,44 @@ public class TaskTemplateService {
     public TaskTemplateDetailResultBO getTaskTemplateDetail(Long templateId, Long orgId) {
         TaskTemplate template = validateAndGetTemplate(templateId, orgId);
         return taskTemplateAssembler.assembleDetail(template);
+    }
+
+    public TaskTemplatePresetSummaryResultBO findEnabledPresetTemplate(Long templateId, Long orgId, Long viewerUserId) {
+        if (templateId == null || templateId <= 0) {
+            return null;
+        }
+        TaskTemplate template = taskTemplateMapper.selectById(templateId);
+        if (template == null || !Objects.equals(template.getOrgId(), orgId) || template.getStatus() != Status.ENABLED) {
+            return null;
+        }
+        boolean usableByViewer = template.getScope() == TaskTemplateScope.ORGANIZATION
+                || (template.getScope() == TaskTemplateScope.PERSONAL
+                && Objects.equals(template.getCreatorId(), viewerUserId));
+        return new TaskTemplatePresetSummaryResultBO(template.getId(), template.getName(), usableByViewer);
+    }
+
+    public void requireAssignablePresetTemplate(Long templateId, Long orgId, Long operatorId, Long currentBoundTemplateId) {
+        if (templateId == null) {
+            return;
+        }
+        TaskTemplate template = taskTemplateMapper.selectById(templateId);
+        if (template == null || template.getStatus() != Status.ENABLED) {
+            throw new AppException(ResultCode.PARAM_ERROR, "任务模板不存在或已禁用");
+        }
+        if (!Objects.equals(template.getOrgId(), orgId)) {
+            throw new AppException(ResultCode.PARAM_ERROR, "任务模板不属于当前组织");
+        }
+        if (template.getScope() == TaskTemplateScope.ORGANIZATION) {
+            return;
+        }
+        if (template.getScope() == TaskTemplateScope.PERSONAL) {
+            if (Objects.equals(template.getCreatorId(), operatorId)
+                    || Objects.equals(templateId, currentBoundTemplateId)) {
+                return;
+            }
+            throw new AppException(ResultCode.PARAM_ERROR, "无权使用他人个人模板");
+        }
+        throw new AppException(ResultCode.PARAM_ERROR, "任务模板作用域无效");
     }
 
     @Transactional(rollbackFor = Exception.class)

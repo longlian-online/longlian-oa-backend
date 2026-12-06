@@ -7,8 +7,11 @@ import online.longlian.app.pojo.entity.OrganizationMember;
 import online.longlian.common.enumeration.Status;
 import org.apache.ibatis.annotations.Mapper;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * <p>
@@ -26,6 +29,21 @@ public interface OrganizationMemberMapper extends BaseMapper<OrganizationMember>
                 .eq(OrganizationMember::getUserId, userId)
                 .eq(OrganizationMember::getOrgId, orgId)
                 .eq(OrganizationMember::getStatus, Status.ENABLED));
+    }
+
+    default Set<Long> findEnabledUserIdsInOrg(Long orgId, Collection<Long> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return Set.of();
+        }
+        return selectList(new LambdaQueryWrapper<OrganizationMember>()
+                        .select(OrganizationMember::getUserId)
+                        .eq(OrganizationMember::getOrgId, orgId)
+                        .eq(OrganizationMember::getStatus, Status.ENABLED)
+                        .in(OrganizationMember::getUserId, userIds))
+                .stream()
+                .map(OrganizationMember::getUserId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
     }
 
     default List<Long> listEnabledOwnerUserIds(Long orgId) {

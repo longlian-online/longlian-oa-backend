@@ -12,6 +12,8 @@ import online.longlian.app.pojo.bo.project.ProjectAttachmentDownloadResultBO;
 import online.longlian.app.pojo.bo.project.ProjectAttachmentListParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectAttachmentResultBO;
 import online.longlian.app.pojo.bo.project.ProjectDetailResultBO;
+import online.longlian.app.pojo.bo.project.ProjectWorkflowPresetQueryParamsBO;
+import online.longlian.app.pojo.bo.project.ProjectWorkflowPresetResultBO;
 import online.longlian.app.pojo.dto.open.OpenProjectItemListDTO;
 import online.longlian.app.pojo.dto.open.OpenProjectMemberListDTO;
 import online.longlian.app.pojo.vo.open.OpenPageVO;
@@ -20,9 +22,12 @@ import online.longlian.app.pojo.vo.open.OpenProjectDetailVO;
 import online.longlian.app.pojo.vo.open.OpenProjectItemVO;
 import online.longlian.app.pojo.vo.open.OpenProjectMemberVO;
 import online.longlian.app.pojo.vo.open.OpenProjectTypeVO;
+import online.longlian.app.pojo.vo.open.OpenProjectWorkflowPresetVO;
+import online.longlian.app.pojo.vo.open.OpenProjectWorkflowPresetVO.OpenProjectTaskAssigneeVO;
 import online.longlian.app.pojo.vo.open.OpenReadUrlVO;
 import online.longlian.app.service.project.ProjectAttachmentService;
 import online.longlian.app.service.project.ProjectService;
+import online.longlian.app.service.project.ProjectWorkflowPresetService;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -43,6 +48,7 @@ public class OpenProjectReadController {
 
     private final ProjectService projectService;
     private final ProjectAttachmentService projectAttachmentService;
+    private final ProjectWorkflowPresetService projectWorkflowPresetService;
     private final OpenProjectMemberService openProjectMemberService;
     private final OpenProjectItemService openProjectItemService;
 
@@ -121,6 +127,35 @@ public class OpenProjectReadController {
                         .orgId(principal.orgId())
                         .build());
         return new OpenReadUrlVO(bo.getReadUrl(), bo.getExpireAt());
+    }
+
+    @Operation(summary = "企划默认流程与固定分工",
+            description = "仅企划负责人本人可查询（密钥持有者的管理身份不放大权限）；工作流模板、原子任务或组员被禁用时按未设置过滤返回")
+    @GetMapping("/{projectId}/workflow-preset")
+    public OpenProjectWorkflowPresetVO getProjectWorkflowPreset(
+            @AuthenticationPrincipal OpenApiPrincipal principal,
+            @PathVariable Long projectId) {
+        ProjectWorkflowPresetResultBO bo = projectWorkflowPresetService.getPreset(
+                ProjectWorkflowPresetQueryParamsBO.builder()
+                        .projectId(projectId)
+                        .orgId(principal.orgId())
+                        .viewerUserId(principal.userId())
+                        .allowAdminOverride(false)
+                        .build());
+        Long usableTemplateId = bo.isTemplateUsable() ? bo.getDefaultTaskTemplateId() : null;
+        String usableTemplateName = bo.isTemplateUsable() ? bo.getDefaultTaskTemplateName() : null;
+        return OpenProjectWorkflowPresetVO.builder()
+                .defaultTaskTemplateId(usableTemplateId)
+                .defaultTaskTemplateName(usableTemplateName)
+                .assignees(bo.getAssignees().stream()
+                        .map(item -> OpenProjectTaskAssigneeVO.builder()
+                                .baseTaskId(item.getBaseTaskId())
+                                .baseTaskName(item.getBaseTaskName())
+                                .userId(item.getUserId())
+                                .nickname(item.getNickname())
+                                .build())
+                        .toList())
+                .build();
     }
 
     private OpenProjectAttachmentVO toAttachmentVO(ProjectAttachmentResultBO bo) {

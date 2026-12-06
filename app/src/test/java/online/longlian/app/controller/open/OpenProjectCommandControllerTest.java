@@ -4,16 +4,19 @@ import online.longlian.app.common.constants.OpenApiConstants;
 import online.longlian.app.common.security.OpenApiPrincipal;
 import online.longlian.app.infra.idempotency.OpenWriteCommandService;
 import online.longlian.app.pojo.bo.project.ProjectCreateParamsBO;
+import online.longlian.app.pojo.bo.project.ProjectWorkflowPresetUpdateParamsBO;
 import online.longlian.app.pojo.bo.workflow.item.ItemCreateParamsBO;
 import online.longlian.app.pojo.bo.workflow.template.option.TaskTemplateOptionNodeResultBO;
 import online.longlian.app.pojo.bo.workflow.template.option.TaskTemplateOptionResultBO;
 import online.longlian.app.pojo.dto.open.OpenProjectCreateDTO;
 import online.longlian.app.pojo.dto.open.OpenProjectItemCreateDTO;
 import online.longlian.app.pojo.dto.open.OpenProjectItemNodeCreateDTO;
+import online.longlian.app.pojo.dto.open.OpenProjectWorkflowPresetUpdateDTO;
 import online.longlian.app.pojo.vo.open.OpenResourceCreatedVO;
 import online.longlian.app.pojo.vo.open.OpenTaskTemplateNodeVO;
 import online.longlian.app.pojo.vo.open.OpenTaskTemplateOptionVO;
 import online.longlian.app.service.project.ProjectService;
+import online.longlian.app.service.project.ProjectWorkflowPresetService;
 import online.longlian.app.service.workflow.item.ItemService;
 import online.longlian.app.service.workflow.template.option.TaskTemplateOptionService;
 import online.longlian.common.enumeration.Status;
@@ -37,12 +40,13 @@ class OpenProjectCommandControllerTest {
         OpenWriteCommandService writeService = mock(OpenWriteCommandService.class);
         when(writeService.execute(any(), any())).thenAnswer(inv -> ((Supplier<?>) inv.getArgument(1)).get());
         ProjectService projectService = mock(ProjectService.class);
+        ProjectWorkflowPresetService presetService = mock(ProjectWorkflowPresetService.class);
         ItemService itemService = mock(ItemService.class);
         when(projectService.createProject(any())).thenReturn(888L);
         when(itemService.createProjectItem(any())).thenReturn(999L);
 
         OpenProjectCommandController controller =
-                new OpenProjectCommandController(writeService, projectService, itemService);
+                new OpenProjectCommandController(writeService, projectService, presetService, itemService);
         OpenApiPrincipal principal = new OpenApiPrincipal(1L, 10L, 20L);
 
         MockHttpServletRequest req = new MockHttpServletRequest("POST", "/open/v1/projects");
@@ -86,6 +90,24 @@ class OpenProjectCommandControllerTest {
         OpenResourceCreatedVO emptyVo = new OpenResourceCreatedVO();
         emptyVo.setId(1L);
         assertThat(emptyVo.getId()).isEqualTo(1L);
+
+        OpenProjectWorkflowPresetUpdateDTO.OpenProjectTaskAssigneeDTO assigneeDto =
+                new OpenProjectWorkflowPresetUpdateDTO.OpenProjectTaskAssigneeDTO();
+        assigneeDto.setBaseTaskId(5L);
+        assigneeDto.setUserId(10L);
+        OpenProjectWorkflowPresetUpdateDTO presetDto = new OpenProjectWorkflowPresetUpdateDTO();
+        presetDto.setDefaultTaskTemplateId(6L);
+        presetDto.setAssignees(List.of(assigneeDto));
+
+        Object presetRes = controller.updateProjectWorkflowPreset(req, principal, 888L, presetDto);
+        assertThat(presetRes).isNull();
+
+        ArgumentCaptor<ProjectWorkflowPresetUpdateParamsBO> presetCaptor =
+                ArgumentCaptor.forClass(ProjectWorkflowPresetUpdateParamsBO.class);
+        verify(presetService).updatePreset(presetCaptor.capture());
+        assertThat(presetCaptor.getValue().isAllowAdminOverride()).isFalse();
+        assertThat(presetCaptor.getValue().getDefaultTaskTemplateId()).isEqualTo(6L);
+        assertThat(presetCaptor.getValue().getAssignees()).hasSize(1);
     }
 
     @Test

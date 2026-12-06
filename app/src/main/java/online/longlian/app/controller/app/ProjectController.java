@@ -23,6 +23,9 @@ import online.longlian.app.pojo.bo.project.ProjectListParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectListResultBO;
 import online.longlian.app.pojo.bo.project.ProjectTransferLeaderParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectUpdateParamsBO;
+import online.longlian.app.pojo.bo.project.ProjectWorkflowPresetQueryParamsBO;
+import online.longlian.app.pojo.bo.project.ProjectWorkflowPresetResultBO;
+import online.longlian.app.pojo.bo.project.ProjectWorkflowPresetUpdateParamsBO;
 import online.longlian.app.pojo.bo.project.workshop.ProjectWorkshopAddParamsBO;
 import online.longlian.app.pojo.bo.project.workshop.ProjectWorkshopRemoveParamsBO;
 import online.longlian.app.pojo.dto.app.DeletionReasonDTO;
@@ -31,13 +34,16 @@ import online.longlian.app.pojo.dto.app.ProjectCreateDTO;
 import online.longlian.app.pojo.dto.app.ProjectListDTO;
 import online.longlian.app.pojo.dto.app.ProjectTransferLeaderDTO;
 import online.longlian.app.pojo.dto.app.ProjectUpdateDTO;
+import online.longlian.app.pojo.dto.app.ProjectWorkflowPresetUpdateDTO;
 import online.longlian.app.pojo.bo.project.ProjectTypeInfoResultBO;
 import online.longlian.app.pojo.vo.app.ProjectDetailInfoVO;
 import online.longlian.app.pojo.vo.app.ProjectInfoVO;
 import online.longlian.app.pojo.vo.app.ProjectTypeInfoVO;
+import online.longlian.app.pojo.vo.app.ProjectWorkflowPresetVO;
 import online.longlian.app.pojo.vo.common.PageResultVO;
 import online.longlian.app.pojo.vo.common.ProjectTypeCustomFieldVO;
 import online.longlian.app.service.project.ProjectService;
+import online.longlian.app.service.project.ProjectWorkflowPresetService;
 import org.springframework.beans.BeanUtils;
 import org.springframework.web.bind.annotation.*;
 
@@ -51,6 +57,7 @@ import java.util.List;
 public class ProjectController {
 
     private final ProjectService projectService;
+    private final ProjectWorkflowPresetService projectWorkflowPresetService;
     private final DeletionRequestService deletionRequestService;
 
     @Operation(summary = "分页查询企划列表", description = "支持关键词搜索、类型筛选、排序，仅返回启用状态企划")
@@ -248,6 +255,67 @@ public class ProjectController {
                         .projectId(projectId)
                         .userId(sessionContext.userId())
                         .orgId(sessionContext.orgId())
+                        .build());
+    }
+
+    @Operation(
+            summary = "获取企划默认流程与固定分工",
+            description = "仅企划负责人及具备企划代管权限的用户可读取；工作流模板、原子任务或组员被禁用时按未设置过滤返回"
+    )
+    @Parameter(name = "projectId", description = "企划ID")
+    @GetMapping("/{projectId}/workflow-preset")
+    @ResponseMessage("查询成功")
+    public ProjectWorkflowPresetVO getWorkflowPreset(
+            @UserSession(OrganizationDeclaration.REQUIRED) SessionContext sessionContext,
+            @PathVariable Long projectId) {
+        ProjectWorkflowPresetResultBO result = projectWorkflowPresetService.getPreset(
+                ProjectWorkflowPresetQueryParamsBO.builder()
+                        .projectId(projectId)
+                        .orgId(sessionContext.orgId())
+                        .viewerUserId(sessionContext.userId())
+                        .allowAdminOverride(true)
+                        .build());
+        return ProjectWorkflowPresetVO.builder()
+                .defaultTaskTemplateId(result.getDefaultTaskTemplateId())
+                .defaultTaskTemplateName(result.getDefaultTaskTemplateName())
+                .templateUsable(result.isTemplateUsable())
+                .assignees(result.getAssignees().stream()
+                        .map(item -> ProjectWorkflowPresetVO.ProjectTaskAssigneeVO.builder()
+                                .baseTaskId(item.getBaseTaskId())
+                                .baseTaskName(item.getBaseTaskName())
+                                .baseTaskIcon(item.getBaseTaskIcon())
+                                .userId(item.getUserId())
+                                .nickname(item.getNickname())
+                                .avatarUrl(item.getAvatarUrl())
+                                .build())
+                        .toList())
+                .build();
+    }
+
+    @Operation(
+            summary = "设置企划默认流程与固定分工",
+            description = "仅企划负责人及具备企划代管权限的用户可设置；全量覆盖企划默认流程模板与原子任务固定组员"
+    )
+    @Parameter(name = "projectId", description = "企划ID")
+    @PutMapping("/{projectId}/workflow-preset")
+    @ResponseMessage("保存成功")
+    public void updateWorkflowPreset(
+            @UserSession(OrganizationDeclaration.REQUIRED) SessionContext sessionContext,
+            @PathVariable Long projectId,
+            @RequestBody @Valid ProjectWorkflowPresetUpdateDTO dto) {
+        projectWorkflowPresetService.updatePreset(
+                ProjectWorkflowPresetUpdateParamsBO.builder()
+                        .projectId(projectId)
+                        .orgId(sessionContext.orgId())
+                        .operatorId(sessionContext.userId())
+                        .allowAdminOverride(true)
+                        .defaultTaskTemplateId(dto.getDefaultTaskTemplateId())
+                        .assignees(dto.getAssignees().stream()
+                                .map(item -> ProjectWorkflowPresetUpdateParamsBO.TaskAssigneeParamsBO.builder()
+                                        .baseTaskId(item.getBaseTaskId())
+                                        .userId(item.getUserId())
+                                        .build())
+                                .toList())
                         .build());
     }
 }
