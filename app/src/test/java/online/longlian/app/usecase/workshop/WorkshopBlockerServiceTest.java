@@ -1,5 +1,6 @@
 package online.longlian.app.usecase.workshop;
 
+import online.longlian.app.common.enumeration.OrgPermission;
 import online.longlian.app.common.enumeration.WorkshopBlockerScope;
 import online.longlian.app.common.enumeration.WorkshopBlockerSortBy;
 import online.longlian.app.common.enumeration.WorkshopBlockerType;
@@ -14,7 +15,7 @@ import online.longlian.app.pojo.bo.project.workshop.blocker.TaskInstanceLatestRe
 import online.longlian.app.pojo.bo.project.workshop.blocker.WorkshopBlockerListParamsBO;
 import online.longlian.app.pojo.bo.project.workshop.blocker.WorkshopBlockerNodeRowBO;
 import online.longlian.app.pojo.bo.project.workshop.blocker.WorkshopBlockerPageResultBO;
-import online.longlian.app.service.organization.OrganizationMembershipService;
+import online.longlian.app.service.rbac.OrgRbacService;
 import online.longlian.app.service.user.UserSummaryResolver;
 import online.longlian.common.enumeration.TaskInstanceStatus;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,7 +44,7 @@ class WorkshopBlockerServiceTest {
     @Mock
     private TaskInstanceMapper taskInstanceMapper;
     @Mock
-    private OrganizationMembershipService organizationMembershipService;
+    private OrgRbacService orgRbacService;
     @Mock
     private WorkshopProjectHandler workshopProjectHandler;
     @Mock
@@ -58,7 +59,7 @@ class WorkshopBlockerServiceTest {
     void setUp() {
         service = new WorkshopBlockerService(
                 taskInstanceMapper,
-                organizationMembershipService,
+                orgRbacService,
                 workshopProjectHandler,
                 userSummaryResolver,
                 resourceService,
@@ -67,8 +68,8 @@ class WorkshopBlockerServiceTest {
     }
 
     @Test
-    void shouldRejectOrgScopeWhenUserIsNotAdministrator() {
-        when(organizationMembershipService.isEnabledAdministrator(10L, 1L)).thenReturn(false);
+    void shouldRejectOrgScopeWhenUserLacksPlanningOverridePermission() {
+        when(orgRbacService.hasPermission(1L, 10L, OrgPermission.PLANNING_OVERRIDE)).thenReturn(false);
 
         WorkshopBlockerListParamsBO params = WorkshopBlockerListParamsBO.builder()
                 .userId(10L)
@@ -90,7 +91,7 @@ class WorkshopBlockerServiceTest {
 
     @Test
     void shouldReturnEmptyWhenNoInProgressRowsFound() {
-        when(organizationMembershipService.isEnabledAdministrator(10L, 1L)).thenReturn(false);
+        when(orgRbacService.hasPermission(1L, 10L, OrgPermission.PLANNING_OVERRIDE)).thenReturn(false);
         when(workshopProjectHandler.resolveTypeId(1L, null)).thenReturn(null);
         when(taskInstanceMapper.selectWorkshopBlockerNodeRows(1L, 10L, null)).thenReturn(List.of());
 
@@ -114,7 +115,7 @@ class WorkshopBlockerServiceTest {
     @Test
     void shouldQueryOrgScopeAndResolveThumbnailFallbackAndRejections() {
         LocalDateTime now = LocalDateTime.now(fixedClock);
-        when(organizationMembershipService.isEnabledAdministrator(1L, 1L)).thenReturn(true);
+        when(orgRbacService.hasPermission(1L, 1L, OrgPermission.PLANNING_OVERRIDE)).thenReturn(true);
         when(workshopProjectHandler.resolveTypeId(1L, "漫画")).thenReturn(5L);
 
         WorkshopBlockerNodeRowBO row = WorkshopBlockerNodeRowBO.builder()
@@ -174,7 +175,7 @@ class WorkshopBlockerServiceTest {
     @Test
     void shouldHandleCompletedOnlyRowsWithThumbnailAndMissingUsers() {
         LocalDateTime now = LocalDateTime.now(fixedClock);
-        when(organizationMembershipService.isEnabledAdministrator(1L, 1L)).thenReturn(true);
+        when(orgRbacService.hasPermission(1L, 1L, OrgPermission.PLANNING_OVERRIDE)).thenReturn(true);
         when(workshopProjectHandler.resolveTypeId(1L, null)).thenReturn(null);
 
         WorkshopBlockerNodeRowBO row = WorkshopBlockerNodeRowBO.builder()

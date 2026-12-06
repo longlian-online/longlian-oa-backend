@@ -1,6 +1,7 @@
 package online.longlian.app.usecase.workshop;
 
 import lombok.RequiredArgsConstructor;
+import online.longlian.app.common.enumeration.OrgPermission;
 import online.longlian.app.common.enumeration.WorkshopBlockerScope;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
@@ -14,7 +15,7 @@ import online.longlian.app.pojo.bo.project.workshop.blocker.WorkshopBlockerListP
 import online.longlian.app.pojo.bo.project.workshop.blocker.WorkshopBlockerNodeRowBO;
 import online.longlian.app.pojo.bo.project.workshop.blocker.WorkshopBlockerPageResultBO;
 import online.longlian.app.pojo.bo.project.workshop.blocker.WorkshopBlockerSummaryBO;
-import online.longlian.app.service.organization.OrganizationMembershipService;
+import online.longlian.app.service.rbac.OrgRbacService;
 import online.longlian.app.service.user.UserSummaryResolver;
 import online.longlian.common.enumeration.TaskInstanceStatus;
 import org.springframework.stereotype.Service;
@@ -35,7 +36,7 @@ import java.util.stream.Collectors;
 public class WorkshopBlockerService {
 
     private final TaskInstanceMapper taskInstanceMapper;
-    private final OrganizationMembershipService organizationMembershipService;
+    private final OrgRbacService orgRbacService;
     private final WorkshopProjectHandler workshopProjectHandler;
     private final UserSummaryResolver userSummaryResolver;
     private final ResourceService resourceService;
@@ -43,11 +44,11 @@ public class WorkshopBlockerService {
     private final Clock clock;
 
     public WorkshopBlockerPageResultBO getWorkshopBlockers(WorkshopBlockerListParamsBO params) {
-        boolean canViewOrg = organizationMembershipService.isEnabledAdministrator(
-                params.getUserId(), params.getOrgId());
+        boolean canViewOrg = orgRbacService.hasPermission(
+                params.getOrgId(), params.getUserId(), OrgPermission.PLANNING_OVERRIDE);
         WorkshopBlockerScope scope = params.getScope() == null ? WorkshopBlockerScope.MINE : params.getScope();
         if (scope == WorkshopBlockerScope.ORG && !canViewOrg) {
-            throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "仅组织所有者或管理员可查看全组织阻塞");
+            throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "仅具备企划代管权限的成员可查看全组织阻塞");
         }
 
         Long typeId = workshopProjectHandler.resolveTypeId(params.getOrgId(), params.getProjectType());

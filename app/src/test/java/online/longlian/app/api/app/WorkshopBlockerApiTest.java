@@ -138,4 +138,65 @@ class WorkshopBlockerApiTest extends BaseApiTest {
                 .body("data.summary.readyToCompleteItemCount", equalTo(1))
                 .body("data.list[0].items[0].itemId", equalTo("2"));
     }
+
+    @Test
+    void shouldGateOrgScopeByPlanningOverridePermissionRatherThanRole() {
+        createUserWithOrganization(1L, "owner", "123456", "owner@example.com", 1L, 1L, "ORG_OWNER");
+        createTestUser(2L, "override_member", "123456", "override@example.com");
+        createTestUser(3L, "files_only_admin", "123456", "files@example.com");
+
+        jdbcTemplate.update(
+                "INSERT INTO organization_member (id, org_id, user_id, org_role, status, created_at, updated_at) " +
+                        "VALUES (2, 1, 2, 'ORG_USER', 1, NOW(), NOW()), " +
+                        "(3, 1, 3, 'ORG_ADMIN', 1, NOW(), NOW())");
+
+        // 角色 10：仅具备企划代管权限（org:planning-override）-> 授予普通成员 2
+        // 角色 11：仅具备文件管理权限（org:files）-> 授予 ORG_ADMIN 成员 3
+        jdbcTemplate.update(
+                "INSERT INTO org_role (id, org_id, name, description) VALUES " +
+                        "(10, 1, '企划代管员', '仅企划代管'), " +
+                        "(11, 1, '文件管理员', '仅文件管理')");
+        jdbcTemplate.update(
+                "INSERT INTO org_role_permission (id, org_id, role_id, permission_code) VALUES " +
+                        "(101, 1, 10, 'org:planning-override'), " +
+                        "(102, 1, 11, 'org:files')");
+        jdbcTemplate.update(
+                "INSERT INTO org_member_role (id, org_id, member_id, role_id) VALUES " +
+                        "(201, 1, 2, 10), " +
+                        "(202, 1, 3, 11)");
+
+        String ownerToken = loginAs("owner", "123456");
+        String overrideMemberToken = loginAs("override_member", "123456");
+        String filesOnlyAdminToken = loginAs("files_only_admin", "123456");
+
+        // 1. 具备 org:planning-override 的普通成员可查看全组织阻塞
+        authRequest(overrideMemberToken)
+                .body(Map.of("scope", "ORG", "pageNum", 1, "pageSize", 8))
+                .post("/app/workshop/blockers")
+                .then().statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.canViewOrg", equalTo(true));
+
+        // 2. 即使 org_role=ORG_ADMIN，但缺少 org:planning-override 权限 -> 拒绝查看全组织阻塞
+        authRequest(filesOnlyAdminToken)
+                .body(Map.of("scope", "ORG", "pageNum", 1, "pageSize", 8))
+                .post("/app/workshop/blockers")
+                .then().statusCode(200)
+                .body("code", equalTo(ResultCode.UNAUTHORIZED_OPERATION.getCode()));
+
+        authRequest(filesOnlyAdminToken)
+                .body(Map.of("scope", "MINE", "pageNum", 1, "pageSize", 8))
+                .post("/app/workshop/blockers")
+                .then().statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.canViewOrg", equalTo(false));
+
+        // 3. 组织所有者天然具备全部权限，可查看全组织阻塞
+        authRequest(ownerToken)
+                .body(Map.of("scope", "ORG", "pageNum", 1, "pageSize", 8))
+                .post("/app/workshop/blockers")
+                .then().statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.canViewOrg", equalTo(true));
+    }
 }
