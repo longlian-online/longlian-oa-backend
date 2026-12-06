@@ -13,6 +13,7 @@ import online.longlian.app.pojo.bo.project.ProjectAttachmentDownloadResultBO;
 import online.longlian.app.pojo.bo.common.TaskFormFieldBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskInstanceDetailResultBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskAttachmentResultBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskHandoverNoteResultBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskSubmissionVersionResultBO;
 
 import online.longlian.app.service.organization.OrganizationMembershipService;
@@ -35,7 +36,7 @@ import java.util.stream.Collectors;
 
 @Component
 @RequiredArgsConstructor
-class TaskInstanceAssembler {
+public class TaskInstanceAssembler {
 
     private final UserMapper userMapper;
     private final ResourceService resourceService;
@@ -135,7 +136,7 @@ class TaskInstanceAssembler {
                 instance.getId(), orgId, validated.resourceIds());
         List<TaskInstanceDetailResultBO.TaskDisplayFieldResultBO> detailFields = displayFields(fields, validated, attachments);
         result.setSubmission(new TaskInstanceDetailResultBO.TaskSubmissionResultBO(
-                "submitted", submission.getCreatedAt(), detailFields));
+                "submitted", submission.getCreatedAt(), detailFields, submission.getHandoverNote()));
         return result;
     }
 
@@ -151,9 +152,11 @@ class TaskInstanceAssembler {
             Map<Long, TaskAttachmentResultBO> attachments = taskAttachmentPresenter.present(
                     instance.getId(), orgId, validated.resourceIds());
             return new TaskInstanceDetailResultBO.TaskDraftResultBO(
-                    instance.getDraftUpdatedAt(), displayFields(fields, validated, attachments), false);
+                    instance.getDraftUpdatedAt(), displayFields(fields, validated, attachments), false,
+                    instance.getDraftHandoverNote());
         } catch (AppException exception) {
-            return new TaskInstanceDetailResultBO.TaskDraftResultBO(instance.getDraftUpdatedAt(), List.of(), true);
+            return new TaskInstanceDetailResultBO.TaskDraftResultBO(
+                    instance.getDraftUpdatedAt(), List.of(), true, instance.getDraftHandoverNote());
         }
     }
 
@@ -225,6 +228,7 @@ class TaskInstanceAssembler {
         version.setStatus(submission.getStatus().name());
         version.setSubmittedAt(submission.getCreatedAt());
         version.setSubmitter(participant(submission.getSubmitterId(), userMap, avatarUrlMap));
+        version.setHandoverNote(submission.getHandoverNote());
         if (submission.getStatus() == TaskSubmissionStatus.REJECTED) {
             version.setReviewedAt(submission.getReviewedAt());
             version.setReviewer(participant(submission.getReviewerId(), userMap, avatarUrlMap));
@@ -237,6 +241,53 @@ class TaskInstanceAssembler {
             version.setFields(displayFields(fields, validated, attachments));
         }
         return version;
+    }
+
+    /** 按上一阶段节点顺序组装带有非空交接备注的最新有效提交。 */
+    public List<TaskHandoverNoteResultBO> assembleHandoverNotes(
+            List<ItemTaskNode> previousStageNodes,
+            List<TaskInstance> previousInstances,
+            List<TaskSubmission> submittedRecords) {
+        if (previousStageNodes.isEmpty() || previousInstances.isEmpty() || submittedRecords.isEmpty()) {
+            return Collections.emptyList();
+        }
+        Map<Long, TaskSubmission> latestByInstanceId = new java.util.HashMap<>();
+        for (TaskSubmission submission : submittedRecords) {
+            if (submission.getHandoverNote() == null || submission.getHandoverNote().isBlank()) {
+                continue;
+            }
+            latestByInstanceId.putIfAbsent(submission.getTaskInstanceId(), submission);
+        }
+        if (latestByInstanceId.isEmpty()) {
+            return Collections.emptyList();
+        }
+        Map<Long, List<TaskInstance>> instancesByNodeId = previousInstances.stream()
+                .collect(Collectors.groupingBy(TaskInstance::getItemTaskNodeId));
+        List<TaskSubmission> effectiveSubmissions = new ArrayList<>(latestByInstanceId.values());
+        Map<Long, User> userMap = loadParticipants(effectiveSubmissions);
+        Map<Long, String> avatarUrlMap = avatarUrls(userMap.values().stream()
+                .map(User::getAvatarFileId).filter(id -> id != null && id > 0).distinct().toList());
+
+        List<TaskHandoverNoteResultBO> notes = new ArrayList<>();
+        for (ItemTaskNode node : previousStageNodes) {
+            List<TaskInstance> nodeInstances = instancesByNodeId.get(node.getId());
+            if (nodeInstances == null) {
+                continue;
+            }
+            for (TaskInstance inst : nodeInstances) {
+                TaskSubmission submission = latestByInstanceId.get(inst.getId());
+                if (submission == null) {
+                    continue;
+                }
+                notes.add(new TaskHandoverNoteResultBO(
+                        inst.getId().toString(),
+                        node.getName(),
+                        participant(submission.getSubmitterId(), userMap, avatarUrlMap),
+                        submission.getCreatedAt(),
+                        submission.getHandoverNote().trim()));
+            }
+        }
+        return notes;
     }
 
     /** 批量加载版本中的提交人与打回人。 */

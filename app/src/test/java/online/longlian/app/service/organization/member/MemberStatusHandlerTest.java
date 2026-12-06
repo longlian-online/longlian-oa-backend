@@ -68,33 +68,56 @@ class MemberStatusHandlerTest {
     }
 
     @Test
-    void validateNotAdminDisable_adminDisable_throws() {
-        OrganizationMember admin = OrganizationMember.builder().id(1L).orgRole("ORG_ADMIN").build();
+    void validateCanChangeStatus_nonOwnerDisablingRoleHolder_throws() {
+        OrganizationMember operator = OrganizationMember.builder().id(10L).userId(100L).orgRole("ORG_USER").build();
+        OrganizationMember target = OrganizationMember.builder().id(1L).userId(200L).orgRole("ORG_USER").build();
 
-        assertThatThrownBy(() -> handler.validateNotAdminDisable(admin, Status.DISABLED))
+        assertThatThrownBy(() -> handler.validateCanChangeStatus(operator, target, Status.DISABLED, true))
                 .isInstanceOf(AppException.class)
                 .hasMessageContaining("管理员不可被禁用");
     }
 
     @Test
-    void validateNotAdminDisable_ownerDisable_throws() {
-        OrganizationMember owner = OrganizationMember.builder().id(1L).orgRole("ORG_OWNER").build();
+    void validateCanChangeStatus_ownerDisablingOwner_throws() {
+        OrganizationMember operator = OrganizationMember.builder().id(10L).userId(100L).orgRole("ORG_OWNER").build();
+        OrganizationMember owner = OrganizationMember.builder().id(1L).userId(200L).orgRole("ORG_OWNER").build();
 
-        assertThatThrownBy(() -> handler.validateNotAdminDisable(owner, Status.DISABLED))
+        assertThatThrownBy(() -> handler.validateCanChangeStatus(operator, owner, Status.DISABLED, false))
                 .isInstanceOf(AppException.class)
                 .hasMessageContaining("管理员不可被禁用");
     }
 
     @Test
-    void validateNotAdminDisable_adminEnable_noException() {
-        OrganizationMember admin = OrganizationMember.builder().id(1L).orgRole("ORG_ADMIN").build();
-        handler.validateNotAdminDisable(admin, Status.ENABLED);
+    void validateCanChangeStatus_selfDisable_throws() {
+        OrganizationMember operator = OrganizationMember.builder().id(10L).userId(100L).orgRole("ORG_USER").build();
+        OrganizationMember self = OrganizationMember.builder().id(10L).userId(100L).orgRole("ORG_USER").build();
+
+        assertThatThrownBy(() -> handler.validateCanChangeStatus(operator, self, Status.DISABLED, false))
+                .isInstanceOf(AppException.class)
+                .hasMessageContaining("不能禁用自己");
     }
 
     @Test
-    void validateNotAdminDisable_normalUserDisable_noException() {
-        OrganizationMember user = OrganizationMember.builder().id(1L).orgRole("org_user").build();
-        handler.validateNotAdminDisable(user, Status.DISABLED);
+    void validateCanChangeStatus_ownerDisablingRoleHolder_throws() {
+        OrganizationMember operator = OrganizationMember.builder().id(10L).userId(100L).orgRole("ORG_OWNER").build();
+        OrganizationMember target = OrganizationMember.builder().id(1L).userId(200L).orgRole("ORG_USER").build();
+        assertThatThrownBy(() -> handler.validateCanChangeStatus(operator, target, Status.DISABLED, true))
+                .isInstanceOf(AppException.class)
+                .hasMessageContaining("管理员不可被禁用");
+    }
+
+    @Test
+    void validateCanChangeStatus_adminEnable_noException() {
+        OrganizationMember operator = OrganizationMember.builder().id(10L).userId(100L).orgRole("ORG_USER").build();
+        OrganizationMember target = OrganizationMember.builder().id(1L).userId(200L).orgRole("ORG_ADMIN").build();
+        handler.validateCanChangeStatus(operator, target, Status.ENABLED, true);
+    }
+
+    @Test
+    void validateCanChangeStatus_normalUserDisable_noException() {
+        OrganizationMember operator = OrganizationMember.builder().id(10L).userId(100L).orgRole("ORG_USER").build();
+        OrganizationMember user = OrganizationMember.builder().id(1L).userId(200L).orgRole("ORG_USER").build();
+        handler.validateCanChangeStatus(operator, user, Status.DISABLED, false);
     }
 
     @Test

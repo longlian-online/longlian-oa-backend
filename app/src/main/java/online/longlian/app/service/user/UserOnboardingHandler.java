@@ -25,6 +25,7 @@ import online.longlian.app.pojo.entity.Organization;
 import online.longlian.app.pojo.entity.OrganizationJoinOtp;
 import online.longlian.app.pojo.entity.OrganizationMember;
 import online.longlian.app.pojo.entity.User;
+import online.longlian.app.service.rbac.OrgRoleService;
 import online.longlian.app.usecase.notification.AdminReviewNotificationPublisher;
 import online.longlian.app.infra.otp.OTPServiceFactory;
 import online.longlian.common.enumeration.ApplicationStatus;
@@ -59,6 +60,7 @@ public class UserOnboardingHandler {
     private final DomainEventBus domainEventBus;
     private final Clock clock;
     private final AdminReviewNotificationPublisher adminReviewNotificationPublisher;
+    private final OrgRoleService orgRoleService;
 
     @Transactional(rollbackFor = Exception.class)
     void registerAndCreateOrganizationByInvite(UserRegisterByInviteParamsBO params) {
@@ -92,6 +94,7 @@ public class UserOnboardingHandler {
                 .updatedAt(now)
                 .build();
         organizationMemberMapper.insert(organizationMember);
+        orgRoleService.initializeDefaultAdminRole(organization.getId());
 
         user.setDefaultOrgId(organization.getId());
         userMapper.updateById(user);

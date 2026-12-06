@@ -75,6 +75,12 @@ public class TaskSubmission implements Serializable {
     private String metadata;
 
     /**
+     * 交接备注（留给下一阶段成员，最多500字）
+     */
+    @TableField("handover_note")
+    private String handoverNote;
+
+    /**
      * 提交状态 1-SUBMITTED(已提交) 2-REJECTED(已打回) 3-RESET(已重置)
      */
     @TableField("status")

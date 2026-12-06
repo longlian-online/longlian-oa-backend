@@ -31,9 +31,20 @@ class MemberStatusHandler {
         return member;
     }
 
-    public void validateNotAdminDisable(OrganizationMember member, Status targetStatus) {
-        if (targetStatus == Status.DISABLED && (InviteConstants.ROLE_ORG_ADMIN.equals(member.getOrgRole())
-                || InviteConstants.ROLE_ORG_OWNER.equals(member.getOrgRole()))) {
+    public void validateCanChangeStatus(OrganizationMember operator,
+                                        OrganizationMember member,
+                                        Status targetStatus,
+                                        boolean targetHasAssignedRoles) {
+        if (targetStatus != Status.DISABLED) {
+            return;
+        }
+        if (InviteConstants.ROLE_ORG_OWNER.equals(member.getOrgRole())) {
+            throw new AppException(ResultCode.OPERATION_FAIL, "管理员不可被禁用");
+        }
+        if (operator != null && member.getUserId() != null && member.getUserId().equals(operator.getUserId())) {
+            throw new AppException(ResultCode.OPERATION_FAIL, "不能禁用自己");
+        }
+        if (targetHasAssignedRoles || InviteConstants.ROLE_ORG_ADMIN.equals(member.getOrgRole())) {
             throw new AppException(ResultCode.OPERATION_FAIL, "管理员不可被禁用");
         }
     }

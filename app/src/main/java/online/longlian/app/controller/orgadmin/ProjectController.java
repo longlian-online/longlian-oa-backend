@@ -5,6 +5,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import online.longlian.app.common.annotation.RequireOrgPermission;
+import online.longlian.app.common.enumeration.OrgPermission;
 import online.longlian.app.common.annotation.ResponseMessage;
 import online.longlian.app.common.annotation.UserSession;
 import online.longlian.app.common.enumeration.OrganizationDeclaration;
@@ -20,7 +22,6 @@ import online.longlian.app.pojo.vo.common.PageResultVO;
 import online.longlian.app.pojo.vo.orgadmin.ProjectAdminInfoVO;
 import online.longlian.app.service.project.admin.OrgAdminProjectService;
 import org.springframework.beans.BeanUtils;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -30,7 +31,7 @@ import java.util.List;
 @RequestMapping("/orgadmin/projects")
 @RestController("orgAdminProjectController")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('ORG_ADMIN')")
+@RequireOrgPermission(OrgPermission.PROJECTS)
 public class ProjectController {
 
     private final OrgAdminProjectService projectService;

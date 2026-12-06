@@ -468,6 +468,7 @@ CREATE TABLE `task_instance` (
   `submitted_at` datetime NULL COMMENT "提交时间",
   `completed_at` datetime NULL COMMENT "完成时间",
   `draft_metadata` json NULL COMMENT "接取人暂存的提交内容，仅本人可见；正式提交或放弃后清空",
+  `draft_handover_note` varchar(500) NULL DEFAULT NULL COMMENT "接取人暂存的交接备注，仅本人可见；正式提交或放弃后清空",
   `draft_updated_at` datetime NULL COMMENT "暂存更新时间",
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -485,6 +486,7 @@ CREATE TABLE `task_submission` (
   `submitter_id` bigint NOT NULL COMMENT "提交人ID",
   `version_no` int NULL COMMENT "提交版本号（任务实例内从 1 递增；存量数据由数据迁移回填）",
   `metadata` json NULL COMMENT "提交元数据(JSON对象，按节点 meta_schema 组织)",
+  `handover_note` varchar(500) NULL DEFAULT NULL COMMENT "交接备注（留给下一阶段成员，最多500字）",
   `status` tinyint NOT NULL DEFAULT 1 COMMENT "提交状态 1-SUBMITTED(已提交) 2-REJECTED(已打回) 3-RESET(已重置)",
   `reviewer_id` bigint NULL COMMENT "审核人ID（打回操作人）",
   `reviewed_at` datetime NULL COMMENT "审核/打回时间",
@@ -605,7 +607,7 @@ CREATE TABLE `user_notification` (
   `id` bigint NOT NULL COMMENT "通知ID",
   `org_id` bigint NULL COMMENT "组织作用域",
   `recipient_user_id` bigint NOT NULL COMMENT "固定收件人ID",
-  `kind` tinyint NOT NULL COMMENT "类型 1-TASK_READY 2-ITEM_COMPLETED 3-TASK_ASSIGNED 4-JOIN_APPLICATION 5-DELETION_REQUEST 6-TASK_REJECTED 7-PROJECT_LEADER_TRANSFERRED",
+  `kind` tinyint NOT NULL COMMENT "类型 1-TASK_READY 2-ITEM_COMPLETED 3-TASK_ASSIGNED 4-JOIN_APPLICATION 5-DELETION_REQUEST 6-TASK_REJECTED 7-PROJECT_LEADER_TRANSFERRED 8-TASK_COMPLETED",
   `source_id` bigint NOT NULL COMMENT "类型定义的来源ID",
   `trigger_id` bigint NOT NULL COMMENT "类型定义的一次触发ID",
   `read_at` datetime NULL COMMENT "已读时间，NULL为未读",
@@ -711,3 +713,37 @@ CREATE TABLE `webhook_delivery` (
   INDEX `idx_webhook_delivery_org_created` (`org_id`, `created_at`, `id`),
   INDEX `idx_webhook_delivery_endpoint_status` (`endpoint_id`, `status`, `created_at`)
 ) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "Webhook 投递记录表";
+-- Create "org_role" table
+CREATE TABLE `org_role` (
+  `id` bigint NOT NULL COMMENT "角色ID",
+  `org_id` bigint NOT NULL COMMENT "所属组织ID",
+  `name` varchar(32) NOT NULL COMMENT "角色名称",
+  `description` varchar(200) NULL COMMENT "角色说明",
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted_at` datetime NULL COMMENT "软删除时间",
+  PRIMARY KEY (`id`),
+  INDEX `idx_org_role_org` (`org_id`, `deleted_at`)
+) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "组织自定义角色表";
+-- Create "org_role_permission" table
+CREATE TABLE `org_role_permission` (
+  `id` bigint NOT NULL COMMENT "主键ID",
+  `org_id` bigint NOT NULL COMMENT "所属组织ID",
+  `role_id` bigint NOT NULL COMMENT "组织角色ID",
+  `permission_code` varchar(64) NOT NULL COMMENT "权限编码（如：org:projects）",
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE INDEX `uk_org_role_perm` (`role_id`, `permission_code`),
+  INDEX `idx_org_role_perm_org_code` (`org_id`, `permission_code`)
+) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "组织角色权限关联表";
+-- Create "org_member_role" table
+CREATE TABLE `org_member_role` (
+  `id` bigint NOT NULL COMMENT "主键ID",
+  `org_id` bigint NOT NULL COMMENT "所属组织ID",
+  `member_id` bigint NOT NULL COMMENT "组织成员ID（organization_member.id）",
+  `role_id` bigint NOT NULL COMMENT "组织角色ID",
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE INDEX `uk_org_member_role` (`member_id`, `role_id`),
+  INDEX `idx_org_member_role_org_role` (`org_id`, `role_id`)
+) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "组织成员角色关联表";

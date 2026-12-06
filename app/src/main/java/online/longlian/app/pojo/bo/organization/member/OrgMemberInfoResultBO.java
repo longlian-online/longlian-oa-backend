@@ -4,9 +4,11 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import online.longlian.app.pojo.bo.rbac.RbacBOs.OrgRoleBriefBO;
 import online.longlian.common.enumeration.Status;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Data
 @Builder
@@ -24,5 +26,6 @@ public class OrgMemberInfoResultBO {
     private Integer submitCount;
     private Integer claimedTaskCount;
     private String orgRole;
+    private List<OrgRoleBriefBO> roles;
     private Status status;
 }

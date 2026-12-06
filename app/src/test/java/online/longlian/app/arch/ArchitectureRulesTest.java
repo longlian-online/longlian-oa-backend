@@ -8,6 +8,8 @@ import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
+import online.longlian.app.common.annotation.RequireOrgOwner;
+import online.longlian.app.common.annotation.RequireOrgPermission;
 import online.longlian.app.common.result.Result;
 import online.longlian.app.usecase.mytask.ClaimedTaskLoadService;
 import online.longlian.app.usecase.notification.AdminReviewNotificationPublisher;
@@ -16,6 +18,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Async;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -111,6 +114,47 @@ class ArchitectureRulesTest {
                         "okhttp3..")
                 .because("同步 @EventListener 在发布方事务内同线程执行，严禁直接发起外部网络或远程 IO；请改写 Outbox 或使用 @TransactionalEventListener(AFTER_COMMIT) + @Async")
                 .check(productionClasses);
+    }
+
+    @Test
+    void orgAdminEndpointsShouldDeclareOrgRbacAnnotationAndNotPreAuthorize() {
+        java.util.List<String> violations = new java.util.ArrayList<>();
+        for (JavaClass javaClass : productionClasses) {
+            if (!javaClass.getPackageName().startsWith("online.longlian.app.controller.orgadmin")) {
+                continue;
+            }
+            boolean classOwner = javaClass.isAnnotatedWith(RequireOrgOwner.class);
+            boolean classPerm = javaClass.isAnnotatedWith(RequireOrgPermission.class);
+            if (javaClass.isAnnotatedWith(PreAuthorize.class)) {
+                violations.add(javaClass.getSimpleName() + " 禁止使用 @PreAuthorize");
+            }
+            if (classOwner && classPerm) {
+                violations.add(javaClass.getSimpleName() + " 不能同时标注 @RequireOrgOwner 与 @RequireOrgPermission");
+            }
+            for (JavaMethod method : javaClass.getMethods()) {
+                boolean isEndpoint = method.isAnnotatedWith(RequestMapping.class)
+                        || method.isAnnotatedWith(GetMapping.class)
+                        || method.isAnnotatedWith(PostMapping.class)
+                        || method.isAnnotatedWith(PutMapping.class)
+                        || method.isAnnotatedWith(DeleteMapping.class)
+                        || method.isAnnotatedWith(PatchMapping.class);
+                if (!isEndpoint) {
+                    continue;
+                }
+                if (method.isAnnotatedWith(PreAuthorize.class)) {
+                    violations.add(javaClass.getSimpleName() + "#" + method.getName() + " 禁止使用 @PreAuthorize");
+                }
+                boolean methodOwner = method.isAnnotatedWith(RequireOrgOwner.class);
+                boolean methodPerm = method.isAnnotatedWith(RequireOrgPermission.class);
+                if (methodOwner && methodPerm) {
+                    violations.add(javaClass.getSimpleName() + "#" + method.getName() + " 不能同时标注 @RequireOrgOwner 与 @RequireOrgPermission");
+                }
+                if (!methodOwner && !methodPerm && !classOwner && !classPerm) {
+                    violations.add(javaClass.getSimpleName() + "#" + method.getName() + " 缺少 @RequireOrgPermission 或 @RequireOrgOwner");
+                }
+            }
+        }
+        org.assertj.core.api.Assertions.assertThat(violations).isEmpty();
     }
 
     private static DescribedPredicate<JavaClass> haveSynchronousEventListener() {

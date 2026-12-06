@@ -137,7 +137,8 @@ class TaskInstanceCommandHandler {
      * 提交任务：CLAIMED -> COMPLETED，生成提交记录并累加成员提交计数。
      * 前置阶段未完成时在绑定附件和改状态之前拒绝。
      */
-    public TaskInstanceSubmitResultBO submit(TaskInstance instance, Long userId, Long orgId, Map<String, Object> values) {
+    public TaskInstanceSubmitResultBO submit(TaskInstance instance, Long userId, Long orgId,
+                                             Map<String, Object> values, String handoverNote) {
         if (instance.getStatus() != TaskInstanceStatus.CLAIMED) {
             throw new AppException(ResultCode.OPERATION_FAIL, "该任务不可提交");
         }
@@ -146,11 +147,12 @@ class TaskInstanceCommandHandler {
         List<ItemStageNodeStatusBO> beforeNodes = requirePreviousStagesCompleted(instance, node);
         LocalDateTime now = LocalDateTime.now(clock);
         return completeSubmission(instance, node, beforeNodes, userId, userId, orgId, values,
-                now, now, TaskInstanceStatus.CLAIMED, false);
+                normalizeHandoverNote(handoverNote), now, now, TaskInstanceStatus.CLAIMED, false);
     }
 
     /** 暂存写在任务实例上。再次暂存覆盖内容，不产生提交版本。附件直接属于该任务。 */
-    public Long saveDraft(TaskInstance instance, Long userId, Long orgId, Map<String, Object> values) {
+    public Long saveDraft(TaskInstance instance, Long userId, Long orgId,
+                          Map<String, Object> values, String handoverNote) {
         if (instance.getStatus() != TaskInstanceStatus.CLAIMED) {
             throw new AppException(ResultCode.OPERATION_FAIL, "该任务不可暂存");
         }
@@ -165,6 +167,7 @@ class TaskInstanceCommandHandler {
                 .eq(TaskInstance::getStatus, TaskInstanceStatus.CLAIMED)
                 .eq(TaskInstance::getAssigneeId, userId)
                 .set(TaskInstance::getDraftMetadata, validated.serialize())
+                .set(TaskInstance::getDraftHandoverNote, normalizeHandoverNote(handoverNote))
                 .set(TaskInstance::getDraftUpdatedAt, now)));
         List<Long> nextFileIds = validated.resourceIds();
         List<Long> addedFileIds = nextFileIds.stream().filter(id -> !previousFileIds.contains(id)).toList();
@@ -189,7 +192,8 @@ class TaskInstanceCommandHandler {
         TaskFormValuesResultBO validated = taskFormService.parseValues(fields, instance.getDraftMetadata());
         LocalDateTime now = LocalDateTime.now(clock);
         markSubmitted(instance, userId, now, now, TaskInstanceStatus.CLAIMED, false);
-        TaskSubmission submission = insertSubmission(instance, userId, validated.serialize(), now, now);
+        TaskSubmission submission = insertSubmission(instance, userId, validated.serialize(),
+                normalizeHandoverNote(instance.getDraftHandoverNote()), now, now);
         clearDraft(instance);
         memberSubmissionStatisticsService.incrementSubmitCount(userId, instance.getProjectId());
         return new TaskInstanceSubmitResultBO(submission.getId(), now, beforeNodes,
@@ -248,12 +252,14 @@ class TaskInstanceCommandHandler {
     /** 清空任务上的暂存。不再引用的附件由弃置任务处理，这里不直接标为弃置。 */
     private void clearDraft(TaskInstance instance) {
         if ((instance.getDraftMetadata() == null || instance.getDraftMetadata().isBlank())
+                && (instance.getDraftHandoverNote() == null || instance.getDraftHandoverNote().isBlank())
                 && instance.getDraftUpdatedAt() == null) {
             return;
         }
         taskInstanceMapper.update(null, new LambdaUpdateWrapper<TaskInstance>()
                 .eq(TaskInstance::getId, instance.getId())
                 .set(TaskInstance::getDraftMetadata, null)
+                .set(TaskInstance::getDraftHandoverNote, null)
                 .set(TaskInstance::getDraftUpdatedAt, null));
     }
 
@@ -263,7 +269,8 @@ class TaskInstanceCommandHandler {
      */
     public TaskInstanceSubmitResultBO proxySubmit(TaskInstance instance, Long assigneeId, Long orgId,
                                                   Long operatorId, Map<String, Object> values,
-                                                  LocalDateTime submittedAt, String expectedRevision) {
+                                                  String handoverNote, LocalDateTime submittedAt,
+                                                  String expectedRevision) {
         if (instance.getStatus() == TaskInstanceStatus.CLAIMED) {
             throw new AppException(ResultCode.OPERATION_FAIL, "该任务已接取，不能代提交");
         }
@@ -278,7 +285,7 @@ class TaskInstanceCommandHandler {
         ItemTaskNode node = requireNode(instance);
         List<ItemStageNodeStatusBO> beforeNodes = requirePreviousStagesCompleted(instance, node);
         return completeSubmission(instance, node, beforeNodes, assigneeId, operatorId, orgId, values,
-                submittedAt, now, TaskInstanceStatus.PENDING, true);
+                normalizeHandoverNote(handoverNote), submittedAt, now, TaskInstanceStatus.PENDING, true);
     }
 
     /**
@@ -288,8 +295,9 @@ class TaskInstanceCommandHandler {
     private TaskInstanceSubmitResultBO completeSubmission(TaskInstance instance, ItemTaskNode node,
                                                           List<ItemStageNodeStatusBO> beforeNodes,
                                                           Long submitterId, Long resourceOwnerId, Long orgId,
-                                                          Map<String, Object> values, LocalDateTime submittedAt,
-                                                          LocalDateTime updatedAt, TaskInstanceStatus requiredStatus,
+                                                          Map<String, Object> values, String handoverNote,
+                                                          LocalDateTime submittedAt, LocalDateTime updatedAt,
+                                                          TaskInstanceStatus requiredStatus,
                                                           boolean claimAndAssign) {
         List<TaskFormFieldBO> fields = taskFormService.parseFields(node.getMetaSchema());
         TaskFormValuesResultBO validated = taskFormService.validateValues(fields, values);
@@ -302,7 +310,7 @@ class TaskInstanceCommandHandler {
                 .build());
         markSubmitted(instance, submitterId, submittedAt, updatedAt, requiredStatus, claimAndAssign);
         TaskSubmission submission = insertSubmission(
-                instance, submitterId, validated.serialize(), submittedAt, updatedAt);
+                instance, submitterId, validated.serialize(), handoverNote, submittedAt, updatedAt);
         clearDraft(instance);
         if (claimAndAssign) {
             memberSubmissionStatisticsService.incrementSubmitCount(submitterId, instance.getProjectId(), submittedAt);
@@ -353,8 +361,16 @@ class TaskInstanceCommandHandler {
         return fileInfo;
     }
 
+    private String normalizeHandoverNote(String handoverNote) {
+        if (handoverNote == null) {
+            return null;
+        }
+        String trimmed = handoverNote.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
     private TaskSubmission insertSubmission(TaskInstance instance, Long submitterId, String metadata,
-                                            LocalDateTime submittedAt, LocalDateTime updatedAt) {
+                                            String handoverNote, LocalDateTime submittedAt, LocalDateTime updatedAt) {
         TaskSubmission submission = TaskSubmission.builder()
                 .projectId(instance.getProjectId())
                 .itemId(instance.getItemId())
@@ -363,6 +379,7 @@ class TaskInstanceCommandHandler {
                 .submitterId(submitterId)
                 .versionNo(nextVersionNo(instance.getId()))
                 .metadata(metadata)
+                .handoverNote(handoverNote)
                 .status(TaskSubmissionStatus.SUBMITTED)
                 .createdAt(submittedAt)
                 .updatedAt(updatedAt)

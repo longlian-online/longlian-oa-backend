@@ -22,7 +22,8 @@ import online.longlian.app.pojo.vo.common.PageResultVO;
 import online.longlian.app.pojo.vo.orgadmin.OrganizationPresetTagAdminVO;
 import online.longlian.app.service.organization.presettag.OrganizationPresetTagService;
 import org.springframework.beans.BeanUtils;
-import org.springframework.security.access.prepost.PreAuthorize;
+import online.longlian.app.common.annotation.RequireOrgPermission;
+import online.longlian.app.common.enumeration.OrgPermission;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -38,7 +39,7 @@ import java.util.List;
 @RequestMapping("/orgadmin/preset-tags")
 @RestController("orgAdminOrganizationPresetTagController")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('ORG_ADMIN')")
+@RequireOrgPermission(OrgPermission.PRESET_TAGS)
 public class OrganizationPresetTagController {
 
     private final OrganizationPresetTagService organizationPresetTagService;

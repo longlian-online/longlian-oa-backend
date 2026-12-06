@@ -41,7 +41,8 @@ class NotificationSourceResolverTest {
                 new ItemCompletedNotificationSpec(querySupport),
                 new JoinApplicationNotificationSpec(applications, users),
                 new DeletionRequestNotificationSpec(deletions, users, querySupport),
-                new ProjectLeaderTransferredNotificationSpec(querySupport)));
+                new ProjectLeaderTransferredNotificationSpec(querySupport),
+                new TaskCompletedNotificationSpec(querySupport)));
         resolver = new NotificationSourceResolver(registry);
     }
 
@@ -161,7 +162,8 @@ class NotificationSourceResolverTest {
         Map<Long, NotificationResolvedSourceBO> result = resolver.resolve(new NotificationSourceResolveParamsBO(1L, List.of(
                 new NotificationSourceRefBO(1L, InboxNotificationKind.TASK_READY, 7L),
                 new NotificationSourceRefBO(2L, InboxNotificationKind.ITEM_COMPLETED, 7L),
-                new NotificationSourceRefBO(3L, InboxNotificationKind.TASK_ASSIGNED, 7L))));
+                new NotificationSourceRefBO(3L, InboxNotificationKind.TASK_ASSIGNED, 7L),
+                new NotificationSourceRefBO(4L, InboxNotificationKind.TASK_COMPLETED, 7L))));
         assertThat(result.get(1L).getSource().getItemId()).isEqualTo(8L);
         assertThat(result.get(1L).getSource().getProjectId()).isEqualTo(9L);
         assertThat(result.get(1L).getSource().getTaskSlot().getSerialStep()).isEqualTo(2);
@@ -169,8 +171,13 @@ class NotificationSourceResolverTest {
         assertThat(result.get(2L).getSource().getProjectId()).isEqualTo(10L);
         assertThat(result.get(2L).getSource().getTaskSlot()).isNull();
         assertThat(result.get(3L).getSource()).isEqualTo(result.get(1L).getSource());
+        assertThat(result.get(4L).getSource()).isEqualTo(result.get(1L).getSource());
+        assertThat(result.get(4L).getLabel()).isEqualTo("任务完成");
+        assertThat(result.get(4L).getMessage()).isEqualTo("「任务企划 · 任务项目」的「翻译（第 2 步）」已完成。");
+        assertThat(result.get(4L).getTargetPath()).isEqualTo("/dashboard/planning/9/items/8?taskInstanceId=7");
+        assertThat(result.get(4L).getImageResourceIds()).containsExactly(20L, 21L);
         assertThat(result.get(1L).getImageResourceIds()).containsExactly(20L, 21L);
-        verify(tasks, times(2)).selectBatchIds(List.of(7L));
+        verify(tasks, times(3)).selectBatchIds(List.of(7L));
         verify(items, atLeastOnce()).selectBatchIds(anyCollection());
         verify(projects, atLeastOnce()).selectList(any());
     }

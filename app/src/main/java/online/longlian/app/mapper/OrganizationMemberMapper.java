@@ -3,13 +3,16 @@ package online.longlian.app.mapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import online.longlian.app.common.constants.InviteConstants;
 import online.longlian.app.pojo.entity.OrganizationMember;
+import online.longlian.common.enumeration.Status;
 import org.apache.ibatis.annotations.Mapper;
 
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * <p>
@@ -37,5 +40,26 @@ public interface OrganizationMemberMapper extends BaseMapper<OrganizationMember>
                 .select(OrganizationMember::getUserId, OrganizationMember::getStaffName)
                 .eq(OrganizationMember::getOrgId, orgId)
                 .in(OrganizationMember::getUserId, userIds));
+    }
+
+    default OrganizationMember findEnabledByUserIdAndOrgId(Long userId, Long orgId) {
+        return selectOne(new LambdaQueryWrapper<OrganizationMember>()
+                .eq(OrganizationMember::getUserId, userId)
+                .eq(OrganizationMember::getOrgId, orgId)
+                .eq(OrganizationMember::getStatus, Status.ENABLED));
+    }
+
+    default List<Long> listEnabledOwnerUserIds(Long orgId) {
+        return selectList(new LambdaQueryWrapper<OrganizationMember>()
+                        .select(OrganizationMember::getUserId)
+                        .eq(OrganizationMember::getOrgId, orgId)
+                        .eq(OrganizationMember::getStatus, Status.ENABLED)
+                        .eq(OrganizationMember::getOrgRole, InviteConstants.ROLE_ORG_OWNER))
+                .stream()
+                .map(OrganizationMember::getUserId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .sorted()
+                .toList();
     }
 }

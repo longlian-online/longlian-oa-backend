@@ -8,6 +8,7 @@ import online.longlian.app.pojo.bo.common.ResourceReadUrlGetResultBO;
 import online.longlian.app.pojo.entity.GroupApplication;
 import online.longlian.app.pojo.entity.OrganizationMember;
 import online.longlian.app.pojo.entity.User;
+import online.longlian.app.service.rbac.OrgRbacService;
 import online.longlian.app.usecase.mytask.ClaimedTaskLoadService;
 import online.longlian.app.service.user.UserSummaryResolver;
 import online.longlian.app.infra.storage.ResourceService;
@@ -38,12 +39,14 @@ class MemberAssemblerTest {
     private ResourceService resourceService;
     @Mock
     private ClaimedTaskLoadService claimedTaskLoadService;
+    @Mock
+    private OrgRbacService orgRbacService;
 
     private MemberAssembler assembler;
 
     @BeforeEach
     void setUp() {
-        assembler = new MemberAssembler(new UserSummaryResolver(userMapper, resourceService), claimedTaskLoadService);
+        assembler = new MemberAssembler(new UserSummaryResolver(userMapper, resourceService), claimedTaskLoadService, orgRbacService);
     }
 
     @Test

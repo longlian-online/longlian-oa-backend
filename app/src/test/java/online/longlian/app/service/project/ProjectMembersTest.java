@@ -45,7 +45,7 @@ class ProjectMembersTest {
         service = new ProjectService(
                 projectMapper, null, projectWorkshopMapper, null, resourceService,
                 null, null, null, null, null, organizationMembershipService,
-                new PlanningAccessPolicy(projectMapper, organizationMembershipService),
+                new PlanningAccessPolicy(projectMapper, mock(online.longlian.app.service.rbac.OrgRbacService.class)),
                 null, projectMemberSubmissionStats,
                 org.mockito.Mockito.mock(online.longlian.app.infra.event.DomainEventBus.class),
                 org.mockito.Mockito.mock(online.longlian.app.service.user.UserSummaryResolver.class),

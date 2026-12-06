@@ -172,7 +172,7 @@ class TaskInstanceCommandHandlerTest {
         });
         when(itemTaskNodeMapper.selectById(4L)).thenReturn(ItemTaskNode.builder().id(4L).sort(1).metaSchema("[]").build());
 
-        var result = handler.submit(instance, 10L, 5L, Map.of());
+        var result = handler.submit(instance, 10L, 5L, Map.of(), null);
         assertThat(result.getSubmissionId()).isEqualTo(901L);
         assertThat(result.getTriggeredAt()).isEqualTo(java.time.LocalDateTime.now(clock));
         assertThat(result.getBeforeNodes()).isEmpty();
@@ -193,7 +193,7 @@ class TaskInstanceCommandHandlerTest {
         when(taskSubmissionMapper.insert(any(TaskSubmission.class))).thenReturn(1);
         when(itemTaskNodeMapper.selectById(4L)).thenReturn(ItemTaskNode.builder().id(4L).sort(1).metaSchema("[]").build());
 
-        handler.submit(instance, 10L, 5L, Map.of());
+        handler.submit(instance, 10L, 5L, Map.of(), null);
 
         verify(taskSubmissionMapper).insert(org.mockito.ArgumentMatchers.<TaskSubmission>argThat(
                 submission -> submission.getVersionNo() != null && submission.getVersionNo() == 4));
@@ -210,7 +210,7 @@ class TaskInstanceCommandHandlerTest {
         when(taskSubmissionMapper.insert(any(TaskSubmission.class))).thenReturn(1);
         when(itemTaskNodeMapper.selectById(4L)).thenReturn(ItemTaskNode.builder().id(4L).sort(1).metaSchema("[]").build());
 
-        handler.submit(instance, 10L, 5L, Map.of());
+        handler.submit(instance, 10L, 5L, Map.of(), null);
 
         verify(taskSubmissionMapper).insert(org.mockito.ArgumentMatchers.<TaskSubmission>argThat(
                 submission -> submission.getVersionNo() != null && submission.getVersionNo() == 1));
@@ -226,7 +226,7 @@ class TaskInstanceCommandHandlerTest {
         when(taskSubmissionMapper.insert(any(TaskSubmission.class))).thenReturn(1);
         when(itemTaskNodeMapper.selectById(4L)).thenReturn(ItemTaskNode.builder().id(4L).sort(1).metaSchema("[]").build());
 
-        handler.submit(instance, 10L, 5L, Map.of());
+        handler.submit(instance, 10L, 5L, Map.of(), null);
 
         verify(taskSubmissionMapper).insert(any(TaskSubmission.class));
         verify(memberSubmissionStatisticsService).incrementSubmitCount(10L, 2L);
@@ -237,7 +237,7 @@ class TaskInstanceCommandHandlerTest {
     void submit_notClaimed_throws() {
         TaskInstance instance = TaskInstance.builder().revision(0L).id(1L).status(TaskInstanceStatus.PENDING).build();
 
-        assertThatThrownBy(() -> handler.submit(instance, 10L, 5L, Map.of()))
+        assertThatThrownBy(() -> handler.submit(instance, 10L, 5L, Map.of(), null))
                 .isInstanceOf(AppException.class)
                 .hasMessageContaining("该任务不可提交");
     }
@@ -255,7 +255,7 @@ class TaskInstanceCommandHandlerTest {
                 new ItemStageNodeStatusBO(3L, 2L, "校对", 1, 2, false),
                 new ItemStageNodeStatusBO(3L, 4L, "嵌字", 2, 1, false)));
 
-        assertThatThrownBy(() -> handler.submit(instance, 10L, 5L, Map.of()))
+        assertThatThrownBy(() -> handler.submit(instance, 10L, 5L, Map.of(), null))
                 .isInstanceOf(AppException.class)
                 .hasMessageContaining("请先完成前置阶段");
         verifyNoInteractions(resourceService, taskSubmissionMapper, memberSubmissionStatisticsService);
@@ -278,7 +278,7 @@ class TaskInstanceCommandHandlerTest {
         when(taskInstanceMapper.update(isNull(), any())).thenReturn(1);
         when(taskSubmissionMapper.insert(any(TaskSubmission.class))).thenReturn(1);
 
-        handler.submit(instance, 10L, 5L, Map.of());
+        handler.submit(instance, 10L, 5L, Map.of(), null);
 
         verify(taskSubmissionMapper).insert(any(TaskSubmission.class));
         verify(memberSubmissionStatisticsService).incrementSubmitCount(10L, 2L);
@@ -287,7 +287,7 @@ class TaskInstanceCommandHandlerTest {
     @Test
     void shouldRejectWrongSubmitterBeforeParsingOrBinding() {
         TaskInstance instance = TaskInstance.builder().revision(0L).id(1L).status(TaskInstanceStatus.CLAIMED).assigneeId(20L).build();
-        assertThatThrownBy(() -> handler.submit(instance, 10L, 5L, Map.of())).isInstanceOf(AppException.class);
+        assertThatThrownBy(() -> handler.submit(instance, 10L, 5L, Map.of(), null)).isInstanceOf(AppException.class);
         verifyNoInteractions(itemTaskNodeMapper, resourceService, taskSubmissionMapper, memberSubmissionStatisticsService);
         verify(taskInstanceMapper, never()).update(isNull(), any());
     }
@@ -297,7 +297,7 @@ class TaskInstanceCommandHandlerTest {
         TaskInstance instance = TaskInstance.builder().revision(0L).id(1L).itemId(3L).itemTaskNodeId(4L)
                 .status(TaskInstanceStatus.CLAIMED).assigneeId(10L).build();
         when(itemTaskNodeMapper.selectById(4L)).thenReturn(ItemTaskNode.builder().sort(1).metaSchema("[]").build());
-        assertThatThrownBy(() -> handler.submit(instance, 10L, 5L, Map.of("unknown", "value")))
+        assertThatThrownBy(() -> handler.submit(instance, 10L, 5L, Map.of("unknown", "value"), null))
                 .isInstanceOf(AppException.class);
         verifyNoInteractions(resourceService, taskSubmissionMapper, memberSubmissionStatisticsService);
         verify(taskInstanceMapper, never()).update(isNull(), any());
@@ -312,7 +312,7 @@ class TaskInstanceCommandHandlerTest {
         when(taskInstanceMapper.update(isNull(), any())).thenReturn(1);
         when(taskSubmissionMapper.insert(any(TaskSubmission.class))).thenReturn(1);
 
-        handler.submit(instance, 10L, 5L, Map.of("file", Map.of("fileId", "9")));
+        handler.submit(instance, 10L, 5L, Map.of("file", Map.of("fileId", "9")), null);
 
         org.mockito.InOrder order = inOrder(resourceService, taskInstanceMapper, taskSubmissionMapper, memberSubmissionStatisticsService);
         order.verify(resourceService).bindBizResources(org.mockito.ArgumentMatchers.<ResourceBindBatchParamsBO>argThat(bind ->
@@ -336,7 +336,7 @@ class TaskInstanceCommandHandlerTest {
         doThrow(new AppException(online.longlian.app.common.result.ResultCode.UNAUTHORIZED_OPERATION))
                 .when(resourceService).bindBizResources(any());
 
-        assertThatThrownBy(() -> handler.submit(instance, 10L, 5L, Map.of("file", Map.of("fileId", "9"))))
+        assertThatThrownBy(() -> handler.submit(instance, 10L, 5L, Map.of("file", Map.of("fileId", "9")), null))
                 .isInstanceOf(AppException.class);
         verifyNoInteractions(taskSubmissionMapper, memberSubmissionStatisticsService);
         verify(taskInstanceMapper, never()).update(isNull(), any());
@@ -548,7 +548,7 @@ class TaskInstanceCommandHandlerTest {
         });
         when(itemTaskNodeMapper.selectById(4L)).thenReturn(ItemTaskNode.builder().id(4L).sort(1).metaSchema("[]").build());
 
-        var result = handler.proxySubmit(instance, 20L, 5L, 10L, Map.of(), submittedAt, "0");
+        var result = handler.proxySubmit(instance, 20L, 5L, 10L, Map.of(), null, submittedAt, "0");
 
         assertThat(result.getSubmissionId()).isEqualTo(901L);
         assertThat(result.getTriggeredAt()).isEqualTo(LocalDateTime.now(clock));
@@ -567,7 +567,7 @@ class TaskInstanceCommandHandlerTest {
     void proxySubmit_claimedTask_throws() {
         TaskInstance instance = TaskInstance.builder().revision(0L).id(1L).status(TaskInstanceStatus.CLAIMED).build();
 
-        assertThatThrownBy(() -> handler.proxySubmit(instance, 20L, 5L, 10L, Map.of(),
+        assertThatThrownBy(() -> handler.proxySubmit(instance, 20L, 5L, 10L, Map.of(), null,
                 LocalDateTime.of(2025, 10, 1, 9, 30), "0"))
                 .isInstanceOf(AppException.class)
                 .hasMessageContaining("该任务已接取，不能代提交");
@@ -577,7 +577,7 @@ class TaskInstanceCommandHandlerTest {
     void proxySubmit_completedTask_throws() {
         TaskInstance instance = TaskInstance.builder().revision(0L).id(1L).status(TaskInstanceStatus.COMPLETED).build();
 
-        assertThatThrownBy(() -> handler.proxySubmit(instance, 20L, 5L, 10L, Map.of(),
+        assertThatThrownBy(() -> handler.proxySubmit(instance, 20L, 5L, 10L, Map.of(), null,
                 LocalDateTime.of(2025, 10, 1, 9, 30), "0"))
                 .isInstanceOf(AppException.class)
                 .hasMessageContaining("该任务已提交，不能代提交");
@@ -611,7 +611,7 @@ class TaskInstanceCommandHandlerTest {
         when(itemTaskNodeMapper.selectById(4L)).thenReturn(ItemTaskNode.builder().id(4L).sort(1).metaSchema(schema).build());
         when(taskInstanceMapper.update(isNull(), any())).thenReturn(1);
 
-        Long id = handler.saveDraft(instance, 10L, 5L, Map.of("extra", "draft", "file", Map.of("fileId", "101")));
+        Long id = handler.saveDraft(instance, 10L, 5L, Map.of("extra", "draft", "file", Map.of("fileId", "101")), null);
 
         assertThat(id).isEqualTo(1L);
         ArgumentCaptor<ResourceBindBatchParamsBO> captor = ArgumentCaptor.forClass(ResourceBindBatchParamsBO.class);
@@ -632,7 +632,7 @@ class TaskInstanceCommandHandlerTest {
         when(itemTaskNodeMapper.selectById(4L)).thenReturn(ItemTaskNode.builder().id(4L).sort(1).metaSchema(schema).build());
         when(taskInstanceMapper.update(isNull(), any())).thenReturn(1);
 
-        handler.saveDraft(instance, 10L, 5L, Map.of("extra", "updated", "file", Map.of("fileId", "101")));
+        handler.saveDraft(instance, 10L, 5L, Map.of("extra", "updated", "file", Map.of("fileId", "101")), null);
 
         ArgumentCaptor<ResourceBindBatchParamsBO> captor = ArgumentCaptor.forClass(ResourceBindBatchParamsBO.class);
         verify(resourceService).bindBizResources(captor.capture());
@@ -650,7 +650,7 @@ class TaskInstanceCommandHandlerTest {
         when(itemTaskNodeMapper.selectById(4L)).thenReturn(ItemTaskNode.builder().id(4L).sort(1).metaSchema(schema).build());
         when(taskInstanceMapper.update(isNull(), any())).thenReturn(1);
 
-        handler.saveDraft(instance, 10L, 5L, Map.of("file", Map.of("fileId", "105")));
+        handler.saveDraft(instance, 10L, 5L, Map.of("file", Map.of("fileId", "105")), null);
 
         ArgumentCaptor<ResourceBindBatchParamsBO> captor = ArgumentCaptor.forClass(ResourceBindBatchParamsBO.class);
         verify(resourceService).bindBizResources(captor.capture());
@@ -660,13 +660,13 @@ class TaskInstanceCommandHandlerTest {
     @Test
     void saveDraft_nonClaimedOrWrongUser_throws() {
         TaskInstance pending = TaskInstance.builder().revision(0L).id(1L).status(TaskInstanceStatus.PENDING).build();
-        assertThatThrownBy(() -> handler.saveDraft(pending, 10L, 5L, Map.of()))
+        assertThatThrownBy(() -> handler.saveDraft(pending, 10L, 5L, Map.of(), null))
                 .isInstanceOf(AppException.class)
                 .hasMessageContaining("该任务不可暂存");
 
         TaskInstance otherAssignee = TaskInstance.builder().revision(0L).id(1L)
                 .status(TaskInstanceStatus.CLAIMED).assigneeId(99L).build();
-        assertThatThrownBy(() -> handler.saveDraft(otherAssignee, 10L, 5L, Map.of()))
+        assertThatThrownBy(() -> handler.saveDraft(otherAssignee, 10L, 5L, Map.of(), null))
                 .isInstanceOf(AppException.class)
                 .hasMessageContaining("仅接取人可暂存任务");
     }
@@ -716,7 +716,7 @@ class TaskInstanceCommandHandlerTest {
     void proxySubmit_futureTime_throws() {
         TaskInstance instance = pendingProxyInstance();
 
-        assertThatThrownBy(() -> handler.proxySubmit(instance, 20L, 5L, 10L, Map.of(),
+        assertThatThrownBy(() -> handler.proxySubmit(instance, 20L, 5L, 10L, Map.of(), null,
                 LocalDateTime.now(clock).plusSeconds(1), "0"))
                 .isInstanceOf(AppException.class)
                 .hasMessageContaining("提交时间不能晚于当前时间");
@@ -726,7 +726,7 @@ class TaskInstanceCommandHandlerTest {
     void proxySubmit_revisionMismatch_throws() {
         TaskInstance instance = pendingProxyInstance();
 
-        assertThatThrownBy(() -> handler.proxySubmit(instance, 20L, 5L, 10L, Map.of(),
+        assertThatThrownBy(() -> handler.proxySubmit(instance, 20L, 5L, 10L, Map.of(), null,
                 LocalDateTime.of(2025, 10, 1, 9, 30), "1"))
                 .isInstanceOf(AppException.class)
                 .hasMessageContaining("该任务状态已变更");
@@ -741,7 +741,7 @@ class TaskInstanceCommandHandlerTest {
                 new ItemStageNodeStatusBO(3L, 1L, "翻译", 1, 1, false),
                 new ItemStageNodeStatusBO(3L, 4L, "嵌字", 2, 1, false)));
 
-        assertThatThrownBy(() -> handler.proxySubmit(instance, 20L, 5L, 10L, Map.of(),
+        assertThatThrownBy(() -> handler.proxySubmit(instance, 20L, 5L, 10L, Map.of(), null,
                 LocalDateTime.of(2025, 10, 1, 9, 30), "0"))
                 .isInstanceOf(AppException.class)
                 .hasMessageContaining("请先完成前置阶段");
@@ -757,7 +757,7 @@ class TaskInstanceCommandHandlerTest {
                 .id(2L).status(TaskInstanceStatus.CLAIMED).assigneeId(10L)
                 .projectId(2L).itemId(3L).itemTaskNodeId(99L).build();
         when(itemTaskNodeMapper.selectById(99L)).thenReturn(null);
-        assertThatThrownBy(() -> handler.submit(missingNodeInstance, 10L, 5L, Map.of()))
+        assertThatThrownBy(() -> handler.submit(missingNodeInstance, 10L, 5L, Map.of(), null))
                 .isInstanceOf(AppException.class)
                 .hasMessageContaining("任务节点不存在");
 
@@ -769,9 +769,66 @@ class TaskInstanceCommandHandlerTest {
         when(taskInstanceMapper.update(isNull(), any())).thenReturn(1);
         when(taskSubmissionMapper.insert(any(TaskSubmission.class))).thenReturn(1);
 
-        var result = handler.submit(optionalFileInstance, 10L, 5L, Map.of());
+        var result = handler.submit(optionalFileInstance, 10L, 5L, Map.of(), null);
         assertThat(result.getFormFields()).hasSize(1);
         assertThat(result.getFormFields().get(0)).containsEntry("file", null);
+    }
+
+    @Test
+    void submit_persistsTrimmedHandoverNoteAndNormalizesBlankToNull() {
+        TaskInstance instance = TaskInstance.builder().revision(0L)
+                .id(11L).status(TaskInstanceStatus.CLAIMED).assigneeId(10L)
+                .projectId(2L).itemId(3L).itemTaskNodeId(4L).build();
+        when(itemTaskNodeMapper.selectById(4L)).thenReturn(
+                ItemTaskNode.builder().id(4L).sort(1).metaSchema("[]").build());
+        when(taskInstanceMapper.update(isNull(), any())).thenReturn(1);
+        when(taskSubmissionMapper.insert(any(TaskSubmission.class))).thenReturn(1);
+
+        handler.submit(instance, 10L, 5L, Map.of(), "  译名统一为瑟蕾娜  ");
+
+        ArgumentCaptor<TaskSubmission> captor = ArgumentCaptor.forClass(TaskSubmission.class);
+        verify(taskSubmissionMapper).insert(captor.capture());
+        assertThat(captor.getValue().getHandoverNote()).isEqualTo("译名统一为瑟蕾娜");
+
+        handler.submit(instance, 10L, 5L, Map.of(), "   ");
+        verify(taskSubmissionMapper, times(2)).insert(captor.capture());
+        assertThat(captor.getValue().getHandoverNote()).isNull();
+    }
+
+    @Test
+    void proxySubmit_persistsTrimmedHandoverNote() {
+        TaskInstance instance = pendingProxyInstance();
+        when(itemTaskNodeMapper.selectById(4L)).thenReturn(
+                ItemTaskNode.builder().id(4L).sort(1).metaSchema("[]").build());
+        when(taskInstanceMapper.update(isNull(), any())).thenReturn(1);
+        when(taskSubmissionMapper.insert(any(TaskSubmission.class))).thenReturn(1);
+
+        handler.proxySubmit(instance, 20L, 5L, 10L, Map.of(), "  P14 已补图  ",
+                LocalDateTime.of(2025, 10, 1, 9, 30), "0");
+
+        ArgumentCaptor<TaskSubmission> captor = ArgumentCaptor.forClass(TaskSubmission.class);
+        verify(taskSubmissionMapper).insert(captor.capture());
+        assertThat(captor.getValue().getHandoverNote()).isEqualTo("P14 已补图");
+    }
+
+    @Test
+    void submitDraft_copiesDraftHandoverNoteToSubmission() {
+        TaskInstance instance = TaskInstance.builder().revision(0L)
+                .id(12L).status(TaskInstanceStatus.CLAIMED).assigneeId(10L)
+                .projectId(2L).itemId(3L).itemTaskNodeId(4L)
+                .draftMetadata("{}")
+                .draftHandoverNote("  暂存的交接备注  ")
+                .build();
+        when(itemTaskNodeMapper.selectById(4L)).thenReturn(
+                ItemTaskNode.builder().id(4L).sort(1).metaSchema("[]").build());
+        when(taskInstanceMapper.update(isNull(), any())).thenReturn(1);
+        when(taskSubmissionMapper.insert(any(TaskSubmission.class))).thenReturn(1);
+
+        handler.submitDraft(instance, 10L, 5L);
+
+        ArgumentCaptor<TaskSubmission> captor = ArgumentCaptor.forClass(TaskSubmission.class);
+        verify(taskSubmissionMapper).insert(captor.capture());
+        assertThat(captor.getValue().getHandoverNote()).isEqualTo("暂存的交接备注");
     }
 
     private TaskInstance pendingProxyInstance() {

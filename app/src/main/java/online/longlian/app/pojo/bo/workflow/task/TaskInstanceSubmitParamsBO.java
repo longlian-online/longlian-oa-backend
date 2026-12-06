@@ -15,4 +15,5 @@ public class TaskInstanceSubmitParamsBO {
     private Long userId;
     private Long orgId;
     private Map<String, Object> values;
+    private String handoverNote;
 }

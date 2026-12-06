@@ -2,6 +2,9 @@ package online.longlian.app.common.interceptor;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import online.longlian.app.common.annotation.RequireOrgOwner;
+import online.longlian.app.common.annotation.RequireOrgPermission;
+import online.longlian.app.common.enumeration.OrgPermission;
 import online.longlian.app.common.annotation.UserSession;
 import online.longlian.app.common.config.JacksonConfig;
 import online.longlian.app.common.enumeration.OrganizationDeclaration;
@@ -15,6 +18,7 @@ import online.longlian.app.common.security.OrganizationScope;
 import online.longlian.app.common.security.UserDetailImpl;
 import online.longlian.app.pojo.entity.OrganizationMember;
 import online.longlian.app.service.organization.OrganizationMembershipService;
+import online.longlian.app.service.rbac.OrgRbacService;
 import online.longlian.common.enumeration.Status;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,6 +45,8 @@ class OrganizationScopeInterceptorTest {
 
     @Mock
     private OrganizationMembershipService organizationMembershipService;
+    @Mock
+    private OrgRbacService orgRbacService;
 
     private final ObjectMapper objectMapper = JacksonConfig.createObjectMapper();
     private OrganizationScopeInterceptor interceptor;
@@ -51,7 +57,7 @@ class OrganizationScopeInterceptorTest {
     @BeforeEach
     void setUp() {
         capture = ResultMetricCapture.open();
-        interceptor = new OrganizationScopeInterceptor(organizationMembershipService, capture.metrics(), objectMapper);
+        interceptor = new OrganizationScopeInterceptor(organizationMembershipService, orgRbacService, capture.metrics(), objectMapper);
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
         SecurityContextHolder.clearContext();
@@ -65,10 +71,10 @@ class OrganizationScopeInterceptorTest {
 
 
     @Test
-    void shouldReplaceAuthoritiesWhenMethodRequiresOrganization() throws Exception {
+    void shouldAttachScopeWithoutTouchingRbacWhenMethodHasNoOrgPermissionAnnotation() throws Exception {
         UserDetailImpl user = user(1L);
         UsernamePasswordAuthenticationToken incoming = new UsernamePasswordAuthenticationToken(
-                user, "credential", List.of(new SimpleGrantedAuthority("ROLE_ORG_ADMIN")));
+                user, "credential", List.of(new SimpleGrantedAuthority("ROLE_USER")));
         SecurityContextHolder.getContext().setAuthentication(incoming);
         request.addHeader(OrganizationScopeInterceptor.ORG_ID_HEADER, "12");
         when(organizationMembershipService.requireEnabledMember(1L, 12L)).thenReturn(
@@ -76,26 +82,74 @@ class OrganizationScopeInterceptorTest {
 
         assertThat(interceptor.preHandle(request, response, handler("required", SessionContext.class))).isTrue();
 
-        assertThat(SecurityContextHolder.getContext().getAuthentication().getAuthorities())
-                .extracting("authority")
-                .containsExactly("ROLE_ORG_USER");
         assertThat(request.getAttribute(OrganizationScopeInterceptor.SCOPE_ATTRIBUTE))
                 .isEqualTo(new OrganizationScope(12L, 9L, "ORG_USER"));
+        verifyNoInteractions(orgRbacService);
         assertThat(capture.isEmpty()).isTrue();
     }
 
     @Test
-    void shouldGrantAdminAuthorityToOwnerWithoutDroppingOwnerRole() throws Exception {
+    void shouldAllowWhenMemberHasRequiredOrgPermission() throws Exception {
         authenticateUser();
         request.addHeader(OrganizationScopeInterceptor.ORG_ID_HEADER, "12");
-        when(organizationMembershipService.requireEnabledMember(1L, 12L)).thenReturn(
-                OrganizationMember.builder().id(9L).orgId(12L).userId(1L).orgRole("ORG_OWNER").status(Status.ENABLED).build());
+        OrganizationMember member = OrganizationMember.builder()
+                .id(9L).orgId(12L).userId(1L).orgRole("ORG_USER").status(Status.ENABLED).build();
+        when(organizationMembershipService.requireEnabledMember(1L, 12L)).thenReturn(member);
+        when(orgRbacService.hasAnyPermission(12L, member, List.of(OrgPermission.PROJECTS))).thenReturn(true);
 
-        assertThat(interceptor.preHandle(request, response, handler("required", SessionContext.class))).isTrue();
+        assertThat(interceptor.preHandle(request, response, handler("withPermission", SessionContext.class))).isTrue();
+        assertThat(request.getAttribute(OrganizationScopeInterceptor.SCOPE_ATTRIBUTE))
+                .isEqualTo(new OrganizationScope(12L, 9L, "ORG_USER"));
+    }
 
-        assertThat(SecurityContextHolder.getContext().getAuthentication().getAuthorities())
-                .extracting("authority")
-                .containsExactly("ROLE_ORG_OWNER", "ROLE_ORG_ADMIN");
+    @Test
+    void shouldDenyWhenMemberLacksRequiredOrgPermission() throws Exception {
+        authenticateUser();
+        request.addHeader(OrganizationScopeInterceptor.ORG_ID_HEADER, "12");
+        OrganizationMember member = OrganizationMember.builder()
+                .id(9L).orgId(12L).userId(1L).orgRole("ORG_USER").status(Status.ENABLED).build();
+        when(organizationMembershipService.requireEnabledMember(1L, 12L)).thenReturn(member);
+        when(orgRbacService.hasAnyPermission(12L, member, List.of(OrgPermission.PROJECTS))).thenReturn(false);
+
+        assertThat(interceptor.preHandle(request, response, handler("withPermission", SessionContext.class))).isFalse();
+        assertThat(readBody().get("code").asInt()).isEqualTo(ResultCode.UNAUTHORIZED_OPERATION.getCode());
+    }
+
+    @Test
+    void shouldEnforceRequireOrgOwner() throws Exception {
+        authenticateUser();
+        request.addHeader(OrganizationScopeInterceptor.ORG_ID_HEADER, "12");
+        OrganizationMember member = OrganizationMember.builder()
+                .id(9L).orgId(12L).userId(1L).orgRole("ORG_USER").status(Status.ENABLED).build();
+        when(organizationMembershipService.requireEnabledMember(1L, 12L)).thenReturn(member);
+        when(orgRbacService.isOwner(member)).thenReturn(false);
+
+        assertThat(interceptor.preHandle(request, response, handler("ownerOnly", SessionContext.class))).isFalse();
+        assertThat(readBody().get("code").asInt()).isEqualTo(ResultCode.UNAUTHORIZED_OPERATION.getCode());
+    }
+
+    @Test
+    void shouldRejectMisconfiguredOrgRbacAnnotations() throws Exception {
+        assertThat(interceptor.preHandle(request, response, handler("conflictingMethod", SessionContext.class))).isFalse();
+        assertThat(readBody().get("code").asInt()).isEqualTo(ResultCode.OPERATION_FAIL.getCode());
+
+        response = new MockHttpServletResponse();
+        assertThat(interceptor.preHandle(request, response, handler("emptyPermission", SessionContext.class))).isFalse();
+        assertThat(readBody().get("code").asInt()).isEqualTo(ResultCode.OPERATION_FAIL.getCode());
+
+        response = new MockHttpServletResponse();
+        assertThat(interceptor.preHandle(request, response, handler("permissionWithoutSession"))).isFalse();
+        assertThat(readBody().get("code").asInt()).isEqualTo(ResultCode.UNAUTHORIZED_OPERATION.getCode());
+
+        response = new MockHttpServletResponse();
+        assertThat(interceptor.preHandle(request, response, handler("permissionWithNoneSession", SessionContext.class))).isFalse();
+        assertThat(readBody().get("code").asInt()).isEqualTo(ResultCode.UNAUTHORIZED_OPERATION.getCode());
+
+        response = new MockHttpServletResponse();
+        HandlerMethod badClassHandler = new HandlerMethod(
+                new ConflictingClassSample(), ConflictingClassSample.class.getMethod("endpoint", SessionContext.class));
+        assertThat(interceptor.preHandle(request, response, badClassHandler)).isFalse();
+        assertThat(readBody().get("code").asInt()).isEqualTo(ResultCode.OPERATION_FAIL.getCode());
     }
 
     @Test
@@ -283,6 +337,36 @@ class OrganizationScopeInterceptorTest {
         public void required(SessionContext session) {
         }
 
+        @RequireOrgPermission(OrgPermission.PROJECTS)
+        @UserSession(OrganizationDeclaration.REQUIRED)
+        public void withPermission(SessionContext session) {
+        }
+
+        @RequireOrgOwner
+        @UserSession(OrganizationDeclaration.REQUIRED)
+        public void ownerOnly(SessionContext session) {
+        }
+
+        @RequireOrgOwner
+        @RequireOrgPermission(OrgPermission.PROJECTS)
+        @UserSession(OrganizationDeclaration.REQUIRED)
+        public void conflictingMethod(SessionContext session) {
+        }
+
+        @RequireOrgPermission({})
+        @UserSession(OrganizationDeclaration.REQUIRED)
+        public void emptyPermission(SessionContext session) {
+        }
+
+        @RequireOrgPermission(OrgPermission.PROJECTS)
+        public void permissionWithoutSession() {
+        }
+
+        @RequireOrgPermission(OrgPermission.PROJECTS)
+        @UserSession(OrganizationDeclaration.NONE)
+        public void permissionWithNoneSession(SessionContext session) {
+        }
+
         @UserSession(OrganizationDeclaration.NONE)
         public void none(SessionContext session) {
         }
@@ -292,6 +376,14 @@ class OrganizationScopeInterceptorTest {
 
         @UserSession(OrganizationDeclaration.NONE)
         public void duplicate(@UserSession(OrganizationDeclaration.REQUIRED) SessionContext session) {
+        }
+    }
+
+    @RequireOrgOwner
+    @RequireOrgPermission(OrgPermission.PROJECTS)
+    public static class ConflictingClassSample {
+        @UserSession(OrganizationDeclaration.REQUIRED)
+        public void endpoint(SessionContext session) {
         }
     }
 }

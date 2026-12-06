@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 import java.time.LocalDateTime;
@@ -30,4 +31,8 @@ public class TaskProxySubmitDTO {
     @NotNull(message = "提交内容不能为空")
     @Schema(description = "按服务器提交字段定义填写的值；文件仅传 fileId", requiredMode = Schema.RequiredMode.REQUIRED)
     private Map<String, Object> values;
+
+    @Size(max = 500, message = "交接备注不能超过500字")
+    @Schema(description = "可选的交接备注，供下一阶段成员打开提交页时置顶查看，最多 500 字")
+    private String handoverNote;
 }
