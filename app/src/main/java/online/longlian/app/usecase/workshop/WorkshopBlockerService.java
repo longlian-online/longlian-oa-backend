@@ -56,38 +56,17 @@ public class WorkshopBlockerService {
         List<WorkshopBlockerNodeRowBO> rows = taskInstanceMapper.selectWorkshopBlockerNodeRows(
                 params.getOrgId(), leaderId, typeId);
         if (rows == null || rows.isEmpty()) {
-            return new WorkshopBlockerPageResultBO(canViewOrg, WorkshopBlockerSummaryBO.empty(), 0L, List.of());
+            return new WorkshopBlockerPageResultBO(
+                    canViewOrg, new WorkshopBlockerSummaryBO(0, 0, 0, 0), 0L, List.of());
         }
 
-        List<Long> incompleteInstanceIds = rows.stream()
-                .filter(row -> row.getStatus() != TaskInstanceStatus.COMPLETED)
-                .map(WorkshopBlockerNodeRowBO::getInstanceId)
-                .filter(Objects::nonNull)
-                .distinct()
-                .toList();
-        Map<Long, LocalDateTime> latestRejectedAtByInstance = incompleteInstanceIds.isEmpty()
-                ? Collections.emptyMap()
-                : taskInstanceMapper.selectLatestRejectedAtByInstanceIds(incompleteInstanceIds).stream()
-                        .filter(row -> row.getTaskInstanceId() != null && row.getLatestRejectedAt() != null)
-                        .collect(Collectors.toMap(
-                                TaskInstanceLatestRejectionBO::getTaskInstanceId,
-                                TaskInstanceLatestRejectionBO::getLatestRejectedAt,
-                                (a, b) -> a.isAfter(b) ? a : b));
-
-        Set<Long> userIds = new HashSet<>();
-        for (WorkshopBlockerNodeRowBO row : rows) {
-            if (row.getLeaderId() != null && row.getLeaderId() > 0) {
-                userIds.add(row.getLeaderId());
-            }
-            if (row.getStatus() == TaskInstanceStatus.CLAIMED && row.getAssigneeId() != null && row.getAssigneeId() > 0) {
-                userIds.add(row.getAssigneeId());
-            }
-        }
+        Map<Long, LocalDateTime> latestRejectedAtByInstance = loadLatestRejections(rows);
+        Set<Long> userIds = collectUserIds(rows);
         Map<Long, UserSummaryBO> userSummaries = userIds.isEmpty()
                 ? Collections.emptyMap()
                 : userSummaryResolver.resolveByIds(userIds);
-
         Map<Long, String> thumbnailUrls = resolveThumbnailUrls(rows);
+
         return workshopBlockerAssembler.assemble(
                 rows,
                 latestRejectedAtByInstance,
@@ -98,15 +77,46 @@ public class WorkshopBlockerService {
                 LocalDateTime.now(clock));
     }
 
+    private Map<Long, LocalDateTime> loadLatestRejections(List<WorkshopBlockerNodeRowBO> rows) {
+        List<Long> incompleteInstanceIds = rows.stream()
+                .filter(row -> row.getStatus() != TaskInstanceStatus.COMPLETED)
+                .map(WorkshopBlockerNodeRowBO::getInstanceId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (incompleteInstanceIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        return taskInstanceMapper.selectLatestRejectedAtByInstanceIds(incompleteInstanceIds).stream()
+                .filter(row -> row.getTaskInstanceId() != null && row.getLatestRejectedAt() != null)
+                .collect(Collectors.toMap(
+                        TaskInstanceLatestRejectionBO::getTaskInstanceId,
+                        TaskInstanceLatestRejectionBO::getLatestRejectedAt,
+                        (a, b) -> a.isAfter(b) ? a : b));
+    }
+
+    private Set<Long> collectUserIds(List<WorkshopBlockerNodeRowBO> rows) {
+        Set<Long> userIds = new HashSet<>();
+        for (WorkshopBlockerNodeRowBO row : rows) {
+            if (row.getLeaderId() != null && row.getLeaderId() > 0) {
+                userIds.add(row.getLeaderId());
+            }
+            if (row.getStatus() == TaskInstanceStatus.CLAIMED
+                    && row.getAssigneeId() != null
+                    && row.getAssigneeId() > 0) {
+                userIds.add(row.getAssigneeId());
+            }
+        }
+        return userIds;
+    }
+
     private Map<Long, String> resolveThumbnailUrls(List<WorkshopBlockerNodeRowBO> rows) {
         Map<Long, Long> preferredFileIdByProject = new HashMap<>();
         for (WorkshopBlockerNodeRowBO row : rows) {
             if (preferredFileIdByProject.containsKey(row.getProjectId())) {
                 continue;
             }
-            Long fileId = row.getThumbnailFileId() != null && row.getThumbnailFileId() > 0
-                    ? row.getThumbnailFileId()
-                    : (row.getCoverFileId() != null && row.getCoverFileId() > 0 ? row.getCoverFileId() : null);
+            Long fileId = selectPreferredImageId(row);
             if (fileId != null) {
                 preferredFileIdByProject.put(row.getProjectId(), fileId);
             }
@@ -124,5 +134,15 @@ public class WorkshopBlockerService {
             }
         }
         return result;
+    }
+
+    private static Long selectPreferredImageId(WorkshopBlockerNodeRowBO row) {
+        if (row.getThumbnailFileId() != null && row.getThumbnailFileId() > 0) {
+            return row.getThumbnailFileId();
+        }
+        if (row.getCoverFileId() != null && row.getCoverFileId() > 0) {
+            return row.getCoverFileId();
+        }
+        return null;
     }
 }

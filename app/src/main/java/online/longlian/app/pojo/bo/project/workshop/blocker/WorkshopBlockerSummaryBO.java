@@ -6,7 +6,4 @@ public record WorkshopBlockerSummaryBO(
         int claimedStaleItemCount,
         int readyToCompleteItemCount
 ) {
-    public static WorkshopBlockerSummaryBO empty() {
-        return new WorkshopBlockerSummaryBO(0, 0, 0, 0);
-    }
 }

@@ -170,4 +170,50 @@ class WorkshopBlockerServiceTest {
         });
         verify(taskInstanceMapper).selectWorkshopBlockerNodeRows(1L, null, 5L);
     }
+
+    @Test
+    void shouldHandleCompletedOnlyRowsWithThumbnailAndMissingUsers() {
+        LocalDateTime now = LocalDateTime.now(fixedClock);
+        when(organizationMembershipService.isEnabledAdministrator(1L, 1L)).thenReturn(true);
+        when(workshopProjectHandler.resolveTypeId(1L, null)).thenReturn(null);
+
+        WorkshopBlockerNodeRowBO row = WorkshopBlockerNodeRowBO.builder()
+                .projectId(102L)
+                .projectTitle("雨夜书店")
+                .typeName("轻小说")
+                .thumbnailFileId(99L)
+                .coverFileId(88L)
+                .leaderId(null)
+                .itemId(502L)
+                .itemTitle("终章")
+                .nodeId(1002L)
+                .nodeName("校对")
+                .sort(1)
+                .parallelSort(1)
+                .instanceId(2002L)
+                .status(TaskInstanceStatus.COMPLETED)
+                .completedAt(now.minusDays(2))
+                .createdAt(now.minusDays(5))
+                .updatedAt(now.minusDays(2))
+                .build();
+        when(taskInstanceMapper.selectWorkshopBlockerNodeRows(1L, 1L, null)).thenReturn(List.of(row));
+        when(resourceService.getResourceReadUrls(List.of(99L))).thenReturn(Map.of(
+                99L, new ResourceReadUrlGetResultBO("https://cdn/thumb99.png", 1L, "thumb/99.png")
+        ));
+
+        WorkshopBlockerPageResultBO result = service.getWorkshopBlockers(WorkshopBlockerListParamsBO.builder()
+                .userId(1L)
+                .orgId(1L)
+                .scope(null)
+                .blockerType(WorkshopBlockerType.ALL)
+                .minStaleDays(0)
+                .onlyRejected(false)
+                .sortBy(WorkshopBlockerSortBy.STALE_DESC)
+                .page(new PageParamsBO(1, 8))
+                .build());
+
+        assertThat(result.total()).isEqualTo(1L);
+        assertThat(result.list().get(0).thumbnailUrl()).isEqualTo("https://cdn/thumb99.png?eo-img.resize=w/144/h/144");
+        assertThat(result.list().get(0).items().get(0).allCompleted()).isTrue();
+    }
 }

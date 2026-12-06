@@ -42,128 +42,131 @@ class WorkshopBlockerAssembler {
             boolean canViewOrg,
             LocalDateTime now) {
         if (rows == null || rows.isEmpty()) {
-            return new WorkshopBlockerPageResultBO(canViewOrg, WorkshopBlockerSummaryBO.empty(), 0L, List.of());
+            return new WorkshopBlockerPageResultBO(
+                    canViewOrg, new WorkshopBlockerSummaryBO(0, 0, 0, 0), 0L, List.of());
         }
 
+        FilterCriteria criteria = FilterCriteria.from(params);
+        SummaryCounter counter = new SummaryCounter();
         Map<Long, List<WorkshopBlockerNodeRowBO>> rowsByProject = rows.stream()
                 .collect(Collectors.groupingBy(WorkshopBlockerNodeRowBO::getProjectId,
                         LinkedHashMap::new, Collectors.toList()));
 
-        int minStaleDays = params.getMinStaleDays() == null ? 0 : Math.max(0, params.getMinStaleDays());
-        long minStaleHours = minStaleDays * 24L;
-        boolean onlyRejected = Boolean.TRUE.equals(params.getOnlyRejected());
-        String keyword = StringUtils.hasText(params.getKeyword())
-                ? params.getKeyword().trim().toLowerCase(Locale.ROOT)
-                : null;
-        WorkshopBlockerType filterType = params.getBlockerType() == null
-                ? WorkshopBlockerType.ALL
-                : params.getBlockerType();
-        WorkshopBlockerSortBy sortBy = params.getSortBy() == null
-                ? WorkshopBlockerSortBy.STALE_DESC
-                : params.getSortBy();
-
-        int allItemCount = 0;
-        int unclaimedItemCount = 0;
-        int claimedStaleItemCount = 0;
-        int readyToCompleteItemCount = 0;
-
         List<WorkshopBlockerProjectResultBO> matchedProjects = new ArrayList<>();
-
         for (List<WorkshopBlockerNodeRowBO> projectRows : rowsByProject.values()) {
-            WorkshopBlockerNodeRowBO sample = projectRows.get(0);
-            UserSummaryBO leader = sample.getLeaderId() != null ? userSummaries.get(sample.getLeaderId()) : null;
-            String leaderNickname = resolveDisplayName(leader);
-            String leaderAvatarUrl = leader != null ? leader.avatarUrl() : null;
-
-            Map<Long, List<WorkshopBlockerNodeRowBO>> rowsByItem = projectRows.stream()
-                    .collect(Collectors.groupingBy(WorkshopBlockerNodeRowBO::getItemId,
-                            LinkedHashMap::new, Collectors.toList()));
-
-            List<WorkshopBlockerItemResultBO> matchedItems = new ArrayList<>();
-            for (List<WorkshopBlockerNodeRowBO> itemRows : rowsByItem.values()) {
-                ItemBlockerCandidate candidate = evaluateItem(itemRows, latestRejectedAtByInstance, userSummaries, now);
-                if (candidate == null) {
-                    continue;
-                }
-
-                List<WorkshopBlockerSlotResultBO> baseSlots = candidate.slots().stream()
-                        .filter(slot -> slot.staleHours() >= minStaleHours)
-                        .filter(slot -> !onlyRejected || slot.wasRejected())
-                        .toList();
-                if (baseSlots.isEmpty()) {
-                    continue;
-                }
-                if (keyword != null && !matchesKeyword(keyword, sample.getProjectTitle(), leaderNickname,
-                        candidate.itemTitle(), baseSlots)) {
-                    continue;
-                }
-
-                allItemCount++;
-                if (baseSlots.stream().anyMatch(s -> s.kind() == WorkshopBlockerType.UNCLAIMED)) {
-                    unclaimedItemCount++;
-                }
-                if (baseSlots.stream().anyMatch(s -> s.kind() == WorkshopBlockerType.CLAIMED_STALE)) {
-                    claimedStaleItemCount++;
-                }
-                if (baseSlots.stream().anyMatch(s -> s.kind() == WorkshopBlockerType.READY_TO_COMPLETE)) {
-                    readyToCompleteItemCount++;
-                }
-
-                List<WorkshopBlockerSlotResultBO> finalSlots = filterType == WorkshopBlockerType.ALL
-                        ? baseSlots
-                        : baseSlots.stream().filter(s -> s.kind() == filterType).toList();
-                if (finalSlots.isEmpty()) {
-                    continue;
-                }
-
-                List<WorkshopBlockerSlotResultBO> sortedSlots = sortSlots(finalSlots, sortBy);
-                long itemMaxHours = sortedSlots.stream()
-                        .mapToLong(WorkshopBlockerSlotResultBO::staleHours)
-                        .max()
-                        .orElse(0L);
-                matchedItems.add(new WorkshopBlockerItemResultBO(
-                        candidate.itemId(),
-                        candidate.itemTitle(),
-                        candidate.stageIndex(),
-                        candidate.stageTotal(),
-                        candidate.stageCompletedCount(),
-                        candidate.stageNodeCount(),
-                        candidate.allCompleted(),
-                        itemMaxHours,
-                        (int) (itemMaxHours / 24L),
-                        sortedSlots));
+            WorkshopBlockerProjectResultBO project = assembleProject(
+                    projectRows, latestRejectedAtByInstance, userSummaries,
+                    thumbnailUrlByProjectId, params.getUserId(), criteria, counter, now);
+            if (project != null) {
+                matchedProjects.add(project);
             }
-
-            if (matchedItems.isEmpty()) {
-                continue;
-            }
-
-            matchedItems.sort(itemComparator(sortBy));
-            long projectMaxHours = matchedItems.stream()
-                    .mapToLong(WorkshopBlockerItemResultBO::maxStaleHours)
-                    .max()
-                    .orElse(0L);
-            matchedProjects.add(new WorkshopBlockerProjectResultBO(
-                    sample.getProjectId(),
-                    sample.getProjectTitle(),
-                    sample.getTypeName(),
-                    thumbnailUrlByProjectId.get(sample.getProjectId()),
-                    sample.getLeaderId(),
-                    leaderNickname,
-                    leaderAvatarUrl,
-                    Objects.equals(sample.getLeaderId(), params.getUserId()),
-                    projectMaxHours,
-                    (int) (projectMaxHours / 24L),
-                    matchedItems));
         }
 
-        matchedProjects.sort(projectComparator(sortBy));
+        matchedProjects.sort(projectComparator(criteria.sortBy()));
+        return new WorkshopBlockerPageResultBO(
+                canViewOrg,
+                counter.toSummary(),
+                matchedProjects.size(),
+                slicePage(matchedProjects, params.getPage()));
+    }
 
-        WorkshopBlockerSummaryBO summary = new WorkshopBlockerSummaryBO(
-                allItemCount, unclaimedItemCount, claimedStaleItemCount, readyToCompleteItemCount);
-        long total = matchedProjects.size();
-        List<WorkshopBlockerProjectResultBO> paged = slicePage(matchedProjects, params.getPage());
-        return new WorkshopBlockerPageResultBO(canViewOrg, summary, total, paged);
+    private WorkshopBlockerProjectResultBO assembleProject(
+            List<WorkshopBlockerNodeRowBO> projectRows,
+            Map<Long, LocalDateTime> latestRejectedAtByInstance,
+            Map<Long, UserSummaryBO> userSummaries,
+            Map<Long, String> thumbnailUrlByProjectId,
+            Long currentUserId,
+            FilterCriteria criteria,
+            SummaryCounter counter,
+            LocalDateTime now) {
+        WorkshopBlockerNodeRowBO sample = projectRows.get(0);
+        UserSummaryBO leader = sample.getLeaderId() != null ? userSummaries.get(sample.getLeaderId()) : null;
+        String leaderNickname = resolveDisplayName(leader);
+        String leaderAvatarUrl = leader != null ? leader.avatarUrl() : null;
+
+        Map<Long, List<WorkshopBlockerNodeRowBO>> rowsByItem = projectRows.stream()
+                .collect(Collectors.groupingBy(WorkshopBlockerNodeRowBO::getItemId,
+                        LinkedHashMap::new, Collectors.toList()));
+
+        List<WorkshopBlockerItemResultBO> matchedItems = new ArrayList<>();
+        for (List<WorkshopBlockerNodeRowBO> itemRows : rowsByItem.values()) {
+            WorkshopBlockerItemResultBO item = assembleItem(
+                    sample.getProjectTitle(), leaderNickname, itemRows,
+                    latestRejectedAtByInstance, userSummaries, criteria, counter, now);
+            if (item != null) {
+                matchedItems.add(item);
+            }
+        }
+        if (matchedItems.isEmpty()) {
+            return null;
+        }
+
+        matchedItems.sort(itemComparator(criteria.sortBy()));
+        long projectMaxHours = matchedItems.stream()
+                .mapToLong(WorkshopBlockerItemResultBO::maxStaleHours)
+                .max()
+                .orElse(0L);
+        return new WorkshopBlockerProjectResultBO(
+                sample.getProjectId(),
+                sample.getProjectTitle(),
+                sample.getTypeName(),
+                thumbnailUrlByProjectId.get(sample.getProjectId()),
+                sample.getLeaderId(),
+                leaderNickname,
+                leaderAvatarUrl,
+                Objects.equals(sample.getLeaderId(), currentUserId),
+                projectMaxHours,
+                (int) (projectMaxHours / 24L),
+                matchedItems);
+    }
+
+    private WorkshopBlockerItemResultBO assembleItem(
+            String projectTitle,
+            String leaderNickname,
+            List<WorkshopBlockerNodeRowBO> itemRows,
+            Map<Long, LocalDateTime> latestRejectedAtByInstance,
+            Map<Long, UserSummaryBO> userSummaries,
+            FilterCriteria criteria,
+            SummaryCounter counter,
+            LocalDateTime now) {
+        ItemBlockerCandidate candidate = evaluateItem(itemRows, latestRejectedAtByInstance, userSummaries, now);
+        List<WorkshopBlockerSlotResultBO> baseSlots = candidate.slots().stream()
+                .filter(slot -> slot.staleHours() >= criteria.minStaleHours())
+                .filter(slot -> !criteria.onlyRejected() || slot.wasRejected())
+                .toList();
+        if (baseSlots.isEmpty()) {
+            return null;
+        }
+        if (criteria.keyword() != null && !matchesKeyword(
+                criteria.keyword(), projectTitle, leaderNickname, candidate.itemTitle(), baseSlots)) {
+            return null;
+        }
+
+        counter.record(baseSlots);
+
+        List<WorkshopBlockerSlotResultBO> finalSlots = criteria.filterType() == WorkshopBlockerType.ALL
+                ? baseSlots
+                : baseSlots.stream().filter(s -> s.kind() == criteria.filterType()).toList();
+        if (finalSlots.isEmpty()) {
+            return null;
+        }
+
+        List<WorkshopBlockerSlotResultBO> sortedSlots = sortSlots(finalSlots, criteria.sortBy());
+        long itemMaxHours = sortedSlots.stream()
+                .mapToLong(WorkshopBlockerSlotResultBO::staleHours)
+                .max()
+                .orElse(0L);
+        return new WorkshopBlockerItemResultBO(
+                candidate.itemId(),
+                candidate.itemTitle(),
+                candidate.stageIndex(),
+                candidate.stageTotal(),
+                candidate.stageCompletedCount(),
+                candidate.stageNodeCount(),
+                candidate.allCompleted(),
+                itemMaxHours,
+                (int) (itemMaxHours / 24L),
+                sortedSlots);
     }
 
     private ItemBlockerCandidate evaluateItem(
@@ -171,9 +174,6 @@ class WorkshopBlockerAssembler {
             Map<Long, LocalDateTime> latestRejectedAtByInstance,
             Map<Long, UserSummaryBO> userSummaries,
             LocalDateTime now) {
-        if (itemRows.isEmpty()) {
-            return null;
-        }
         WorkshopBlockerNodeRowBO first = itemRows.get(0);
         TreeMap<Integer, List<WorkshopBlockerNodeRowBO>> stages = itemRows.stream()
                 .collect(Collectors.groupingBy(
@@ -182,122 +182,25 @@ class WorkshopBlockerAssembler {
                         Collectors.toList()));
         List<Integer> stageSorts = new ArrayList<>(stages.keySet());
         int stageTotal = stageSorts.size();
-
-        Integer currentSort = null;
-        for (Map.Entry<Integer, List<WorkshopBlockerNodeRowBO>> entry : stages.entrySet()) {
-            boolean hasIncomplete = entry.getValue().stream()
-                    .anyMatch(row -> row.getStatus() != TaskInstanceStatus.COMPLETED);
-            if (hasIncomplete) {
-                currentSort = entry.getKey();
-                break;
-            }
-        }
+        Integer currentSort = findFirstIncompleteStage(stages);
 
         if (currentSort == null) {
-            LocalDateTime lastCompletedAt = itemRows.stream()
-                    .map(row -> firstNonNull(row.getCompletedAt(), row.getUpdatedAt(), row.getCreatedAt()))
-                    .filter(Objects::nonNull)
-                    .max(LocalDateTime::compareTo)
-                    .orElse(now);
-            long staleHours = computeStaleHours(lastCompletedAt, now);
-            WorkshopBlockerSlotResultBO readySlot = new WorkshopBlockerSlotResultBO(
-                    null,
-                    WorkshopBlockerType.READY_TO_COMPLETE,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    lastCompletedAt,
-                    staleHours,
-                    (int) (staleHours / 24L),
-                    false,
-                    null);
-            return new ItemBlockerCandidate(
-                    first.getItemId(),
-                    first.getItemTitle(),
-                    stageTotal,
-                    stageTotal,
-                    itemRows.size(),
-                    itemRows.size(),
-                    true,
-                    List.of(readySlot));
+            return buildReadyToCompleteCandidate(first, itemRows, stageTotal, now);
         }
 
         int currentStageIndex = stageSorts.indexOf(currentSort) + 1;
         List<WorkshopBlockerNodeRowBO> currentStageRows = stages.get(currentSort);
         LocalDateTime stageUnlockedAt = resolveStageUnlockedAt(currentStageIndex, stageSorts, stages, now);
-
-        List<ItemStageNodeStatusBO> itemNodes = itemRows.stream()
-                .map(row -> new ItemStageNodeStatusBO(
-                        row.getItemId(),
-                        row.getNodeId(),
-                        row.getNodeName(),
-                        row.getSort(),
-                        row.getParallelSort(),
-                        row.getStatus() == TaskInstanceStatus.COMPLETED))
-                .toList();
-
+        List<ItemStageNodeStatusBO> itemNodes = toStageNodeStatuses(itemRows);
         int completedCount = (int) currentStageRows.stream()
                 .filter(row -> row.getStatus() == TaskInstanceStatus.COMPLETED)
                 .count();
 
-        List<WorkshopBlockerSlotResultBO> slots = new ArrayList<>();
-        for (WorkshopBlockerNodeRowBO row : currentStageRows) {
-            if (row.getStatus() == TaskInstanceStatus.COMPLETED) {
-                continue;
-            }
-            SlotLabels.Position position = SlotLabels.of(row.getNodeId(), itemNodes);
-            LocalDateTime lastRejectedAt = latestRejectedAtByInstance.get(row.getInstanceId());
-            boolean wasRejected = lastRejectedAt != null;
-
-            if (row.getStatus() == TaskInstanceStatus.CLAIMED) {
-                LocalDateTime blockedSince = maxTime(stageUnlockedAt, row.getClaimedAt(), lastRejectedAt);
-                if (blockedSince == null) {
-                    blockedSince = firstNonNull(row.getUpdatedAt(), row.getCreatedAt(), now);
-                }
-                long staleHours = computeStaleHours(blockedSince, now);
-                UserSummaryBO assignee = row.getAssigneeId() != null ? userSummaries.get(row.getAssigneeId()) : null;
-                slots.add(new WorkshopBlockerSlotResultBO(
-                        row.getInstanceId(),
-                        WorkshopBlockerType.CLAIMED_STALE,
-                        row.getNodeName(),
-                        position.slotIndex(),
-                        position.slotTotal(),
-                        position.serialStep(),
-                        row.getAssigneeId(),
-                        resolveDisplayName(assignee),
-                        assignee != null ? assignee.avatarUrl() : null,
-                        blockedSince,
-                        staleHours,
-                        (int) (staleHours / 24L),
-                        wasRejected,
-                        row.getDraftUpdatedAt()));
-            } else {
-                LocalDateTime blockedSince = maxTime(stageUnlockedAt, row.getUpdatedAt(), row.getCreatedAt());
-                if (blockedSince == null) {
-                    blockedSince = now;
-                }
-                long staleHours = computeStaleHours(blockedSince, now);
-                slots.add(new WorkshopBlockerSlotResultBO(
-                        row.getInstanceId(),
-                        WorkshopBlockerType.UNCLAIMED,
-                        row.getNodeName(),
-                        position.slotIndex(),
-                        position.slotTotal(),
-                        position.serialStep(),
-                        null,
-                        null,
-                        null,
-                        blockedSince,
-                        staleHours,
-                        (int) (staleHours / 24L),
-                        wasRejected,
-                        null));
-            }
-        }
+        List<WorkshopBlockerSlotResultBO> slots = currentStageRows.stream()
+                .filter(row -> row.getStatus() != TaskInstanceStatus.COMPLETED)
+                .map(row -> buildActiveSlot(
+                        row, itemNodes, stageUnlockedAt, latestRejectedAtByInstance, userSummaries, now))
+                .toList();
 
         return new ItemBlockerCandidate(
                 first.getItemId(),
@@ -310,21 +213,128 @@ class WorkshopBlockerAssembler {
                 slots);
     }
 
+    private static Integer findFirstIncompleteStage(TreeMap<Integer, List<WorkshopBlockerNodeRowBO>> stages) {
+        for (Map.Entry<Integer, List<WorkshopBlockerNodeRowBO>> entry : stages.entrySet()) {
+            if (entry.getValue().stream().anyMatch(row -> row.getStatus() != TaskInstanceStatus.COMPLETED)) {
+                return entry.getKey();
+            }
+        }
+        return null;
+    }
+
+    private static ItemBlockerCandidate buildReadyToCompleteCandidate(
+            WorkshopBlockerNodeRowBO first,
+            List<WorkshopBlockerNodeRowBO> itemRows,
+            int stageTotal,
+            LocalDateTime now) {
+        LocalDateTime lastCompletedAt = itemRows.stream()
+                .map(row -> firstNonNull(row.getCompletedAt(), row.getUpdatedAt(), row.getCreatedAt()))
+                .filter(Objects::nonNull)
+                .max(LocalDateTime::compareTo)
+                .orElse(now);
+        long staleHours = computeStaleHours(lastCompletedAt, now);
+        WorkshopBlockerSlotResultBO readySlot = new WorkshopBlockerSlotResultBO(
+                null,
+                WorkshopBlockerType.READY_TO_COMPLETE,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                lastCompletedAt,
+                staleHours,
+                (int) (staleHours / 24L),
+                false,
+                null);
+        return new ItemBlockerCandidate(
+                first.getItemId(),
+                first.getItemTitle(),
+                stageTotal,
+                stageTotal,
+                itemRows.size(),
+                itemRows.size(),
+                true,
+                List.of(readySlot));
+    }
+
+    private static List<ItemStageNodeStatusBO> toStageNodeStatuses(List<WorkshopBlockerNodeRowBO> itemRows) {
+        return itemRows.stream()
+                .map(row -> new ItemStageNodeStatusBO(
+                        row.getItemId(),
+                        row.getNodeId(),
+                        row.getNodeName(),
+                        row.getSort(),
+                        row.getParallelSort(),
+                        row.getStatus() == TaskInstanceStatus.COMPLETED))
+                .toList();
+    }
+
+    private static WorkshopBlockerSlotResultBO buildActiveSlot(
+            WorkshopBlockerNodeRowBO row,
+            List<ItemStageNodeStatusBO> itemNodes,
+            LocalDateTime stageUnlockedAt,
+            Map<Long, LocalDateTime> latestRejectedAtByInstance,
+            Map<Long, UserSummaryBO> userSummaries,
+            LocalDateTime now) {
+        SlotLabels.Position position = SlotLabels.of(row.getNodeId(), itemNodes);
+        LocalDateTime lastRejectedAt = latestRejectedAtByInstance.get(row.getInstanceId());
+        boolean wasRejected = lastRejectedAt != null;
+
+        if (row.getStatus() == TaskInstanceStatus.CLAIMED) {
+            LocalDateTime blockedSince = maxTime(stageUnlockedAt, row.getClaimedAt(), lastRejectedAt);
+            long staleHours = computeStaleHours(blockedSince, now);
+            UserSummaryBO assignee = row.getAssigneeId() != null ? userSummaries.get(row.getAssigneeId()) : null;
+            return new WorkshopBlockerSlotResultBO(
+                    row.getInstanceId(),
+                    WorkshopBlockerType.CLAIMED_STALE,
+                    row.getNodeName(),
+                    position.slotIndex(),
+                    position.slotTotal(),
+                    position.serialStep(),
+                    row.getAssigneeId(),
+                    resolveDisplayName(assignee),
+                    assignee != null ? assignee.avatarUrl() : null,
+                    blockedSince,
+                    staleHours,
+                    (int) (staleHours / 24L),
+                    wasRejected,
+                    row.getDraftUpdatedAt());
+        }
+
+        LocalDateTime blockedSince = maxTime(stageUnlockedAt, row.getUpdatedAt(), row.getCreatedAt());
+        long staleHours = computeStaleHours(blockedSince, now);
+        return new WorkshopBlockerSlotResultBO(
+                row.getInstanceId(),
+                WorkshopBlockerType.UNCLAIMED,
+                row.getNodeName(),
+                position.slotIndex(),
+                position.slotTotal(),
+                position.serialStep(),
+                null,
+                null,
+                null,
+                blockedSince,
+                staleHours,
+                (int) (staleHours / 24L),
+                wasRejected,
+                null);
+    }
+
     private static LocalDateTime resolveStageUnlockedAt(
             int currentStageIndex,
             List<Integer> stageSorts,
             Map<Integer, List<WorkshopBlockerNodeRowBO>> stages,
             LocalDateTime fallback) {
         if (currentStageIndex <= 1) {
-            List<WorkshopBlockerNodeRowBO> firstStage = stages.get(stageSorts.get(0));
-            return firstStage.stream()
+            return stages.get(stageSorts.get(0)).stream()
                     .map(WorkshopBlockerNodeRowBO::getCreatedAt)
                     .filter(Objects::nonNull)
                     .min(LocalDateTime::compareTo)
                     .orElse(fallback);
         }
-        List<WorkshopBlockerNodeRowBO> prevStage = stages.get(stageSorts.get(currentStageIndex - 2));
-        return prevStage.stream()
+        return stages.get(stageSorts.get(currentStageIndex - 2)).stream()
                 .map(row -> firstNonNull(row.getCompletedAt(), row.getUpdatedAt(), row.getCreatedAt()))
                 .filter(Objects::nonNull)
                 .max(LocalDateTime::compareTo)
@@ -332,7 +342,7 @@ class WorkshopBlockerAssembler {
     }
 
     private static long computeStaleHours(LocalDateTime since, LocalDateTime now) {
-        if (since == null || now == null || since.isAfter(now)) {
+        if (since == null || since.isAfter(now)) {
             return 0L;
         }
         return Duration.between(since, now).toHours();
@@ -381,10 +391,7 @@ class WorkshopBlockerAssembler {
         if (user == null) {
             return null;
         }
-        if (StringUtils.hasText(user.nickname())) {
-            return user.nickname();
-        }
-        return user.username();
+        return StringUtils.hasText(user.nickname()) ? user.nickname() : user.username();
     }
 
     private static List<WorkshopBlockerSlotResultBO> sortSlots(
@@ -414,15 +421,59 @@ class WorkshopBlockerAssembler {
     private static List<WorkshopBlockerProjectResultBO> slicePage(
             List<WorkshopBlockerProjectResultBO> projects,
             PageParamsBO page) {
-        if (projects.isEmpty()) {
-            return Collections.emptyList();
-        }
         int offset = Math.max(0, (page.getPageNum() - 1) * page.getPageSize());
         if (offset >= projects.size()) {
             return Collections.emptyList();
         }
         int end = Math.min(projects.size(), offset + page.getPageSize());
         return List.copyOf(projects.subList(offset, end));
+    }
+
+    private record FilterCriteria(
+            long minStaleHours,
+            boolean onlyRejected,
+            String keyword,
+            WorkshopBlockerType filterType,
+            WorkshopBlockerSortBy sortBy
+    ) {
+        static FilterCriteria from(WorkshopBlockerListParamsBO params) {
+            int minDays = params.getMinStaleDays() == null ? 0 : Math.max(0, params.getMinStaleDays());
+            String keyword = StringUtils.hasText(params.getKeyword())
+                    ? params.getKeyword().trim().toLowerCase(Locale.ROOT)
+                    : null;
+            WorkshopBlockerType filterType = params.getBlockerType() == null
+                    ? WorkshopBlockerType.ALL
+                    : params.getBlockerType();
+            WorkshopBlockerSortBy sortBy = params.getSortBy() == null
+                    ? WorkshopBlockerSortBy.STALE_DESC
+                    : params.getSortBy();
+            return new FilterCriteria(minDays * 24L, Boolean.TRUE.equals(params.getOnlyRejected()),
+                    keyword, filterType, sortBy);
+        }
+    }
+
+    private static final class SummaryCounter {
+        private int all;
+        private int unclaimed;
+        private int claimedStale;
+        private int readyToComplete;
+
+        void record(List<WorkshopBlockerSlotResultBO> baseSlots) {
+            all++;
+            if (baseSlots.stream().anyMatch(s -> s.kind() == WorkshopBlockerType.UNCLAIMED)) {
+                unclaimed++;
+            }
+            if (baseSlots.stream().anyMatch(s -> s.kind() == WorkshopBlockerType.CLAIMED_STALE)) {
+                claimedStale++;
+            }
+            if (baseSlots.stream().anyMatch(s -> s.kind() == WorkshopBlockerType.READY_TO_COMPLETE)) {
+                readyToComplete++;
+            }
+        }
+
+        WorkshopBlockerSummaryBO toSummary() {
+            return new WorkshopBlockerSummaryBO(all, unclaimed, claimedStale, readyToComplete);
+        }
     }
 
     private record ItemBlockerCandidate(

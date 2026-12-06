@@ -221,6 +221,29 @@ class WorkshopBlockerAssemblerTest {
         assertThat(paged.total()).isEqualTo(3L);
         assertThat(paged.list()).singleElement().satisfies(project ->
                 assertThat(project.projectId()).isEqualTo(101L));
+
+        // 越界页码返回空列表但保留 total；关键词不命中返回空
+        WorkshopBlockerPageResultBO outOfRange = assembler.assemble(
+                rows, Map.of(), users, Map.of(),
+                WorkshopBlockerListParamsBO.builder()
+                        .userId(1L).orgId(1L).scope(WorkshopBlockerScope.MINE)
+                        .blockerType(WorkshopBlockerType.ALL).minStaleDays(0).onlyRejected(false)
+                        .sortBy(WorkshopBlockerSortBy.STALE_DESC).page(new PageParamsBO(5, 8))
+                        .build(),
+                false, now);
+        assertThat(outOfRange.total()).isEqualTo(3L);
+        assertThat(outOfRange.list()).isEmpty();
+
+        WorkshopBlockerPageResultBO unmatched = assembler.assemble(
+                rows, Map.of(), users, Map.of(),
+                WorkshopBlockerListParamsBO.builder()
+                        .userId(1L).orgId(1L).scope(WorkshopBlockerScope.MINE)
+                        .blockerType(WorkshopBlockerType.READY_TO_COMPLETE).minStaleDays(0).onlyRejected(false)
+                        .keyword("不存在的关键词").sortBy(WorkshopBlockerSortBy.STALE_DESC).page(new PageParamsBO(1, 8))
+                        .build(),
+                false, now);
+        assertThat(unmatched.total()).isZero();
+        assertThat(unmatched.list()).isEmpty();
     }
 
     private WorkshopBlockerListParamsBO defaultParams() {

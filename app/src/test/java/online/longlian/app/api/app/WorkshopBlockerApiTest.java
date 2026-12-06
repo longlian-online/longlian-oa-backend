@@ -24,7 +24,7 @@ class WorkshopBlockerApiTest extends BaseApiTest {
         createTestUser(2L, "leader2", "123456", "leader2@example.com");
         jdbcTemplate.update(
                 "INSERT INTO organization_member (id, org_id, user_id, org_role, status, created_at, updated_at) " +
-                        "VALUES (2, 1, 2, 'USER', 1, NOW(), NOW())");
+                        "VALUES (2, 1, 2, 'ORG_USER', 1, NOW(), NOW())");
         String adminToken = loginAs("owner", "123456");
         String memberToken = loginAs("leader2", "123456");
 
