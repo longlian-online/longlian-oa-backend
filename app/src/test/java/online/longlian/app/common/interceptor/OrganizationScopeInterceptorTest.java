@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import online.longlian.app.common.annotation.RequireOrgOwner;
 import online.longlian.app.common.annotation.RequireOrgPermission;
+import online.longlian.app.common.enumeration.OrgPermission;
 import online.longlian.app.common.annotation.UserSession;
 import online.longlian.app.common.config.JacksonConfig;
 import online.longlian.app.common.enumeration.OrganizationDeclaration;
@@ -94,7 +95,7 @@ class OrganizationScopeInterceptorTest {
         OrganizationMember member = OrganizationMember.builder()
                 .id(9L).orgId(12L).userId(1L).orgRole("ORG_USER").status(Status.ENABLED).build();
         when(organizationMembershipService.requireEnabledMember(1L, 12L)).thenReturn(member);
-        when(orgRbacService.hasAnyPermission(12L, member, List.of("org:projects"))).thenReturn(true);
+        when(orgRbacService.hasAnyPermission(12L, member, List.of(OrgPermission.PROJECTS))).thenReturn(true);
 
         assertThat(interceptor.preHandle(request, response, handler("withPermission", SessionContext.class))).isTrue();
         assertThat(request.getAttribute(OrganizationScopeInterceptor.SCOPE_ATTRIBUTE))
@@ -108,7 +109,7 @@ class OrganizationScopeInterceptorTest {
         OrganizationMember member = OrganizationMember.builder()
                 .id(9L).orgId(12L).userId(1L).orgRole("ORG_USER").status(Status.ENABLED).build();
         when(organizationMembershipService.requireEnabledMember(1L, 12L)).thenReturn(member);
-        when(orgRbacService.hasAnyPermission(12L, member, List.of("org:projects"))).thenReturn(false);
+        when(orgRbacService.hasAnyPermission(12L, member, List.of(OrgPermission.PROJECTS))).thenReturn(false);
 
         assertThat(interceptor.preHandle(request, response, handler("withPermission", SessionContext.class))).isFalse();
         assertThat(readBody().get("code").asInt()).isEqualTo(ResultCode.UNAUTHORIZED_OPERATION.getCode());
@@ -336,7 +337,7 @@ class OrganizationScopeInterceptorTest {
         public void required(SessionContext session) {
         }
 
-        @RequireOrgPermission("org:projects")
+        @RequireOrgPermission(OrgPermission.PROJECTS)
         @UserSession(OrganizationDeclaration.REQUIRED)
         public void withPermission(SessionContext session) {
         }
@@ -347,7 +348,7 @@ class OrganizationScopeInterceptorTest {
         }
 
         @RequireOrgOwner
-        @RequireOrgPermission("org:projects")
+        @RequireOrgPermission(OrgPermission.PROJECTS)
         @UserSession(OrganizationDeclaration.REQUIRED)
         public void conflictingMethod(SessionContext session) {
         }
@@ -357,11 +358,11 @@ class OrganizationScopeInterceptorTest {
         public void emptyPermission(SessionContext session) {
         }
 
-        @RequireOrgPermission("org:projects")
+        @RequireOrgPermission(OrgPermission.PROJECTS)
         public void permissionWithoutSession() {
         }
 
-        @RequireOrgPermission("org:projects")
+        @RequireOrgPermission(OrgPermission.PROJECTS)
         @UserSession(OrganizationDeclaration.NONE)
         public void permissionWithNoneSession(SessionContext session) {
         }
@@ -379,7 +380,7 @@ class OrganizationScopeInterceptorTest {
     }
 
     @RequireOrgOwner
-    @RequireOrgPermission("org:projects")
+    @RequireOrgPermission(OrgPermission.PROJECTS)
     public static class ConflictingClassSample {
         @UserSession(OrganizationDeclaration.REQUIRED)
         public void endpoint(SessionContext session) {

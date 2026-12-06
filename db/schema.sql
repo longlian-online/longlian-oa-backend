@@ -686,22 +686,6 @@ CREATE TABLE `webhook_delivery` (
   INDEX `idx_webhook_delivery_org_created` (`org_id`, `created_at`, `id`),
   INDEX `idx_webhook_delivery_endpoint_status` (`endpoint_id`, `status`, `created_at`)
 ) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "Webhook 投递记录表";
--- Create "org_permission" table
-CREATE TABLE `org_permission` (
-  `id` bigint NOT NULL COMMENT "权限ID",
-  `code` varchar(64) NOT NULL COMMENT "权限编码（如：org:projects），创建后不可修改",
-  `name` varchar(50) NOT NULL COMMENT "权限名称",
-  `group_name` varchar(32) NOT NULL COMMENT "分组名称（用于管理端分组展示）",
-  `description` varchar(200) NULL COMMENT "权限说明",
-  `sort_order` int NOT NULL DEFAULT 0 COMMENT "展示排序，值越小越靠前",
-  `status` tinyint NOT NULL DEFAULT 1 COMMENT "状态 1-启用 0-停用",
-  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  `deleted_at` datetime NULL COMMENT "软删除时间",
-  PRIMARY KEY (`id`),
-  UNIQUE INDEX `uk_org_permission_code` (`code`),
-  INDEX `idx_org_permission_status_sort` (`status`, `sort_order`, `id`)
-) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "组织管理端权限定义表";
 -- Create "org_role" table
 CREATE TABLE `org_role` (
   `id` bigint NOT NULL COMMENT "角色ID",
@@ -719,11 +703,11 @@ CREATE TABLE `org_role_permission` (
   `id` bigint NOT NULL COMMENT "主键ID",
   `org_id` bigint NOT NULL COMMENT "所属组织ID",
   `role_id` bigint NOT NULL COMMENT "组织角色ID",
-  `permission_id` bigint NOT NULL COMMENT "权限ID",
+  `permission_code` varchar(64) NOT NULL COMMENT "权限编码（如：org:projects）",
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
-  UNIQUE INDEX `uk_org_role_perm` (`role_id`, `permission_id`),
-  INDEX `idx_org_role_perm_org_perm` (`org_id`, `permission_id`)
+  UNIQUE INDEX `uk_org_role_perm` (`role_id`, `permission_code`),
+  INDEX `idx_org_role_perm_org_code` (`org_id`, `permission_code`)
 ) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "组织角色权限关联表";
 -- Create "org_member_role" table
 CREATE TABLE `org_member_role` (

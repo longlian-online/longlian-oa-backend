@@ -2,6 +2,7 @@ package online.longlian.app.service.project;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import online.longlian.app.common.enumeration.OrgPermission;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.mapper.ProjectMapper;
@@ -45,8 +46,8 @@ class PlanningAccessPolicyTest {
 
     @Test
     void isManager_orgAdminReturnsTrueAndRegularMemberReturnsFalse() {
-        when(orgRbacService.hasPermission(1L, 20L, OrgRbacService.PERM_PLANNING_OVERRIDE)).thenReturn(true);
-        when(orgRbacService.hasPermission(1L, 30L, OrgRbacService.PERM_PLANNING_OVERRIDE)).thenReturn(false);
+        when(orgRbacService.hasPermission(1L, 20L, OrgPermission.PLANNING_OVERRIDE)).thenReturn(true);
+        when(orgRbacService.hasPermission(1L, 30L, OrgPermission.PLANNING_OVERRIDE)).thenReturn(false);
 
         Project project = Project.builder().id(100L).orgId(1L).creatorId(10L).leaderId(10L).resourceStatus(Status.ENABLED).build();
         assertThat(policy.isManager(project, 20L)).isTrue();
@@ -55,7 +56,7 @@ class PlanningAccessPolicyTest {
 
     @Test
     void requireManager_throwsWhenNotManager() {
-        when(orgRbacService.hasPermission(1L, 30L, OrgRbacService.PERM_PLANNING_OVERRIDE)).thenReturn(false);
+        when(orgRbacService.hasPermission(1L, 30L, OrgPermission.PLANNING_OVERRIDE)).thenReturn(false);
 
         assertThatThrownBy(() -> policy.requireManager(10L, 30L, 1L))
                 .isInstanceOf(AppException.class)
@@ -95,8 +96,8 @@ class PlanningAccessPolicyTest {
     void lockManagedProject_locksAndChecksPermission() {
         Project enabled = Project.builder().id(100L).orgId(1L).creatorId(10L).leaderId(10L).resourceStatus(Status.ENABLED).build();
         when(projectMapper.selectByIdForUpdate(100L)).thenReturn(enabled);
-        when(orgRbacService.hasPermission(1L, 20L, OrgRbacService.PERM_PLANNING_OVERRIDE)).thenReturn(true);
-        when(orgRbacService.hasPermission(1L, 30L, OrgRbacService.PERM_PLANNING_OVERRIDE)).thenReturn(false);
+        when(orgRbacService.hasPermission(1L, 20L, OrgPermission.PLANNING_OVERRIDE)).thenReturn(true);
+        when(orgRbacService.hasPermission(1L, 30L, OrgPermission.PLANNING_OVERRIDE)).thenReturn(false);
 
         assertThat(policy.lockManagedProject(100L, 20L, 1L)).isSameAs(enabled);
         assertThat(policy.lockManagedProject(100L, 10L, 1L, "无权操作")).isSameAs(enabled);

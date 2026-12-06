@@ -9,13 +9,12 @@ import online.longlian.app.common.annotation.ResponseMessage;
 import online.longlian.app.common.annotation.UserSession;
 import online.longlian.app.common.enumeration.OrganizationDeclaration;
 import online.longlian.app.common.resolver.SessionContext;
-import online.longlian.app.pojo.bo.rbac.RbacBOs.OrgPermissionResultBO;
+import online.longlian.app.pojo.bo.rbac.RbacBOs.OrgPermissionItemBO;
 import online.longlian.app.pojo.bo.rbac.RbacBOs.OrgRoleResultBO;
 import online.longlian.app.pojo.bo.rbac.RbacBOs.OrgRoleSaveBO;
 import online.longlian.app.pojo.dto.orgadmin.OrgRoleSaveDTO;
 import online.longlian.app.pojo.vo.common.OrgPermissionVO;
 import online.longlian.app.pojo.vo.orgadmin.OrgRoleVO;
-import online.longlian.app.service.rbac.OrgPermissionService;
 import online.longlian.app.service.rbac.OrgRoleService;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -36,14 +35,13 @@ import java.util.List;
 public class OrgRoleController {
 
     private final OrgRoleService orgRoleService;
-    private final OrgPermissionService orgPermissionService;
 
-    @Operation(summary = "获取当前可分配的已启用权限列表")
+    @Operation(summary = "获取可分配的内置权限列表")
     @GetMapping("/permissions")
     @ResponseMessage("查询成功")
     public List<OrgPermissionVO> listAssignablePermissions(
             @UserSession(OrganizationDeclaration.REQUIRED) SessionContext sessionContext) {
-        return orgPermissionService.listEnabledForOrgAdmin().stream()
+        return orgRoleService.listAssignablePermissions().stream()
                 .map(OrgRoleController::toPermissionVO)
                 .toList();
     }
@@ -65,7 +63,7 @@ public class OrgRoleController {
             @UserSession(OrganizationDeclaration.REQUIRED) SessionContext sessionContext,
             @RequestBody @Valid OrgRoleSaveDTO dto) {
         OrgRoleResultBO result = orgRoleService.createRole(new OrgRoleSaveBO(
-                sessionContext.orgId(), null, dto.getName(), dto.getDescription(), dto.getPermissionIds()));
+                sessionContext.orgId(), null, dto.getName(), dto.getDescription(), dto.getPermissionCodes()));
         return toRoleVO(result);
     }
 
@@ -77,7 +75,7 @@ public class OrgRoleController {
             @PathVariable Long roleId,
             @RequestBody @Valid OrgRoleSaveDTO dto) {
         OrgRoleResultBO result = orgRoleService.updateRole(new OrgRoleSaveBO(
-                sessionContext.orgId(), roleId, dto.getName(), dto.getDescription(), dto.getPermissionIds()));
+                sessionContext.orgId(), roleId, dto.getName(), dto.getDescription(), dto.getPermissionCodes()));
         return toRoleVO(result);
     }
 
@@ -102,15 +100,12 @@ public class OrgRoleController {
                 .build();
     }
 
-    private static OrgPermissionVO toPermissionVO(OrgPermissionResultBO bo) {
+    private static OrgPermissionVO toPermissionVO(OrgPermissionItemBO bo) {
         return OrgPermissionVO.builder()
-                .id(bo.id())
                 .code(bo.code())
                 .name(bo.name())
                 .groupName(bo.groupName())
                 .description(bo.description())
-                .sortOrder(bo.sortOrder())
-                .status(bo.status())
                 .build();
     }
 }

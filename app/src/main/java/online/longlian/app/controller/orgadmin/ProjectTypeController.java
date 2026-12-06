@@ -29,6 +29,7 @@ import online.longlian.app.pojo.vo.common.ProjectTypeCustomFieldVO;
 import online.longlian.app.service.project.type.ProjectTypeService;
 import org.springframework.beans.BeanUtils;
 import online.longlian.app.common.annotation.RequireOrgPermission;
+import online.longlian.app.common.enumeration.OrgPermission;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -38,7 +39,7 @@ import java.util.List;
 @RequestMapping("/orgadmin/project-types")
 @RestController
 @RequiredArgsConstructor
-@RequireOrgPermission("org:project-types")
+@RequireOrgPermission(OrgPermission.PROJECT_TYPES)
 public class ProjectTypeController {
 
     private final ProjectTypeService projectTypeService;

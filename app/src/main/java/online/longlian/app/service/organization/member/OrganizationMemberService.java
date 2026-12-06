@@ -8,6 +8,7 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.constants.InviteConstants;
 import online.longlian.app.common.enumeration.MyTaskBucket;
+import online.longlian.app.common.enumeration.OrgPermission;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.mapper.*;
@@ -121,7 +122,7 @@ public class OrganizationMemberService {
     public void changeMemberStatus(@NonNull OrgMemberChangeStatusParamsBO params) {
         changeMemberUnderLock(params.getOrgId(), () -> {
             OrganizationMember operator = requireEnabledOperatorWithPermission(
-                    params.getOrgId(), params.getOperatorUserId(), "org:members");
+                    params.getOrgId(), params.getOperatorUserId(), OrgPermission.MEMBERS);
             OrganizationMember member = memberStatusHandler.getAndValidateMember(params.getMemberId(), params.getOrgId());
             boolean targetHasAssignedRoles = orgRbacService.hasAnyAssignedRole(params.getOrgId(), member.getId());
             memberStatusHandler.validateCanChangeStatus(operator, member, params.getStatus(), targetHasAssignedRoles);
@@ -180,9 +181,9 @@ public class OrganizationMemberService {
         }
     }
 
-    private OrganizationMember requireEnabledOperatorWithPermission(Long orgId, Long operatorUserId, String permissionCode) {
+    private OrganizationMember requireEnabledOperatorWithPermission(Long orgId, Long operatorUserId, OrgPermission permission) {
         OrganizationMember operator = organizationMemberMapper.findEnabledByUserIdAndOrgId(operatorUserId, orgId);
-        if (operator == null || !orgRbacService.hasAnyPermission(orgId, operator, List.of(permissionCode))) {
+        if (operator == null || !orgRbacService.hasAnyPermission(orgId, operator, List.of(permission))) {
             throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "当前用户无权调整组织成员");
         }
         return operator;

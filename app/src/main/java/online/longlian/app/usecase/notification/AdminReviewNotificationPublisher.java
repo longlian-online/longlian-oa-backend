@@ -1,6 +1,7 @@
 package online.longlian.app.usecase.notification;
 
 import lombok.RequiredArgsConstructor;
+import online.longlian.app.common.enumeration.OrgPermission;
 import online.longlian.app.pojo.bo.notification.NotificationBatchCreateParamsBO;
 import online.longlian.app.pojo.bo.notification.NotificationCreateBO;
 import online.longlian.app.service.organization.OrganizationMembershipService;
@@ -31,10 +32,10 @@ public class AdminReviewNotificationPublisher {
 
     private List<Long> resolveRecipients(Long orgId, InboxNotificationKind kind) {
         if (kind == InboxNotificationKind.JOIN_APPLICATION) {
-            return orgRbacService.listEnabledMemberUserIdsWithPermission(orgId, OrgRbacService.PERM_APPLICATIONS);
+            return orgRbacService.listEnabledMemberUserIdsWithPermission(orgId, OrgPermission.APPLICATIONS);
         }
         if (kind == InboxNotificationKind.DELETION_REQUEST) {
-            return orgRbacService.listEnabledMemberUserIdsWithPermission(orgId, OrgRbacService.PERM_DELETION_REQUESTS);
+            return orgRbacService.listEnabledMemberUserIdsWithPermission(orgId, OrgPermission.DELETION_REQUESTS);
         }
         return organizationMembershipService.listEnabledAdministratorIds(orgId);
     }

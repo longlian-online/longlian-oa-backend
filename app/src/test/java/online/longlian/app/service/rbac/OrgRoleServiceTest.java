@@ -1,15 +1,14 @@
 package online.longlian.app.service.rbac;
 
+import online.longlian.app.common.enumeration.OrgPermission;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.mapper.OrgMemberRoleMapper;
-import online.longlian.app.mapper.OrgPermissionMapper;
 import online.longlian.app.mapper.OrgRoleMapper;
 import online.longlian.app.mapper.OrgRolePermissionMapper;
 import online.longlian.app.pojo.bo.rbac.RbacBOs.OrgRoleResultBO;
 import online.longlian.app.pojo.bo.rbac.RbacBOs.OrgRoleSaveBO;
-import online.longlian.app.pojo.entity.OrgPermission;
 import online.longlian.app.pojo.entity.OrgRole;
-import online.longlian.common.enumeration.Status;
+import online.longlian.app.pojo.entity.OrgRolePermission;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -19,12 +18,14 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Collections;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -33,8 +34,6 @@ class OrgRoleServiceTest {
 
     @Mock
     private OrgRoleMapper orgRoleMapper;
-    @Mock
-    private OrgPermissionMapper orgPermissionMapper;
     @Mock
     private OrgRolePermissionMapper orgRolePermissionMapper;
     @Mock
@@ -45,35 +44,32 @@ class OrgRoleServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new OrgRoleService(orgRoleMapper, orgPermissionMapper, orgRolePermissionMapper, orgMemberRoleMapper, clock);
+        service = new OrgRoleService(orgRoleMapper, orgRolePermissionMapper, orgMemberRoleMapper, clock);
     }
 
     @Test
-    void shouldCreateRoleAndRejectDuplicateNameOrDisabledPermission() {
+    void shouldCreateRoleAndRejectDuplicateNameOrInvalidPermissionCode() {
         when(orgRoleMapper.findByOrgIdAndName(10L, "招新组长")).thenReturn(OrgRole.builder().id(1L).build());
         assertThatThrownBy(() -> service.createRole(new OrgRoleSaveBO(10L, null, "招新组长", null, List.of())))
                 .isInstanceOf(AppException.class)
                 .hasMessageContaining("角色名称已存在");
 
         when(orgRoleMapper.findByOrgIdAndName(10L, "文件组长")).thenReturn(null);
-        when(orgPermissionMapper.listEnabledByIds(List.of(2L, 99L)))
-                .thenReturn(List.of(OrgPermission.builder().id(2L).code("org:files").status(Status.ENABLED).build()));
-        assertThatThrownBy(() -> service.createRole(new OrgRoleSaveBO(10L, null, "文件组长", null, List.of(2L, 99L))))
+        assertThatThrownBy(() -> service.createRole(new OrgRoleSaveBO(10L, null, "文件组长", null, List.of("org:files", "org:unknown"))))
                 .isInstanceOf(AppException.class)
-                .hasMessageContaining("无效或已停用的权限");
+                .hasMessageContaining("存在无效的权限编码");
 
-        OrgPermission filePerm = OrgPermission.builder().id(2L).code("org:files").name("文件管理").groupName("内容与配置").sortOrder(20).status(Status.ENABLED).build();
-        when(orgPermissionMapper.listEnabledByIds(List.of(2L))).thenReturn(List.of(filePerm));
         doAnswer(invocation -> {
             OrgRole role = invocation.getArgument(0);
             role.setId(55L);
             return 1;
         }).when(orgRoleMapper).insert(any(OrgRole.class));
 
-        OrgRoleResultBO created = service.createRole(new OrgRoleSaveBO(10L, null, "文件组长", "负责文件", List.of(2L)));
+        OrgRoleResultBO created = service.createRole(new OrgRoleSaveBO(10L, null, "文件组长", "负责文件", List.of("org:files")));
         assertThat(created.id()).isEqualTo(55L);
         assertThat(created.permissions()).hasSize(1);
-        verify(orgRolePermissionMapper).insert(any(online.longlian.app.pojo.entity.OrgRolePermission.class));
+        assertThat(created.permissions().get(0).code()).isEqualTo("org:files");
+        verify(orgRolePermissionMapper).insert(any(OrgRolePermission.class));
     }
 
     @Test
@@ -89,9 +85,7 @@ class OrgRoleServiceTest {
 
     @Test
     void shouldInitializeDefaultAdminRoleIdempotently() {
-        OrgPermission p1 = OrgPermission.builder().id(1L).code("org:projects").status(Status.ENABLED).build();
         when(orgRoleMapper.findByOrgIdAndName(10L, OrgRoleService.DEFAULT_ADMIN_ROLE_NAME)).thenReturn(null);
-        when(orgPermissionMapper.listEnabledOrdered()).thenReturn(List.of(p1));
         doAnswer(invocation -> {
             OrgRole role = invocation.getArgument(0);
             role.setId(77L);
@@ -101,7 +95,7 @@ class OrgRoleServiceTest {
         OrgRole role = service.initializeDefaultAdminRole(10L);
 
         assertThat(role.getId()).isEqualTo(77L);
-        verify(orgRolePermissionMapper).insert(any(online.longlian.app.pojo.entity.OrgRolePermission.class));
+        verify(orgRolePermissionMapper, times(OrgPermission.values().length)).insert(any(OrgRolePermission.class));
 
         when(orgRoleMapper.findByOrgIdAndName(10L, OrgRoleService.DEFAULT_ADMIN_ROLE_NAME)).thenReturn(role);
         assertThat(service.initializeDefaultAdminRole(10L)).isSameAs(role);
@@ -109,16 +103,15 @@ class OrgRoleServiceTest {
 
     @Test
     void shouldListUpdateAndValidateRoleInputs() {
+        assertThat(service.listAssignablePermissions()).hasSize(OrgPermission.values().length);
+
         when(orgRoleMapper.listByOrgId(10L)).thenReturn(List.of());
         assertThat(service.listRoles(10L)).isEmpty();
 
         OrgRole role = OrgRole.builder().id(55L).orgId(10L).name("文件管").description("说明").build();
-        OrgPermission perm = OrgPermission.builder()
-                .id(2L).code("org:files").name("文件管理").groupName("内容与配置").sortOrder(20).status(Status.ENABLED).build();
         when(orgRoleMapper.listByOrgId(10L)).thenReturn(List.of(role));
         when(orgRolePermissionMapper.listByRoleIds(List.of(55L))).thenReturn(List.of(
-                online.longlian.app.pojo.entity.OrgRolePermission.builder().orgId(10L).roleId(55L).permissionId(2L).build()));
-        when(orgPermissionMapper.selectBatchIds(any())).thenReturn(List.of(perm));
+                OrgRolePermission.builder().orgId(10L).roleId(55L).permissionCode("org:files").build()));
         when(orgMemberRoleMapper.countActiveMembersByRoleIds(10L, List.of(55L)))
                 .thenReturn(List.of(new OrgMemberRoleMapper.RoleMemberCount(55L, 3L)));
 
@@ -138,7 +131,7 @@ class OrgRoleServiceTest {
                 .isInstanceOf(AppException.class).hasMessageContaining("长度不能超过32");
         assertThatThrownBy(() -> service.createRole(new OrgRoleSaveBO(10L, null, "正常名", "d".repeat(201), List.of())))
                 .isInstanceOf(AppException.class).hasMessageContaining("长度不能超过200");
-        assertThatThrownBy(() -> service.createRole(new OrgRoleSaveBO(10L, null, "正常名", null, java.util.Collections.singletonList(null))))
-                .isInstanceOf(AppException.class).hasMessageContaining("权限ID不能为空");
+        assertThatThrownBy(() -> service.createRole(new OrgRoleSaveBO(10L, null, "正常名", null, Collections.singletonList(null))))
+                .isInstanceOf(AppException.class).hasMessageContaining("存在无效的权限编码");
     }
 }

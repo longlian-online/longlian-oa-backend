@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import online.longlian.app.common.annotation.RequireOrgPermission;
+import online.longlian.app.common.enumeration.OrgPermission;
 import online.longlian.app.common.annotation.ResponseMessage;
 import online.longlian.app.common.annotation.UserSession;
 import online.longlian.app.common.enumeration.OrganizationDeclaration;
@@ -30,7 +31,7 @@ import java.util.List;
 @RequestMapping("/orgadmin/projects")
 @RestController("orgAdminProjectController")
 @RequiredArgsConstructor
-@RequireOrgPermission("org:projects")
+@RequireOrgPermission(OrgPermission.PROJECTS)
 public class ProjectController {
 
     private final OrgAdminProjectService projectService;

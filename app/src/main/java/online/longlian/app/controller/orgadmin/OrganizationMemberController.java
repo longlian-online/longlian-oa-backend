@@ -48,6 +48,7 @@ import online.longlian.app.service.organization.member.OrganizationMemberService
 import org.springframework.beans.BeanUtils;
 import online.longlian.app.common.annotation.RequireOrgOwner;
 import online.longlian.app.common.annotation.RequireOrgPermission;
+import online.longlian.app.common.enumeration.OrgPermission;
 import online.longlian.app.pojo.dto.orgadmin.OrgMemberAssignRolesDTO;
 import online.longlian.app.pojo.vo.orgadmin.OrgRoleBriefVO;
 import org.springframework.web.bind.annotation.*;
@@ -59,7 +60,7 @@ import java.util.List;
 @RequestMapping("/orgadmin/members")
 @RestController
 @RequiredArgsConstructor
-@RequireOrgPermission("org:members")
+@RequireOrgPermission(OrgPermission.MEMBERS)
 public class OrganizationMemberController {
 
     private final OrganizationMemberService organizationMemberService;
@@ -68,7 +69,7 @@ public class OrganizationMemberController {
         summary = "分页查询待审核入组申请列表",
         description = "仅返回 status=PENDING(待审核) 的申请，默认按申请时间倒序"
     )
-    @RequireOrgPermission("org:applications")
+    @RequireOrgPermission(OrgPermission.APPLICATIONS)
     @PostMapping("/applications")
     @ResponseMessage("查询成功")
     public PageResultVO<ApplicationInfoVO> listApplications(
@@ -100,7 +101,7 @@ public class OrganizationMemberController {
         description = "管理员对单条申请执行通过(APPROVED)或拒绝(REJECTED)操作"
     )
     @Parameter(name = "applicationId", description = "入组申请ID")
-    @RequireOrgPermission("org:applications")
+    @RequireOrgPermission(OrgPermission.APPLICATIONS)
     @PutMapping("/applications/{applicationId}/review")
     @ResponseMessage("审核完成")
     public void reviewApplication(@UserSession(OrganizationDeclaration.REQUIRED) SessionContext sessionContext,
@@ -278,7 +279,7 @@ public class OrganizationMemberController {
         summary = "分页查询加入组织邀请码",
         description = "只返回当前组织尚未过期且尚未手动失效的邀请码，按创建时间倒序"
     )
-    @RequireOrgPermission("org:invites")
+    @RequireOrgPermission(OrgPermission.INVITES)
     @PostMapping("/invite-codes")
     @ResponseMessage("查询成功")
     public PageResultVO<JoinInviteCodeVO> listJoinInviteCodes(
@@ -305,7 +306,7 @@ public class OrganizationMemberController {
         summary = "生成加入组织邀请码（管理员）",
         description = "生成 6 位字母数字邀请码。必须指定到期时间；不传使用上限表示不限次数"
     )
-    @RequireOrgPermission("org:invites")
+    @RequireOrgPermission(OrgPermission.INVITES)
     @PostMapping("/invite-codes/join-org")
     @ResponseMessage("生成成功")
     public InviteCodeVO generateJoinOrgInviteCode(
@@ -325,7 +326,7 @@ public class OrganizationMemberController {
 
     @Operation(summary = "手动失效加入组织邀请码", description = "只能失效当前组织仍待使用的邀请码，失效后不再展示")
     @Parameter(name = "inviteId", description = "邀请记录 ID")
-    @RequireOrgPermission("org:invites")
+    @RequireOrgPermission(OrgPermission.INVITES)
     @PostMapping("/invite-codes/{inviteId}/revoke")
     @ResponseMessage("邀请码已失效")
     public void revokeJoinInviteCode(

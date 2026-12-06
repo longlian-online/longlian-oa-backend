@@ -1,16 +1,15 @@
 package online.longlian.app.service.rbac;
 
 import lombok.RequiredArgsConstructor;
+import online.longlian.app.common.enumeration.OrgPermission;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.mapper.OrgMemberRoleMapper;
-import online.longlian.app.mapper.OrgPermissionMapper;
 import online.longlian.app.mapper.OrgRoleMapper;
 import online.longlian.app.mapper.OrgRolePermissionMapper;
-import online.longlian.app.pojo.bo.rbac.RbacBOs.OrgPermissionResultBO;
+import online.longlian.app.pojo.bo.rbac.RbacBOs.OrgPermissionItemBO;
 import online.longlian.app.pojo.bo.rbac.RbacBOs.OrgRoleResultBO;
 import online.longlian.app.pojo.bo.rbac.RbacBOs.OrgRoleSaveBO;
-import online.longlian.app.pojo.entity.OrgPermission;
 import online.longlian.app.pojo.entity.OrgRole;
 import online.longlian.app.pojo.entity.OrgRolePermission;
 import org.springframework.stereotype.Service;
@@ -19,14 +18,12 @@ import org.springframework.util.StringUtils;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
@@ -37,10 +34,15 @@ public class OrgRoleService {
     private static final String DEFAULT_ADMIN_ROLE_DESCRIPTION = "默认组织管理员角色，拥有全部组织管理权限";
 
     private final OrgRoleMapper orgRoleMapper;
-    private final OrgPermissionMapper orgPermissionMapper;
     private final OrgRolePermissionMapper orgRolePermissionMapper;
     private final OrgMemberRoleMapper orgMemberRoleMapper;
     private final Clock clock;
+
+    public List<OrgPermissionItemBO> listAssignablePermissions() {
+        return Arrays.stream(OrgPermission.values())
+                .map(OrgRoleService::toPermissionItem)
+                .toList();
+    }
 
     public List<OrgRoleResultBO> listRoles(Long orgId) {
         List<OrgRole> roles = orgRoleMapper.listByOrgId(orgId);
@@ -49,24 +51,16 @@ public class OrgRoleService {
         }
         List<Long> roleIds = roles.stream().map(OrgRole::getId).toList();
         List<OrgRolePermission> bindings = orgRolePermissionMapper.listByRoleIds(roleIds);
-        Set<Long> permissionIds = bindings.stream()
-                .map(OrgRolePermission::getPermissionId)
-                .collect(Collectors.toSet());
-        Map<Long, OrgPermission> permissionMap = permissionIds.isEmpty()
-                ? Map.of()
-                : orgPermissionMapper.selectBatchIds(permissionIds).stream()
-                .collect(Collectors.toMap(OrgPermission::getId, Function.identity()));
-        Map<Long, List<OrgPermissionResultBO>> rolePermissionsMap = bindings.stream()
+        Map<Long, List<OrgPermissionItemBO>> rolePermissionsMap = bindings.stream()
                 .collect(Collectors.groupingBy(
                         OrgRolePermission::getRoleId,
                         Collectors.mapping(
-                                b -> permissionMap.get(b.getPermissionId()),
+                                b -> OrgPermission.findByCode(b.getPermissionCode()),
                                 Collectors.filtering(Objects::nonNull, Collectors.collectingAndThen(
                                         Collectors.toList(),
                                         list -> list.stream()
-                                                .sorted(Comparator.comparing(OrgPermission::getSortOrder, Comparator.nullsLast(Integer::compareTo))
-                                                        .thenComparing(OrgPermission::getId))
-                                                .map(p -> OrgPermissionService.toResult(p, null))
+                                                .sorted(Comparator.comparingInt(Enum::ordinal))
+                                                .map(OrgRoleService::toPermissionItem)
                                                 .toList())))));
         Map<Long, Long> memberCountMap = orgMemberRoleMapper.countActiveMembersByRoleIds(orgId, roleIds).stream()
                 .collect(Collectors.toMap(
@@ -92,7 +86,7 @@ public class OrgRoleService {
         if (orgRoleMapper.findByOrgIdAndName(params.orgId(), name) != null) {
             throw new AppException(ResultCode.OPERATION_FAIL, "角色名称已存在");
         }
-        List<OrgPermission> permissions = resolveValidEnabledPermissions(params.permissionIds());
+        List<OrgPermission> permissions = resolveValidPermissions(params.permissionCodes());
 
         LocalDateTime now = LocalDateTime.now(clock);
         OrgRole role = OrgRole.builder()
@@ -109,7 +103,7 @@ public class OrgRoleService {
                 role.getId(),
                 role.getName(),
                 role.getDescription(),
-                permissions.stream().map(p -> OrgPermissionService.toResult(p, null)).toList(),
+                permissions.stream().map(OrgRoleService::toPermissionItem).toList(),
                 0L,
                 role.getCreatedAt(),
                 role.getUpdatedAt());
@@ -127,7 +121,7 @@ public class OrgRoleService {
         if (duplicate != null && !duplicate.getId().equals(existing.getId())) {
             throw new AppException(ResultCode.OPERATION_FAIL, "角色名称已存在");
         }
-        List<OrgPermission> permissions = resolveValidEnabledPermissions(params.permissionIds());
+        List<OrgPermission> permissions = resolveValidPermissions(params.permissionCodes());
 
         LocalDateTime now = LocalDateTime.now(clock);
         existing.setName(name);
@@ -145,7 +139,7 @@ public class OrgRoleService {
                 existing.getId(),
                 existing.getName(),
                 existing.getDescription(),
-                permissions.stream().map(p -> OrgPermissionService.toResult(p, null)).toList(),
+                permissions.stream().map(OrgRoleService::toPermissionItem).toList(),
                 memberCountMap.getOrDefault(existing.getId(), 0L),
                 existing.getCreatedAt(),
                 existing.getUpdatedAt());
@@ -163,7 +157,7 @@ public class OrgRoleService {
     }
 
     /**
-     * 新建组织时自动创建默认「组织管理员」角色并绑定当前全部已启用权限。
+     * 新建组织时自动创建默认「组织管理员」角色并绑定全部内置权限。
      */
     @Transactional(rollbackFor = Exception.class)
     public OrgRole initializeDefaultAdminRole(Long orgId) {
@@ -180,25 +174,21 @@ public class OrgRoleService {
                 .updatedAt(now)
                 .build();
         orgRoleMapper.insert(role);
-
-        List<OrgPermission> enabledPermissions = orgPermissionMapper.listEnabledOrdered();
-        replaceRolePermissions(orgId, role.getId(), enabledPermissions, now);
+        replaceRolePermissions(orgId, role.getId(), Arrays.asList(OrgPermission.values()), now);
         return role;
     }
 
-    private List<OrgPermission> resolveValidEnabledPermissions(List<Long> rawIds) {
-        if (rawIds == null || rawIds.isEmpty()) {
+    private List<OrgPermission> resolveValidPermissions(List<String> rawCodes) {
+        if (rawCodes == null || rawCodes.isEmpty()) {
             return List.of();
         }
-        List<Long> distinctIds = new ArrayList<>(new LinkedHashSet<>(rawIds));
-        if (distinctIds.stream().anyMatch(Objects::isNull)) {
-            throw new AppException(ResultCode.PARAM_ERROR, "权限ID不能为空");
+        LinkedHashSet<OrgPermission> resolved = new LinkedHashSet<>();
+        for (String code : rawCodes) {
+            resolved.add(OrgPermission.fromCode(code));
         }
-        List<OrgPermission> found = orgPermissionMapper.listEnabledByIds(distinctIds);
-        if (found.size() != distinctIds.size()) {
-            throw new AppException(ResultCode.OPERATION_FAIL, "存在无效或已停用的权限");
-        }
-        return found;
+        return resolved.stream()
+                .sorted(Comparator.comparingInt(Enum::ordinal))
+                .toList();
     }
 
     private void replaceRolePermissions(Long orgId, Long roleId, List<OrgPermission> permissions, LocalDateTime now) {
@@ -207,7 +197,7 @@ public class OrgRoleService {
             orgRolePermissionMapper.insert(OrgRolePermission.builder()
                     .orgId(orgId)
                     .roleId(roleId)
-                    .permissionId(permission.getId())
+                    .permissionCode(permission.getCode())
                     .createdAt(now)
                     .build());
         }
@@ -233,5 +223,13 @@ public class OrgRoleService {
             throw new AppException(ResultCode.PARAM_ERROR, "角色说明长度不能超过200个字符");
         }
         return trimmed;
+    }
+
+    private static OrgPermissionItemBO toPermissionItem(OrgPermission permission) {
+        return new OrgPermissionItemBO(
+                permission.getCode(),
+                permission.getName(),
+                permission.getGroupName(),
+                permission.getDescription());
     }
 }

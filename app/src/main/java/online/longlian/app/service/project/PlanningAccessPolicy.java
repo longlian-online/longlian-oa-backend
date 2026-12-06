@@ -1,6 +1,7 @@
 package online.longlian.app.service.project;
 
 import lombok.RequiredArgsConstructor;
+import online.longlian.app.common.enumeration.OrgPermission;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.mapper.ProjectMapper;
@@ -28,7 +29,7 @@ public class PlanningAccessPolicy {
         if (leaderId != null && Objects.equals(leaderId, userId)) {
             return true;
         }
-        return orgRbacService.hasPermission(orgId, userId, OrgRbacService.PERM_PLANNING_OVERRIDE);
+        return orgRbacService.hasPermission(orgId, userId, OrgPermission.PLANNING_OVERRIDE);
     }
 
     public boolean isManager(Project project, Long userId) {

@@ -294,7 +294,7 @@ class TaskInstanceServiceTest {
     @Test
     void shouldAssignPendingTaskByOrgAdminWithoutBecomingCreator() {
         TaskInstanceAssignParamsBO params = prepareAssign(99L);
-        when(orgRbacService.hasPermission(10L, 99L, online.longlian.app.service.rbac.OrgRbacService.PERM_PLANNING_OVERRIDE)).thenReturn(true);
+        when(orgRbacService.hasPermission(10L, 99L, online.longlian.app.common.enumeration.OrgPermission.PLANNING_OVERRIDE)).thenReturn(true);
         when(projectService.addToWorkshop(any())).thenReturn(new ProjectWorkshopAddResultBO(false));
 
         service.assignTask(params);

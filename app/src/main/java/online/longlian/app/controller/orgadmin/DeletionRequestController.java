@@ -18,6 +18,7 @@ import online.longlian.app.pojo.vo.orgadmin.DeletionRequestInfoVO;
 import online.longlian.app.usecase.deletion.DeletionRequestService;
 import org.springframework.beans.BeanUtils;
 import online.longlian.app.common.annotation.RequireOrgPermission;
+import online.longlian.app.common.enumeration.OrgPermission;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -32,7 +33,7 @@ import java.util.List;
 @RequestMapping("/orgadmin/deletion-requests")
 @RestController
 @RequiredArgsConstructor
-@RequireOrgPermission("org:deletion-requests")
+@RequireOrgPermission(OrgPermission.DELETION_REQUESTS)
 public class DeletionRequestController {
 
     private final DeletionRequestService deletionRequestService;

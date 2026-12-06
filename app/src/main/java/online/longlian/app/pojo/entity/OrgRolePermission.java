@@ -29,8 +29,8 @@ public class OrgRolePermission implements Serializable {
     @TableField("role_id")
     private Long roleId;
 
-    @TableField("permission_id")
-    private Long permissionId;
+    @TableField("permission_code")
+    private String permissionCode;
 
     @TableField("created_at")
     private LocalDateTime createdAt;

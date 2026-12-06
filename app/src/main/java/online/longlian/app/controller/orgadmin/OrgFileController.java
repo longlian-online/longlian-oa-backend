@@ -30,6 +30,7 @@ import online.longlian.app.usecase.orgfile.OrgFileService;
 import online.longlian.common.enumeration.OrgFileView;
 import org.springframework.beans.BeanUtils;
 import online.longlian.app.common.annotation.RequireOrgPermission;
+import online.longlian.app.common.enumeration.OrgPermission;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -45,7 +46,7 @@ import java.util.List;
 @RequestMapping("/orgadmin/files")
 @RestController
 @RequiredArgsConstructor
-@RequireOrgPermission("org:files")
+@RequireOrgPermission(OrgPermission.FILES)
 public class OrgFileController {
 
     private final OrgFileService orgFileService;

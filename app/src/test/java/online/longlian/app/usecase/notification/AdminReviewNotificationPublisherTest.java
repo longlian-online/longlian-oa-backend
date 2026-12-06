@@ -1,5 +1,6 @@
 package online.longlian.app.usecase.notification;
 
+import online.longlian.app.common.enumeration.OrgPermission;
 import online.longlian.app.pojo.bo.notification.NotificationBatchCreateParamsBO;
 import online.longlian.app.service.organization.OrganizationMembershipService;
 import online.longlian.app.service.rbac.OrgRbacService;
@@ -40,7 +41,7 @@ class AdminReviewNotificationPublisherTest {
     void shouldRouteJoinApplicationToApplicationReviewers() {
         AdminReviewNotificationPublisher publisher = new AdminReviewNotificationPublisher(
                 organizationMembershipService, orgRbacService, inboxNotificationService);
-        when(orgRbacService.listEnabledMemberUserIdsWithPermission(10L, OrgRbacService.PERM_APPLICATIONS))
+        when(orgRbacService.listEnabledMemberUserIdsWithPermission(10L, OrgPermission.APPLICATIONS))
                 .thenReturn(List.of(1L, 3L));
 
         LocalDateTime now = LocalDateTime.of(2026, 12, 6, 6, 0);
@@ -55,7 +56,7 @@ class AdminReviewNotificationPublisherTest {
     void shouldRouteDeletionRequestToDeletionReviewers() {
         AdminReviewNotificationPublisher publisher = new AdminReviewNotificationPublisher(
                 organizationMembershipService, orgRbacService, inboxNotificationService);
-        when(orgRbacService.listEnabledMemberUserIdsWithPermission(10L, OrgRbacService.PERM_DELETION_REQUESTS))
+        when(orgRbacService.listEnabledMemberUserIdsWithPermission(10L, OrgPermission.DELETION_REQUESTS))
                 .thenReturn(List.of(1L, 4L));
 
         LocalDateTime now = LocalDateTime.of(2026, 12, 6, 6, 0);

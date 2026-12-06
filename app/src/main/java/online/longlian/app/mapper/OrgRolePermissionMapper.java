@@ -4,16 +4,12 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import online.longlian.app.pojo.entity.OrgRolePermission;
 import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
 
 import java.util.Collection;
 import java.util.List;
 
 @Mapper
 public interface OrgRolePermissionMapper extends BaseMapper<OrgRolePermission> {
-
-    record PermissionUsageCount(Long permissionId, Long roleCount) {
-    }
 
     default List<OrgRolePermission> listByRoleIds(Collection<Long> roleIds) {
         if (roleIds == null || roleIds.isEmpty()) {
@@ -27,8 +23,4 @@ public interface OrgRolePermissionMapper extends BaseMapper<OrgRolePermission> {
         return delete(new LambdaQueryWrapper<OrgRolePermission>()
                 .eq(OrgRolePermission::getRoleId, roleId));
     }
-
-    long countActiveRolesByPermissionId(@Param("permissionId") Long permissionId);
-
-    List<PermissionUsageCount> countActiveRolesByPermissionIds(@Param("permissionIds") Collection<Long> permissionIds);
 }

@@ -18,9 +18,8 @@ import static org.hamcrest.Matchers.hasSize;
 class OrgRbacApiTest extends BaseApiTest {
 
     @Test
-    @DisplayName("多角色权限取并集，未授权页面被拦截，平台停用权限对全员含所有者生效")
-    void shouldEnforceMultiRolePermissionsAndPlatformDisable() {
-        String sysAdminToken = createRootAdmin();
+    @DisplayName("多角色权限取并集，未授权页面被拦截，角色管理仅组织所有者可用")
+    void shouldEnforceMultiRolePermissionsAndOwnerBoundary() {
         createUserWithOrganization(1L, "owner", "123456", "owner@example.com", 1L, 10L, "ORG_OWNER");
         createTestUser(2L, "staff", "123456", "staff@example.com");
         createOrganizationMember(2L, 10L, 2L, "ORG_USER");
@@ -44,7 +43,7 @@ class OrgRbacApiTest extends BaseApiTest {
                 .body("data", hasSize(14));
 
         Response emptyRole = authRequest(ownerToken, 10L)
-                .body(Map.of("name", "空角色", "permissionIds", List.of()))
+                .body(Map.of("name", "空角色", "permissionCodes", List.of()))
                 .post("/orgadmin/roles");
         assertSuccess(emptyRole);
         long emptyRoleId = Long.parseLong(emptyRole.jsonPath().getString("data.id"));
@@ -55,13 +54,13 @@ class OrgRbacApiTest extends BaseApiTest {
                 .delete("/orgadmin/roles/" + emptyRoleId));
 
         Response roleA = authRequest(ownerToken, 10L)
-                .body(Map.of("name", "企划管", "description", "管理企划", "permissionIds", List.of(1L)))
+                .body(Map.of("name", "企划管", "description", "管理企划", "permissionCodes", List.of("org:projects")))
                 .post("/orgadmin/roles");
         assertSuccess(roleA);
         long roleAId = Long.parseLong(roleA.jsonPath().getString("data.id"));
 
         Response roleB = authRequest(ownerToken, 10L)
-                .body(Map.of("name", "文件管", "description", "管理文件", "permissionIds", List.of(2L)))
+                .body(Map.of("name", "文件管", "description", "管理文件", "permissionCodes", List.of("org:files")))
                 .post("/orgadmin/roles");
         assertSuccess(roleB);
         long roleBId = Long.parseLong(roleB.jsonPath().getString("data.id"));
@@ -100,18 +99,6 @@ class OrgRbacApiTest extends BaseApiTest {
         assertError(authRequest(staffToken, 10L)
                 .body(Map.of("roleIds", List.of()))
                 .put("/orgadmin/members/2/roles"), ResultCode.UNAUTHORIZED_OPERATION);
-
-        // 7. 系统管理端停用 org:projects 后，角色持有者和 ORG_OWNER 均被拦截
-        assertSuccess(userRequest(sysAdminToken)
-                .body(Map.of("status", "DISABLED"))
-                .patch("/admin/org-permissions/1/status"));
-
-        assertError(authRequest(staffToken, 10L)
-                .body(Map.of("pageNum", 1, "pageSize", 10))
-                .post("/orgadmin/projects"), ResultCode.UNAUTHORIZED_OPERATION);
-        assertError(authRequest(ownerToken, 10L)
-                .body(Map.of("pageNum", 1, "pageSize", 10))
-                .post("/orgadmin/projects"), ResultCode.UNAUTHORIZED_OPERATION);
     }
 
     @Test
@@ -126,14 +113,14 @@ class OrgRbacApiTest extends BaseApiTest {
         String tokenB = loginAs("ownerB", "123456");
 
         Response roleA = authRequest(tokenA, 10L)
-                .body(Map.of("name", "A组织角色", "permissionIds", List.of(1L)))
+                .body(Map.of("name", "A组织角色", "permissionCodes", List.of("org:projects")))
                 .post("/orgadmin/roles");
         assertSuccess(roleA);
         long roleAId = Long.parseLong(roleA.jsonPath().getString("data.id"));
 
         // 组织 B 所有者无法修改、删除或分配组织 A 的角色
         assertError(authRequest(tokenB, 20L)
-                .body(Map.of("name", "篡改", "permissionIds", List.of(1L)))
+                .body(Map.of("name", "篡改", "permissionCodes", List.of("org:projects")))
                 .put("/orgadmin/roles/" + roleAId), ResultCode.DATA_NOT_EXIT);
         assertError(authRequest(tokenB, 20L)
                 .delete("/orgadmin/roles/" + roleAId), ResultCode.DATA_NOT_EXIT);
@@ -143,7 +130,7 @@ class OrgRbacApiTest extends BaseApiTest {
 
         // 组织 A 所有者可正常更新和删除自己的角色
         assertSuccess(authRequest(tokenA, 10L)
-                .body(Map.of("name", "A组织角色已更新", "permissionIds", List.of(1L, 2L)))
+                .body(Map.of("name", "A组织角色已更新", "permissionCodes", List.of("org:projects", "org:files")))
                 .put("/orgadmin/roles/" + roleAId))
                 .body("data.name", equalTo("A组织角色已更新"))
                 .body("data.permissions.code", hasItem("org:files"));

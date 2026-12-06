@@ -20,6 +20,6 @@ public class OrgRoleSaveDTO {
     @Schema(description = "角色说明")
     private String description;
 
-    @Schema(description = "绑定的权限ID列表")
-    private List<Long> permissionIds;
+    @Schema(description = "绑定的权限编码列表")
+    private List<String> permissionCodes;
 }

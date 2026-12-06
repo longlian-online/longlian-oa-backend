@@ -728,7 +728,7 @@ class ProjectServiceTest {
     @Test
     void deleteProject_orgAdmin_softDeletesWithoutBecomingCreator() {
         when(projectMapper.selectById(100L)).thenReturn(enabledProject(3L));
-        when(orgRbacService.hasPermission(1L, 2L, online.longlian.app.service.rbac.OrgRbacService.PERM_PLANNING_OVERRIDE)).thenReturn(true);
+        when(orgRbacService.hasPermission(1L, 2L, online.longlian.app.common.enumeration.OrgPermission.PLANNING_OVERRIDE)).thenReturn(true);
 
         service.deleteProject(deleteParams(2L));
 
@@ -739,7 +739,7 @@ class ProjectServiceTest {
     @Test
     void deleteProject_orgAdminStillSubmitsReviewWhenItemsExist() {
         when(projectMapper.selectById(100L)).thenReturn(enabledProject(3L));
-        when(orgRbacService.hasPermission(1L, 2L, online.longlian.app.service.rbac.OrgRbacService.PERM_PLANNING_OVERRIDE)).thenReturn(true);
+        when(orgRbacService.hasPermission(1L, 2L, online.longlian.app.common.enumeration.OrgPermission.PLANNING_OVERRIDE)).thenReturn(true);
         when(itemMapper.selectCount(any())).thenReturn(1L);
 
         assertThatThrownBy(() -> service.deleteProject(deleteParams(2L)))
@@ -751,7 +751,7 @@ class ProjectServiceTest {
     @Test
     void getProjectDetail_orgAdminCanManageWithoutBeingCreator() {
         when(projectMapper.selectById(100L)).thenReturn(enabledProject(3L));
-        when(orgRbacService.hasPermission(1L, 2L, online.longlian.app.service.rbac.OrgRbacService.PERM_PLANNING_OVERRIDE)).thenReturn(true);
+        when(orgRbacService.hasPermission(1L, 2L, online.longlian.app.common.enumeration.OrgPermission.PLANNING_OVERRIDE)).thenReturn(true);
         when(projectProgressHandler.computeProgress(100L)).thenReturn(ProjectProgressBO.builder()
                 .progressPercent(0).claimedTaskCount(0).pendingTaskCount(0).build());
         when(projectWorkshopMapper.selectCount(any())).thenReturn(0L);
@@ -886,7 +886,7 @@ class ProjectServiceTest {
     @Test
     void transferLeader_byOrgAdmin_updatesLeaderAndAddsToWorkshop() {
         when(projectMapper.selectByIdForUpdate(100L)).thenReturn(enabledProject(2L));
-        when(orgRbacService.hasPermission(1L, 9L, online.longlian.app.service.rbac.OrgRbacService.PERM_PLANNING_OVERRIDE)).thenReturn(true);
+        when(orgRbacService.hasPermission(1L, 9L, online.longlian.app.common.enumeration.OrgPermission.PLANNING_OVERRIDE)).thenReturn(true);
 
         service.transferLeader(ProjectTransferLeaderParamsBO.builder()
                 .projectId(100L).orgId(1L).operatorId(9L).newLeaderId(5L).build());
@@ -900,7 +900,7 @@ class ProjectServiceTest {
     @Test
     void transferLeader_byOrgAdminToSelf_skipsSelfNotification() {
         when(projectMapper.selectByIdForUpdate(100L)).thenReturn(enabledProject(2L));
-        when(orgRbacService.hasPermission(1L, 9L, online.longlian.app.service.rbac.OrgRbacService.PERM_PLANNING_OVERRIDE)).thenReturn(true);
+        when(orgRbacService.hasPermission(1L, 9L, online.longlian.app.common.enumeration.OrgPermission.PLANNING_OVERRIDE)).thenReturn(true);
 
         service.transferLeader(ProjectTransferLeaderParamsBO.builder()
                 .projectId(100L).orgId(1L).operatorId(9L).newLeaderId(9L).build());

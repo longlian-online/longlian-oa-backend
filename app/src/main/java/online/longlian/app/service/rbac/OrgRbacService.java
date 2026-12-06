@@ -2,10 +2,10 @@ package online.longlian.app.service.rbac;
 
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.constants.InviteConstants;
+import online.longlian.app.common.enumeration.OrgPermission;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.mapper.OrgMemberRoleMapper;
-import online.longlian.app.mapper.OrgPermissionMapper;
 import online.longlian.app.mapper.OrgRoleMapper;
 import online.longlian.app.mapper.OrganizationMapper;
 import online.longlian.app.mapper.OrganizationMemberMapper;
@@ -36,11 +36,6 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class OrgRbacService {
 
-    public static final String PERM_PLANNING_OVERRIDE = "org:planning-override";
-    public static final String PERM_APPLICATIONS = "org:applications";
-    public static final String PERM_DELETION_REQUESTS = "org:deletion-requests";
-
-    private final OrgPermissionMapper orgPermissionMapper;
     private final OrgRoleMapper orgRoleMapper;
     private final OrgMemberRoleMapper orgMemberRoleMapper;
     private final OrganizationMapper organizationMapper;
@@ -51,18 +46,19 @@ public class OrgRbacService {
         return member != null && InviteConstants.ROLE_ORG_OWNER.equals(member.getOrgRole());
     }
 
-    public boolean hasAnyPermission(Long orgId, OrganizationMember member, Collection<String> codes) {
-        if (orgId == null || member == null || codes == null || codes.isEmpty()) {
+    public boolean hasAnyPermission(Long orgId, OrganizationMember member, Collection<OrgPermission> permissions) {
+        if (orgId == null || member == null || permissions == null || permissions.isEmpty()) {
             return false;
         }
         if (isOwner(member)) {
-            return orgPermissionMapper.existsEnabledByCodes(codes);
+            return true;
         }
+        List<String> codes = permissions.stream().map(OrgPermission::getCode).toList();
         return orgMemberRoleMapper.countMatchingEnabledPermissionsForMember(orgId, member.getId(), codes) > 0;
     }
 
-    public boolean hasPermission(Long orgId, Long userId, String code) {
-        if (orgId == null || orgId <= 0 || userId == null || code == null || code.isBlank()) {
+    public boolean hasPermission(Long orgId, Long userId, OrgPermission permission) {
+        if (orgId == null || orgId <= 0 || userId == null || permission == null) {
             return false;
         }
         Organization organization = organizationMapper.selectById(orgId);
@@ -73,7 +69,7 @@ public class OrgRbacService {
         if (member == null) {
             return false;
         }
-        return hasAnyPermission(orgId, member, List.of(code));
+        return hasAnyPermission(orgId, member, List.of(permission));
     }
 
     public List<String> resolveEffectivePermissions(Long orgId, OrganizationMember member) {
@@ -81,20 +77,22 @@ public class OrgRbacService {
             return List.of();
         }
         if (isOwner(member)) {
-            return orgPermissionMapper.listEnabledCodes();
+            return OrgPermission.allCodes();
         }
-        return orgMemberRoleMapper.selectEnabledPermissionCodesByMemberId(orgId, member.getId());
+        return orgMemberRoleMapper.selectEnabledPermissionCodesByMemberId(orgId, member.getId()).stream()
+                .map(OrgPermission::findByCode)
+                .filter(Objects::nonNull)
+                .sorted(Comparator.comparingInt(Enum::ordinal))
+                .map(OrgPermission::getCode)
+                .toList();
     }
 
-    public List<Long> listEnabledMemberUserIdsWithPermission(Long orgId, String code) {
-        if (orgId == null || code == null || code.isBlank()) {
-            return List.of();
-        }
-        if (!orgPermissionMapper.existsEnabledByCodes(List.of(code))) {
+    public List<Long> listEnabledMemberUserIdsWithPermission(Long orgId, OrgPermission permission) {
+        if (orgId == null || permission == null) {
             return List.of();
         }
         Set<Long> userIds = new TreeSet<>(organizationMemberMapper.listEnabledOwnerUserIds(orgId));
-        userIds.addAll(orgMemberRoleMapper.selectEnabledMemberUserIdsByPermissionCode(orgId, code));
+        userIds.addAll(orgMemberRoleMapper.selectEnabledMemberUserIdsByPermissionCode(orgId, permission.getCode()));
         return List.copyOf(userIds);
     }
 

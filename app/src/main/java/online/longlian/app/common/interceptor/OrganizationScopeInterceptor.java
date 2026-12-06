@@ -10,6 +10,7 @@ import online.longlian.app.common.annotation.RequireOrgPermission;
 import online.longlian.app.common.annotation.UserSession;
 import online.longlian.app.common.annotation.UserSessionDeclarations;
 import online.longlian.app.common.constants.CommonConstants;
+import online.longlian.app.common.enumeration.OrgPermission;
 import online.longlian.app.common.enumeration.OrganizationDeclaration;
 import online.longlian.app.common.enumeration.OrganizationRole;
 import online.longlian.app.common.exception.AppException;
@@ -182,18 +183,18 @@ public class OrganizationScopeInterceptor implements HandlerInterceptor {
         response.getWriter().write(objectMapper.writeValueAsString(result));
     }
 
-    private record AuthRequirement(boolean ownerOnly, List<String> permissions) {
+    private record AuthRequirement(boolean ownerOnly, List<OrgPermission> permissions) {
         private static final AuthRequirement NONE = new AuthRequirement(false, List.of());
 
         private static AuthRequirement forOwner() {
             return new AuthRequirement(true, List.of());
         }
 
-        private static AuthRequirement permissions(String[] codes) {
-            if (codes == null || codes.length == 0) {
+        private static AuthRequirement permissions(OrgPermission[] permissions) {
+            if (permissions == null || permissions.length == 0) {
                 throw new AppException(ResultCode.OPERATION_FAIL, "权限声明不能为空");
             }
-            return new AuthRequirement(false, Arrays.asList(codes));
+            return new AuthRequirement(false, Arrays.asList(permissions));
         }
 
         private boolean requiresAuthorization() {
