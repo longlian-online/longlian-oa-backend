@@ -54,10 +54,12 @@ class OpenApiExportApiTest extends BaseApiTest {
         assertThat(body)
                 .contains("/open/v1/me")
                 .contains("/open/v1/my-submissions")
+                .contains("/open/v1/task-templates")
                 .contains("X-Idempotency-Key")
                 .contains("OpenTaskClaimVO")
                 .contains("OpenTaskSubmitVO")
                 .contains("OpenFileCreateVO")
+                .contains("OpenResourceCreatedVO")
                 .contains("XApiKey")
                 .doesNotContain("\"Authorization\"");
 

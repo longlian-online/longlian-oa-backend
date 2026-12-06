@@ -208,9 +208,15 @@ public class ItemService {
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public void createProjectItem(ItemCreateParamsBO params) {
+    public Long createProjectItem(ItemCreateParamsBO params) {
         lockProjectCreator(params.getProjectId(), params.getCreatorId(), params.getOrgId());
-        itemTaskFlowInitializer.initializeForItem(params, now -> insertItem(params, now));
+        java.util.concurrent.atomic.AtomicReference<Long> createdId = new java.util.concurrent.atomic.AtomicReference<>();
+        itemTaskFlowInitializer.initializeForItem(params, now -> {
+            Item created = insertItem(params, now);
+            createdId.set(created.getId());
+            return created;
+        });
+        return createdId.get();
     }
 
     @Transactional(rollbackFor = Exception.class)

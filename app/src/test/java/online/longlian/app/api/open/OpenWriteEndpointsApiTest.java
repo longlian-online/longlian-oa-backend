@@ -307,4 +307,85 @@ public class OpenWriteEndpointsApiTest extends BaseApiTest {
         assertThat(instanceStatus(1L)).isEqualTo(2);
         assertThat(instanceRevision(1L)).isEqualTo(1);
     }
+
+    /** 查询流程模板 → 上传封面 → 新建企划 → 新建项目完整闭环，验证幂等重放与字符串 ID。 */
+    @Test
+    void shouldCreateProjectAndItemWithIdempotencyAndTaskTemplates() {
+        jdbcTemplate.update(
+                "INSERT INTO task_template (id, org_id, name, scope, owner_user_id, creator_id) "
+                        + "VALUES (10, ?, '标准漫画流程', 1, 0, ?)", ORG_ID, USER_ID);
+        jdbcTemplate.update(
+                "INSERT INTO task_template_node (id, task_template_id, base_task_id, sort, parallel_sort) "
+                        + "VALUES (10, 10, 1, 1, 1)");
+
+        // 1. 查询可用流程模板
+        given().header("X-Api-Key", apiKey).get("/open/v1/task-templates").then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data[0].id", equalTo("10"))
+                .body("data[0].name", equalTo("标准漫画流程"))
+                .body("data[0].nodes[0].baseTaskId", equalTo("1"));
+
+        // 2. 创建封面上传资源（cover 业务类型）
+        Map<String, Object> coverBody = new HashMap<>();
+        coverBody.put("fileName", "cover.png");
+        coverBody.put("fileExt", "png");
+        coverBody.put("fileSize", 1024L);
+        coverBody.put("fileMime", "image/png");
+        coverBody.put("bizType", "cover");
+        Response uploadResp = openPost(apiKey, UUID.randomUUID().toString(), "/open/v1/files", coverBody);
+        uploadResp.then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.fileId", notNullValue());
+        String coverFileId = uploadResp.jsonPath().getString("data.fileId");
+
+        // 3. 新建企划 + 同幂等键重放返回相同 ID
+        String projectIdemKey = UUID.randomUUID().toString();
+        Map<String, Object> projectBody = new HashMap<>();
+        projectBody.put("title", "开放新建企划");
+        projectBody.put("alias", "OpenProject");
+        projectBody.put("typeId", 1L);
+        projectBody.put("coverFileId", coverFileId);
+        projectBody.put("description", "自动化创建");
+
+        Response projFirst = openPost(apiKey, projectIdemKey, "/open/v1/projects", projectBody);
+        projFirst.then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.id", notNullValue());
+        String createdProjectId = projFirst.jsonPath().getString("data.id");
+
+        Response projReplay = openPost(apiKey, projectIdemKey, "/open/v1/projects", projectBody);
+        projReplay.then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.id", equalTo(createdProjectId));
+
+        // 4. 在新建企划下新建项目 + 同幂等键重放返回相同 ID
+        String itemIdemKey = UUID.randomUUID().toString();
+        Map<String, Object> itemBody = new HashMap<>();
+        itemBody.put("title", "第 1 话");
+        itemBody.put("taskTemplateId", 10L);
+        itemBody.put("nodes", java.util.List.of(Map.of(
+                "baseTaskId", 1L,
+                "sort", 1,
+                "parallelSort", 1,
+                "name", "接取任务")));
+
+        Response itemFirst = openPost(
+                apiKey, itemIdemKey, "/open/v1/projects/" + createdProjectId + "/items", itemBody);
+        itemFirst.then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.id", notNullValue());
+        String createdItemId = itemFirst.jsonPath().getString("data.id");
+
+        Response itemReplay = openPost(
+                apiKey, itemIdemKey, "/open/v1/projects/" + createdProjectId + "/items", itemBody);
+        itemReplay.then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.id", equalTo(createdItemId));
+    }
 }

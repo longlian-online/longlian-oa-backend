@@ -39,9 +39,9 @@ public class OpenFileController {
     private final OpenFileService openFileService;
 
     @Operation(summary = "创建上传资源，返回预签名直传地址",
-            description = "业务类型仅支持 task_submit；大小上限与类型校验同站内；"
-                    + "拿到 uploadUrl 后直接向存储服务 PUT 文件内容（不走密钥），"
-                    + "完成后将 fileId 传给提交接口的文件字段",
+            description = "业务类型支持 task_submit（任务提交附件）、cover（企划封面）、thumbnail（企划缩略图）；"
+                    + "大小上限与类型校验同站内；拿到 uploadUrl 后直接向存储服务 PUT 文件内容（不走密钥），"
+                    + "完成后将 fileId 传给对应业务接口",
             parameters = @Parameter(name = "X-Idempotency-Key", in = ParameterIn.HEADER, required = true,
                     description = "调用方生成的幂等键（最长 64 字符），同键重发回放首次结果"))
     @ApiResponse(responseCode = "200", description = "成功，Result.data 为上传资源响应",
