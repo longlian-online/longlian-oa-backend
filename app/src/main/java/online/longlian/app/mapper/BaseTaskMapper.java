@@ -22,9 +22,6 @@ import online.longlian.app.pojo.bo.workflow.basetask.PlazaTaskTypeOptionResultBO
 public interface BaseTaskMapper extends BaseMapper<BaseTask> {
 
     default List<BaseTask> listEnabledByOrgAndIds(Long orgId, Collection<Long> taskIds) {
-        if (taskIds == null || taskIds.isEmpty()) {
-            return List.of();
-        }
         return selectList(new LambdaQueryWrapper<BaseTask>()
                 .eq(BaseTask::getOrgId, orgId)
                 .eq(BaseTask::getStatus, Status.ENABLED)

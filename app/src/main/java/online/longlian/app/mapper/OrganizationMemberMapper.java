@@ -32,9 +32,6 @@ public interface OrganizationMemberMapper extends BaseMapper<OrganizationMember>
     }
 
     default Set<Long> findEnabledUserIdsInOrg(Long orgId, Collection<Long> userIds) {
-        if (userIds == null || userIds.isEmpty()) {
-            return Set.of();
-        }
         return selectList(new LambdaQueryWrapper<OrganizationMember>()
                         .select(OrganizationMember::getUserId)
                         .eq(OrganizationMember::getOrgId, orgId)
