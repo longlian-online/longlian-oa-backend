@@ -93,8 +93,8 @@ public class AdminReviewNotificationApiTest extends BaseApiTest {
                 .statusCode(200)
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()));
 
-        assertThat(recipients(5)).containsExactly(1L, 2L);
-        assertThat(outboxCount()).isEqualTo(2);
+        assertThat(recipients(5)).containsExactly(1L);
+        assertThat(outboxCount()).isEqualTo(1);
         authRequest(loginAs("owner", "123456"), 1L)
                 .get("/app/notifications")
                 .then()

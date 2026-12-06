@@ -424,7 +424,32 @@ class ItemServiceTest {
         ArgumentCaptor<NotificationBatchCreateParamsBO> notifications =
                 ArgumentCaptor.forClass(NotificationBatchCreateParamsBO.class);
         verify(inboxNotificationService).createBatch(notifications.capture());
+        assertThat(notifications.getValue().getActorUserId()).isEqualTo(1L);
         assertThat(notifications.getValue().getNotifications()).hasSize(2);
+    }
+
+    @Test
+    void createProjectItem_draftSkipsNotificationWhenPreAssigningToCreator() {
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), TaskTemplate.class);
+        when(taskTemplateMapper.selectById(1L)).thenReturn(
+                TaskTemplate.builder().id(1L).name("模板").status(Status.ENABLED)
+                        .scope(TaskTemplateScope.ORGANIZATION).orgId(1L).build());
+        when(taskTemplateNodeMapper.selectList(any())).thenReturn(List.of(
+                TaskTemplateNode.builder().id(11L).baseTaskId(22L).sort(1).parallelSort(1).build()));
+        when(baseTaskMapper.selectList(any())).thenReturn(List.of(
+                BaseTask.builder().id(22L).orgId(1L).name("翻译").status(Status.ENABLED).metaSchema("[]").build()));
+        when(taskInstanceMapper.insert(any(TaskInstance.class))).thenAnswer(invocation -> {
+            invocation.<TaskInstance>getArgument(0).setId(701L);
+            return 1;
+        });
+
+        service.createProjectItem(ItemCreateParamsBO.builder()
+                .projectId(1L).orgId(1L).creatorId(1L).taskTemplateId(1L).title("项目")
+                .nodes(List.of(node(22L, 1, 1, "翻译", 1L)))
+                .build());
+
+        verify(projectService, times(1)).addToWorkshop(any(ProjectWorkshopAddParamsBO.class));
+        verifyNoInteractions(inboxNotificationService);
     }
 
     @Test
