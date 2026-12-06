@@ -152,8 +152,8 @@ public class TaskHandoverNoteApiTest extends BaseApiTest {
         jdbcTemplate.update(
                 "INSERT INTO project_type (id, org_id, name, status, creator_id) VALUES (1, 1, '类型', 1, 1)");
         jdbcTemplate.update(
-                "INSERT INTO project (id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id) "
-                        + "VALUES (1, 1, 1, '企划', 'alias', '{}', 0, '描述', 1, 1)");
+                "INSERT INTO project (id, org_id, type_id, title, alias, metadata, cover_file_id, description, status, creator_id, leader_id) "
+                        + "VALUES (1, 1, 1, '企划', 'alias', '{}', 0, '描述', 1, 1, 1)");
         jdbcTemplate.update(
                 "INSERT INTO item (id, project_id, title, task_template_id, creator_id) VALUES (1, 1, '项目', 0, 1)");
         jdbcTemplate.update(
