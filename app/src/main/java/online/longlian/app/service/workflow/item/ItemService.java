@@ -106,6 +106,12 @@ public class ItemService {
                 .orderByAsc(Item::getUpdatedAt)
                 .orderByAsc(Item::getId)
                 .last("LIMIT " + (params.limit() + 1));
+        if (params.keyword() != null && !params.keyword().isBlank()) {
+            wrapper.like(Item::getTitle, params.keyword().trim());
+        }
+        if (params.status() != null) {
+            wrapper.eq(Item::getStatus, params.status());
+        }
         if (params.updatedSince() != null) {
             wrapper.ge(Item::getUpdatedAt, params.updatedSince());
         }

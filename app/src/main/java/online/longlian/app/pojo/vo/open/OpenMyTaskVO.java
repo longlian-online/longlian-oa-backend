@@ -2,6 +2,7 @@ package online.longlian.app.pojo.vo.open;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
+import online.longlian.app.common.annotation.JsonLongIdString;
 import online.longlian.app.common.enumeration.MyTaskBucket;
 import online.longlian.common.enumeration.TaskInstanceStatus;
 
@@ -14,19 +15,22 @@ import java.time.LocalDateTime;
 @Schema(description = "开放接口我的待办")
 public class OpenMyTaskVO {
 
-    @Schema(description = "任务实例ID")
+    @JsonLongIdString
+    @Schema(type = "string", description = "任务实例ID")
     private Long taskInstanceId;
 
     @Schema(description = "任务节点名")
     private String nodeName;
 
-    @Schema(description = "所属项目ID")
+    @JsonLongIdString
+    @Schema(type = "string", description = "所属项目ID")
     private Long itemId;
 
     @Schema(description = "所属项目标题")
     private String itemTitle;
 
-    @Schema(description = "所属企划ID")
+    @JsonLongIdString
+    @Schema(type = "string", description = "所属企划ID")
     private Long projectId;
 
     @Schema(description = "所属企划标题")

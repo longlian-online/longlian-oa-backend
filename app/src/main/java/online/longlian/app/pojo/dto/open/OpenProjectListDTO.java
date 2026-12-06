@@ -3,11 +3,25 @@ package online.longlian.app.pojo.dto.open;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
+import online.longlian.common.enumeration.ProjectStatus;
 
 @Data
 @Schema(description = "企划游标列表请求")
 public class OpenProjectListDTO {
+
+    @Size(max = 100, message = "搜索关键词长度不能超过100")
+    @Schema(description = "搜索关键词（匹配企划标题或别名）")
+    private String keyword;
+
+    @Schema(description = "企划状态筛选：IN_PROGRESS-进行中，COMPLETED-已完成，ARCHIVED-已归档")
+    private ProjectStatus status;
+
+    @Positive(message = "企划类型ID必须为正整数")
+    @Schema(type = "string", description = "企划类型ID筛选")
+    private Long typeId;
 
     @Schema(description = "每页数量，默认 50，上限 200")
     @Min(1)

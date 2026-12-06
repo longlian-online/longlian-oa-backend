@@ -2,6 +2,7 @@ package online.longlian.app.pojo.vo.open;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
+import online.longlian.app.common.annotation.JsonLongIdString;
 
 import java.time.LocalDateTime;
 
@@ -12,10 +13,12 @@ import java.time.LocalDateTime;
 @Schema(description = "开放接口缺人任务")
 public class OpenPlazaTaskVO {
 
-    @Schema(description = "任务实例ID")
+    @JsonLongIdString
+    @Schema(type = "string", description = "任务实例ID")
     private Long instanceId;
 
-    @Schema(description = "所属项目ID")
+    @JsonLongIdString
+    @Schema(type = "string", description = "所属项目ID")
     private Long itemId;
 
     @Schema(description = "所属项目标题")

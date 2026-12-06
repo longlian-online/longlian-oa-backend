@@ -42,7 +42,7 @@ public class OpenItemFlowController {
         ItemTaskFlowResultBO bo = itemTaskFlowService.getItemTaskFlow(itemId, principal.orgId());
         OpenItemFlowVO vo = new OpenItemFlowVO();
         vo.setItemTitle(bo.getItemTitle());
-        vo.setStatus(bo.getStatus() == null ? null : bo.getStatus().getDesc());
+        vo.setStatus(bo.getStatus());
         vo.setCompletedAt(bo.getCompletedAt());
         vo.setHasSubmissionRecord(bo.getHasSubmissionRecord());
         vo.setNodes(bo.getNodes() == null ? List.of() : bo.getNodes().stream().map(this::toNodeVO).toList());
@@ -59,8 +59,19 @@ public class OpenItemFlowController {
         vo.setParallelSort(node.getParallelSort());
         vo.setTaskInstanceId(node.getTaskInstanceId());
         vo.setTaskStatus(node.getTaskStatus());
-        vo.setRevision(node.getRevision());
+        vo.setRevision(parseRevision(node.getRevision()));
         return vo;
+    }
+
+    private Long parseRevision(String revision) {
+        if (revision == null || revision.isBlank()) {
+            return null;
+        }
+        try {
+            return Long.parseLong(revision);
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 
     private OpenSubmitFieldVO toFieldVO(TaskFormFieldBO field) {
