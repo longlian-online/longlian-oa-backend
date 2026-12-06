@@ -96,9 +96,6 @@ public interface TaskSubmissionMapper extends BaseMapper<TaskSubmission> {
     }
 
     default List<TaskSubmission> selectSubmittedByInstanceIds(List<Long> instanceIds) {
-        if (instanceIds == null || instanceIds.isEmpty()) {
-            return List.of();
-        }
         return selectList(new LambdaQueryWrapper<TaskSubmission>()
                 .in(TaskSubmission::getTaskInstanceId, instanceIds)
                 .eq(TaskSubmission::getStatus, TaskSubmissionStatus.SUBMITTED)

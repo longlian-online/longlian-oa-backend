@@ -66,9 +66,6 @@ public interface TaskInstanceMapper extends BaseMapper<TaskInstance> {
     List<ItemStageNodeStatusBO> selectItemStageNodeStatuses(@Param("itemIds") List<Long> itemIds);
 
     default List<TaskInstance> selectByItemAndNodeIds(Long itemId, List<Long> nodeIds) {
-        if (nodeIds == null || nodeIds.isEmpty()) {
-            return List.of();
-        }
         return selectList(new LambdaQueryWrapper<TaskInstance>()
                 .eq(TaskInstance::getItemId, itemId)
                 .in(TaskInstance::getItemTaskNodeId, nodeIds));

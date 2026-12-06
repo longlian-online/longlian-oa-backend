@@ -29,19 +29,11 @@ public class TaskInstanceDetailVO {
 
     /** Current effective submission; reset or rejected submissions are not returned as current. */
     public record TaskSubmissionVO(String state, LocalDateTime submittedAt,
-                                   List<TaskDisplayFieldVO> fields, String handoverNote) {
-        public TaskSubmissionVO(String state, LocalDateTime submittedAt, List<TaskDisplayFieldVO> fields) {
-            this(state, submittedAt, fields, null);
-        }
-    }
+                                   List<TaskDisplayFieldVO> fields, String handoverNote) { }
 
     /** 接取人尚未正式提交的暂存。字段结构和版本记录相同。 */
     public record TaskDraftVO(LocalDateTime updatedAt, List<TaskDisplayFieldVO> fields,
-                              boolean unreadable, String handoverNote) {
-        public TaskDraftVO(LocalDateTime updatedAt, List<TaskDisplayFieldVO> fields, boolean unreadable) {
-            this(updatedAt, fields, unreadable, null);
-        }
-    }
+                              boolean unreadable, String handoverNote) { }
 
     /** Ordered display items, distinct from the input form's control definitions. */
     @Schema(oneOf = {TaskTextFieldVO.class, TaskFileFieldVO.class}, discriminatorProperty = "type",

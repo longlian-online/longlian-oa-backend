@@ -96,15 +96,16 @@ class TaskInstanceHandoverNoteTest {
         ItemTaskNode stage2Redraw = ItemTaskNode.builder().id(21L).itemId(3L).name("修图").sort(2).parallelSort(1).build();
         ItemTaskNode stage2Typeset = ItemTaskNode.builder().id(22L).itemId(3L).name("嵌字").sort(2).parallelSort(2).build();
         ItemTaskNode stage2Silent = ItemTaskNode.builder().id(23L).itemId(3L).name("特效").sort(2).parallelSort(3).build();
+        ItemTaskNode stage2NoInst = ItemTaskNode.builder().id(24L).itemId(3L).name("无实例").sort(2).parallelSort(4).build();
         ItemTaskNode stage3Review = ItemTaskNode.builder().id(31L).itemId(3L).name("终审").sort(3).parallelSort(1).build();
 
         when(itemTaskNodeMapper.selectByItemIdOrdered(3L)).thenReturn(
-                List.of(stage1Translate, stage2Redraw, stage2Typeset, stage2Silent, stage3Review));
+                List.of(stage1Translate, stage2Redraw, stage2Typeset, stage2Silent, stage2NoInst, stage3Review));
 
         TaskInstance redrawInst = TaskInstance.builder().id(201L).itemId(3L).itemTaskNodeId(21L).build();
         TaskInstance typesetInst = TaskInstance.builder().id(202L).itemId(3L).itemTaskNodeId(22L).build();
         TaskInstance silentInst = TaskInstance.builder().id(203L).itemId(3L).itemTaskNodeId(23L).build();
-        when(taskInstanceMapper.selectByItemAndNodeIds(3L, List.of(21L, 22L, 23L)))
+        when(taskInstanceMapper.selectByItemAndNodeIds(3L, List.of(21L, 22L, 23L, 24L)))
                 .thenReturn(List.of(typesetInst, redrawInst, silentInst));
 
         LocalDateTime t1 = LocalDateTime.of(2026, 12, 6, 14, 0);
