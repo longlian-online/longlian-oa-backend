@@ -35,10 +35,24 @@ class OrgRbacApiTest extends BaseApiTest {
         assertError(authRequest(staffToken, 10L)
                 .get("/orgadmin/roles"), ResultCode.UNAUTHORIZED_OPERATION);
 
-        // 2. 所有者查询可选权限、创建两个角色：企划管(1=org:projects) 与 文件管(2=org:files)
+        // 2. 所有者查询所属组织（含全量权限）与可选权限、创建角色
+        assertSuccess(userRequest(ownerToken)
+                .get("/app/user/organizations"))
+                .body("data[0].permissions", hasSize(14));
         assertSuccess(authRequest(ownerToken, 10L)
                 .get("/orgadmin/roles/permissions"))
                 .body("data", hasSize(14));
+
+        Response emptyRole = authRequest(ownerToken, 10L)
+                .body(Map.of("name", "空角色", "permissionIds", List.of()))
+                .post("/orgadmin/roles");
+        assertSuccess(emptyRole);
+        long emptyRoleId = Long.parseLong(emptyRole.jsonPath().getString("data.id"));
+        assertSuccess(authRequest(ownerToken, 10L)
+                .get("/orgadmin/roles"))
+                .body("data", hasSize(1));
+        assertSuccess(authRequest(ownerToken, 10L)
+                .delete("/orgadmin/roles/" + emptyRoleId));
 
         Response roleA = authRequest(ownerToken, 10L)
                 .body(Map.of("name", "企划管", "description", "管理企划", "permissionIds", List.of(1L)))

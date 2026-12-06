@@ -141,11 +141,9 @@ public class OrganizationMemberController {
                 .map(bo -> {
                     OrgMemberInfoVO orgMemberInfoVO = new OrgMemberInfoVO();
                     BeanUtils.copyProperties(bo, orgMemberInfoVO);
-                    orgMemberInfoVO.setRoles(bo.getRoles() == null
-                            ? List.of()
-                            : bo.getRoles().stream()
-                                    .map(r -> new OrgRoleBriefVO(r.id(), r.name()))
-                                    .toList());
+                    orgMemberInfoVO.setRoles(bo.getRoles().stream()
+                            .map(r -> new OrgRoleBriefVO(r.id(), r.name()))
+                            .toList());
                     return orgMemberInfoVO;
                 })
                 .toList();

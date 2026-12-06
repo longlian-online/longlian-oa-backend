@@ -5,6 +5,7 @@ import online.longlian.app.common.exception.AppException;
 import online.longlian.app.mapper.OrgMemberRoleMapper;
 import online.longlian.app.mapper.OrgPermissionMapper;
 import online.longlian.app.mapper.OrgRoleMapper;
+import online.longlian.app.mapper.OrgRolePermissionMapper;
 import online.longlian.app.mapper.OrganizationMapper;
 import online.longlian.app.mapper.OrganizationMemberMapper;
 import online.longlian.app.pojo.bo.rbac.RbacBOs.OrgRoleBriefBO;
@@ -134,12 +135,26 @@ class OrgRbacServiceTest {
         assertThat(service.hasAnyAssignedRole(10L, 2L)).isTrue();
 
         assertThat(service.listMemberRolesMap(10L, List.of())).isEmpty();
+        when(orgMemberRoleMapper.listByMemberIds(List.of(3L))).thenReturn(List.of(
+                online.longlian.app.pojo.entity.OrgMemberRole.builder().orgId(99L).memberId(3L).roleId(100L).build()));
+        assertThat(service.listMemberRolesMap(10L, List.of(3L))).isEmpty();
         when(orgMemberRoleMapper.listByMemberIds(List.of(2L))).thenReturn(List.of(
                 online.longlian.app.pojo.entity.OrgMemberRole.builder().orgId(10L).memberId(2L).roleId(100L).build()));
         when(orgRoleMapper.listByOrgIdAndIds(10L, java.util.Set.of(100L)))
                 .thenReturn(List.of(OrgRole.builder().id(100L).orgId(10L).name("招新管").build()));
         assertThat(service.listMemberRolesMap(10L, List.of(2L)).get(2L))
                 .extracting(OrgRoleBriefBO::name).containsExactly("招新管");
+
+        OrgPermissionMapper defaultPermMapper = org.mockito.Mockito.mock(
+                OrgPermissionMapper.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+        assertThat(defaultPermMapper.listEnabledByIds(List.of())).isEmpty();
+        assertThat(defaultPermMapper.existsEnabledByCodes(List.of())).isFalse();
+        OrgRolePermissionMapper defaultRolePermMapper = org.mockito.Mockito.mock(
+                OrgRolePermissionMapper.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+        assertThat(defaultRolePermMapper.listByRoleIds(List.of())).isEmpty();
+        OrgMemberRoleMapper defaultMemberRoleMapper = org.mockito.Mockito.mock(
+                OrgMemberRoleMapper.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+        assertThat(defaultMemberRoleMapper.listByMemberIds(List.of())).isEmpty();
 
         when(organizationMemberMapper.selectById(99L)).thenReturn(null);
         assertThatThrownBy(() -> service.assignMemberRoles(10L, 99L, List.of()))
