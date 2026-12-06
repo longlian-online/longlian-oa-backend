@@ -45,5 +45,12 @@ class OpenItemFlowControllerTest {
         assertThat(vo.getNodes().get(0).getRevision()).isEqualTo(5L);
         assertThat(vo.getNodes().get(1).getRevision()).isNull();
         assertThat(vo.getNodes().get(2).getRevision()).isNull();
+
+        online.longlian.app.pojo.vo.open.OpenTaskDetailVO.TaskAssigneeVO assignee =
+                new online.longlian.app.pojo.vo.open.OpenTaskDetailVO.TaskAssigneeVO();
+        assignee.setUserId(99L);
+        assignee.setNickname("测试");
+        assertThat(assignee.getUserId()).isEqualTo(99L);
+        assertThat(assignee.getNickname()).isEqualTo("测试");
     }
 }
