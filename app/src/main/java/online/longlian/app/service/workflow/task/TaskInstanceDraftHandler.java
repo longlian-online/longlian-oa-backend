@@ -41,7 +41,7 @@ class TaskInstanceDraftHandler {
 
     public void submitTaskDraft(TaskInstanceOperateParamsBO params) {
         mutationSupport.submitAndRecord(params.getInstanceId(), params.getOrgId(),
-                params.getUserId(), params.getUserId(),
+                params.getUserId(), params.getUserId(), false,
                 (instance, project) -> commandHandler.submitDraft(instance, params.getUserId(), params.getOrgId()),
                 (instance, result) -> operationLogService.log(params.getUserId(), instance.getProjectId(),
                         instance.getItemId(), UserOperationType.TASK_SUBMIT, params));

@@ -79,15 +79,14 @@ class TaskInstanceMutationSupport {
     /**
      * 三种正式提交的共同流程：先完成各自的提交写入，再发进度通知并记录操作日志。
      */
-    void submitAndRecord(Long instanceId, Long orgId, Long validatedUserId, Long notifiedUserId,
+    void submitAndRecord(Long instanceId, Long orgId, Long validatedUserId, Long actorUserId,
+                         boolean isProxySubmit,
                          BiFunction<TaskInstance, Project, TaskInstanceSubmitResultBO> submit,
                          BiConsumer<TaskInstance, TaskInstanceSubmitResultBO> record) {
         mutateTask(instanceId, orgId, validatedUserId, (instance, project) -> {
             TaskInstanceSubmitResultBO result = submit.apply(instance, project);
-            Long actorId = validatedUserId != null ? validatedUserId : notifiedUserId;
-            boolean isProxySubmit = validatedUserId != null;
-            taskDomainEventPublisher.publishSubmitted(instance, project, result, actorId, isProxySubmit);
-            recordProgressNotifications(instance, project, result, notifiedUserId);
+            taskDomainEventPublisher.publishSubmitted(instance, project, result, actorUserId, isProxySubmit);
+            recordProgressNotifications(instance, project, result, actorUserId);
             record.accept(instance, result);
             return null;
         });
@@ -182,13 +181,15 @@ class TaskInstanceMutationSupport {
             notifications.add(new NotificationCreateBO(project.getLeaderId(), InboxNotificationKind.TASK_COMPLETED,
                     instance.getId(), result.getSubmissionId(), result.getTriggeredAt()));
         }
-        if (!afterNodes.isEmpty() && afterNodes.stream().allMatch(node -> Boolean.TRUE.equals(node.getCompleted()))
+        if (project.getLeaderId() != null
+                && !afterNodes.isEmpty() && afterNodes.stream().allMatch(node -> Boolean.TRUE.equals(node.getCompleted()))
                 && !beforeNodes.stream().allMatch(node -> Boolean.TRUE.equals(node.getCompleted()))
                 && !Objects.equals(project.getLeaderId(), actorUserId)) {
             notifications.add(new NotificationCreateBO(project.getLeaderId(), InboxNotificationKind.ITEM_COMPLETED,
                     instance.getItemId(), result.getSubmissionId(), result.getTriggeredAt()));
         }
-        inboxNotificationService.createBatch(new NotificationBatchCreateParamsBO(project.getOrgId(), notifications));
+        inboxNotificationService.createBatch(
+                new NotificationBatchCreateParamsBO(project.getOrgId(), actorUserId, notifications));
 
         publishProgressEvents(instance, project, result, actorUserId, beforeNodes, afterNodes, unlockedNodeIds);
     }

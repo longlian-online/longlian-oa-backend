@@ -304,6 +304,40 @@ class NotificationApiTest extends BaseApiTest {
     }
 
     @Test
+    void shouldOmitCompletionNotificationsWhenOwnerProxySubmitsLastTask() {
+        success(submit(worker,101));success(submit(worker,102));
+        success(submit(next,201));success(submit(other,202));
+        success(authRequest(owner,1).body(Map.of(
+                "assigneeId","3",
+                "submittedAt","2026-10-01 09:30:00",
+                "expectedRevision","0",
+                "values",Map.of())).post("/app/task/instance/203/proxy-submit"));
+
+        assertThat(count("SELECT COUNT(*) FROM user_notification WHERE kind=2")).isZero();
+        assertThat(count("SELECT COUNT(*) FROM user_notification WHERE kind=8 AND source_id=203")).isZero();
+        assertThat(outbox().stream().map(row -> payloadOf(row).get("kind").asText())).doesNotContain("ITEM_COMPLETED");
+    }
+
+    @Test
+    void shouldNotifyLeaderWhenOrgAdminProxySubmitsLastTaskForLeader() {
+        jdbcTemplate.update("UPDATE organization_member SET org_role='ORG_ADMIN' WHERE id=2");
+        success(submit(worker,101));success(submit(worker,102));
+        success(submit(next,201));success(submit(other,202));
+        success(authRequest(worker,1).body(Map.of(
+                "assigneeId","1",
+                "submittedAt","2026-10-01 09:30:00",
+                "expectedRevision","0",
+                "values",Map.of())).post("/app/task/instance/203/proxy-submit"));
+
+        assertThat(notificationsByKind(2)).singleElement().satisfies(row -> {
+            assertThat(row.get("recipient_user_id")).isEqualTo(1L);
+            assertThat(row.get("source_id")).isEqualTo(100L);
+        });
+        assertThat(count("SELECT COUNT(*) FROM user_notification WHERE kind=8 AND recipient_user_id=1 AND source_id=203"))
+                .isEqualTo(1);
+    }
+
+    @Test
     void shouldRollbackSubmissionWhenOutboxInsertFails() {
         success(submit(worker,101));
         jdbcTemplate.execute("CREATE TRIGGER fail_outbox_message BEFORE INSERT ON outbox_message FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='outbox write failure'");

@@ -12,5 +12,6 @@ import java.util.List;
 @AllArgsConstructor
 public class NotificationBatchCreateParamsBO {
     private Long orgId;
+    private Long actorUserId;
     private List<NotificationCreateBO> notifications;
 }

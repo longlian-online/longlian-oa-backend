@@ -25,6 +25,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import online.longlian.app.mapper.UserNotificationMapper;
 import online.longlian.app.pojo.bo.notification.NotificationBatchCreateParamsBO;
 import online.longlian.app.pojo.entity.UserNotification;
@@ -134,18 +135,23 @@ public class InboxNotificationService {
 
     @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
     public void createBatch(NotificationBatchCreateParamsBO params) {
-        if (params.getNotifications().isEmpty()) {
+        Long actorUserId = params.getActorUserId();
+        List<UserNotification> notifications = params.getNotifications().stream()
+                .filter(notification -> actorUserId == null
+                        || !Objects.equals(notification.getRecipientUserId(), actorUserId))
+                .map(notification -> UserNotification.builder()
+                        .orgId(params.getOrgId())
+                        .recipientUserId(notification.getRecipientUserId())
+                        .kind(notification.getKind())
+                        .sourceId(notification.getSourceId())
+                        .triggerId(notification.getTriggerId())
+                        .createdAt(notification.getCreatedAt())
+                        .updatedAt(notification.getCreatedAt())
+                        .build())
+                .toList();
+        if (notifications.isEmpty()) {
             return;
         }
-        List<UserNotification> notifications = params.getNotifications().stream().map(notification -> UserNotification.builder()
-                .orgId(params.getOrgId())
-                .recipientUserId(notification.getRecipientUserId())
-                .kind(notification.getKind())
-                .sourceId(notification.getSourceId())
-                .triggerId(notification.getTriggerId())
-                .createdAt(notification.getCreatedAt())
-                .updatedAt(notification.getCreatedAt())
-                .build()).toList();
         for (UserNotification notification : notifications) {
             userNotificationMapper.insert(notification);
         }

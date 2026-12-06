@@ -33,7 +33,7 @@ class AdminReviewNotificationPublisherTest {
     void shouldRejectNullSourceId() {
         AdminReviewNotificationPublisher publisher = new AdminReviewNotificationPublisher(
                 organizationMembershipService, orgRbacService, inboxNotificationService);
-        assertThatThrownBy(() -> publisher.publish(1L, InboxNotificationKind.JOIN_APPLICATION, null, LocalDateTime.now()))
+        assertThatThrownBy(() -> publisher.publish(1L, InboxNotificationKind.JOIN_APPLICATION, null, LocalDateTime.now(), null))
                 .isInstanceOf(IllegalStateException.class);
     }
 
@@ -45,26 +45,28 @@ class AdminReviewNotificationPublisherTest {
                 .thenReturn(List.of(1L, 3L));
 
         LocalDateTime now = LocalDateTime.of(2026, 12, 6, 6, 0);
-        publisher.publish(10L, InboxNotificationKind.JOIN_APPLICATION, 88L, now);
+        publisher.publish(10L, InboxNotificationKind.JOIN_APPLICATION, 88L, now, null);
 
         ArgumentCaptor<NotificationBatchCreateParamsBO> captor = ArgumentCaptor.forClass(NotificationBatchCreateParamsBO.class);
         verify(inboxNotificationService).createBatch(captor.capture());
+        assertThat(captor.getValue().getActorUserId()).isNull();
         assertThat(captor.getValue().getNotifications()).extracting("recipientUserId").containsExactly(1L, 3L);
     }
 
     @Test
-    void shouldRouteDeletionRequestToDeletionReviewers() {
+    void shouldRouteDeletionRequestToDeletionReviewersExcludingRequester() {
         AdminReviewNotificationPublisher publisher = new AdminReviewNotificationPublisher(
                 organizationMembershipService, orgRbacService, inboxNotificationService);
         when(orgRbacService.listEnabledMemberUserIdsWithPermission(10L, OrgPermission.DELETION_REQUESTS))
                 .thenReturn(List.of(1L, 4L));
 
         LocalDateTime now = LocalDateTime.of(2026, 12, 6, 6, 0);
-        publisher.publish(10L, InboxNotificationKind.DELETION_REQUEST, 99L, now);
+        publisher.publish(10L, InboxNotificationKind.DELETION_REQUEST, 99L, now, 1L);
 
         ArgumentCaptor<NotificationBatchCreateParamsBO> captor = ArgumentCaptor.forClass(NotificationBatchCreateParamsBO.class);
         verify(inboxNotificationService).createBatch(captor.capture());
-        assertThat(captor.getValue().getNotifications()).extracting("recipientUserId").containsExactly(1L, 4L);
+        assertThat(captor.getValue().getActorUserId()).isEqualTo(1L);
+        assertThat(captor.getValue().getNotifications()).extracting("recipientUserId").containsExactly(4L);
     }
 
     @Test
@@ -74,10 +76,11 @@ class AdminReviewNotificationPublisherTest {
         when(organizationMembershipService.listEnabledAdministratorIds(10L)).thenReturn(List.of(7L));
 
         LocalDateTime now = LocalDateTime.of(2026, 12, 6, 6, 0);
-        publisher.publish(10L, InboxNotificationKind.ITEM_COMPLETED, 55L, now);
+        publisher.publish(10L, InboxNotificationKind.ITEM_COMPLETED, 55L, now, 99L);
 
         ArgumentCaptor<NotificationBatchCreateParamsBO> captor = ArgumentCaptor.forClass(NotificationBatchCreateParamsBO.class);
         verify(inboxNotificationService).createBatch(captor.capture());
+        assertThat(captor.getValue().getActorUserId()).isEqualTo(99L);
         assertThat(captor.getValue().getNotifications()).extracting("recipientUserId").containsExactly(7L);
     }
 }

@@ -154,7 +154,7 @@ public class DeletionRequestService {
             throw new AppException(ResultCode.OPERATION_FAIL, "已提交删除申请，请等待审核");
         }
         adminReviewNotificationPublisher.publish(orgId, InboxNotificationKind.DELETION_REQUEST,
-                request.getId(), request.getCreatedAt());
+                request.getId(), request.getCreatedAt(), userId);
         publishDeletionRequestedEvent(request, title);
     }
 

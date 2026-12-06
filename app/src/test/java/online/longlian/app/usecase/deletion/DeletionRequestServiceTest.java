@@ -89,8 +89,8 @@ class DeletionRequestServiceTest {
         service.createItemRequest(9L, 8L, 2L, 1L, " 录错了 ");
 
         verify(notifications).publish(eq(1L), eq(InboxNotificationKind.DELETION_REQUEST), eq(55L),
-                eq(java.time.LocalDateTime.of(2026, 10, 25, 0, 0)));
+                eq(java.time.LocalDateTime.of(2026, 10, 25, 0, 0)), eq(2L));
         verify(notifications).publish(eq(1L), eq(InboxNotificationKind.DELETION_REQUEST), eq(56L),
-                eq(java.time.LocalDateTime.of(2026, 10, 25, 0, 0)));
+                eq(java.time.LocalDateTime.of(2026, 10, 25, 0, 0)), eq(2L));
     }
 }

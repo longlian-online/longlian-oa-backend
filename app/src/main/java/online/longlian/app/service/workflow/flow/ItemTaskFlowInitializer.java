@@ -164,17 +164,19 @@ public class ItemTaskFlowInitializer {
                         .orgId(params.getOrgId())
                         .build());
             }
-            notifications.add(NotificationCreateBO.builder()
-                    .recipientUserId(node.assigneeId())
-                    .kind(InboxNotificationKind.TASK_ASSIGNED)
-                    .sourceId(instance.getId())
-                    .triggerId(IdWorker.getId())
-                    .createdAt(now)
-                    .build());
+            if (!Objects.equals(node.assigneeId(), params.getCreatorId())) {
+                notifications.add(NotificationCreateBO.builder()
+                        .recipientUserId(node.assigneeId())
+                        .kind(InboxNotificationKind.TASK_ASSIGNED)
+                        .sourceId(instance.getId())
+                        .triggerId(IdWorker.getId())
+                        .createdAt(now)
+                        .build());
+            }
         }
         if (!notifications.isEmpty()) {
             inboxNotificationService.createBatch(
-                    new NotificationBatchCreateParamsBO(params.getOrgId(), notifications));
+                    new NotificationBatchCreateParamsBO(params.getOrgId(), params.getCreatorId(), notifications));
         }
     }
 
