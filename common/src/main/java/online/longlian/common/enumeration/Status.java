@@ -16,6 +16,7 @@ import online.longlian.common.annotation.ModelEnum;
 @ModelEnum(model = "base_task", field = "status")
 @ModelEnum(model = "task_template", field = "status")
 @ModelEnum(model = "resource", field = "is_referenced")
+@ModelEnum(model = "organization_site", field = "status")
 public enum Status implements CodeEnum {
     ENABLED(1, "启用"),
     DISABLED(0, "禁用");
