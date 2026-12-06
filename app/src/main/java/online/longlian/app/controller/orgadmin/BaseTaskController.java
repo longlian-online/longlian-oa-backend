@@ -5,6 +5,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import online.longlian.app.common.annotation.RequireOrgPermission;
+import online.longlian.app.common.enumeration.OrgPermission;
 import online.longlian.app.common.annotation.ResponseMessage;
 import online.longlian.app.common.annotation.UserSession;
 import online.longlian.app.common.enumeration.OrganizationDeclaration;
@@ -24,7 +26,6 @@ import online.longlian.app.pojo.vo.common.PageResultVO;
 import online.longlian.app.pojo.vo.orgadmin.BaseTaskVO;
 import online.longlian.app.service.workflow.basetask.BaseTaskService;
 import org.springframework.beans.BeanUtils;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -34,7 +35,7 @@ import java.util.List;
 @RequestMapping("/orgadmin/task/base")
 @RestController
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('ORG_ADMIN')")
+@RequireOrgPermission(OrgPermission.TASKS)
 public class BaseTaskController {
 
     private final BaseTaskService baseTaskService;
@@ -43,6 +44,7 @@ public class BaseTaskController {
         summary = "分页查询原子任务列表",
         description = "支持名称模糊搜索、状态筛选、创建时间区间；支持按创建时间或引用次数排序，默认按引用次数倒序"
     )
+    @RequireOrgPermission({OrgPermission.TASKS, OrgPermission.WORKFLOWS})
     @PostMapping("/list")
     @ResponseMessage("查询成功")
     public PageResultVO<BaseTaskVO> listBaseTasks(

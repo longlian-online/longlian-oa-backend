@@ -1,0 +1,26 @@
+package online.longlian.app.mapper;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import online.longlian.app.pojo.entity.OrgRolePermission;
+import org.apache.ibatis.annotations.Mapper;
+
+import java.util.Collection;
+import java.util.List;
+
+@Mapper
+public interface OrgRolePermissionMapper extends BaseMapper<OrgRolePermission> {
+
+    default List<OrgRolePermission> listByRoleIds(Collection<Long> roleIds) {
+        if (roleIds == null || roleIds.isEmpty()) {
+            return List.of();
+        }
+        return selectList(new LambdaQueryWrapper<OrgRolePermission>()
+                .in(OrgRolePermission::getRoleId, roleIds));
+    }
+
+    default int deleteByRoleId(Long roleId) {
+        return delete(new LambdaQueryWrapper<OrgRolePermission>()
+                .eq(OrgRolePermission::getRoleId, roleId));
+    }
+}

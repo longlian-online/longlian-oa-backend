@@ -5,6 +5,8 @@ import online.longlian.app.common.annotation.JsonLongIdString;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
+import java.util.List;
+
 @Data
 @Schema(description = "组织简要信息")
 public class OrgSimpleInfoVO {
@@ -19,6 +21,9 @@ public class OrgSimpleInfoVO {
     @Schema(description = "组织头像文件url")
     private String avatarUrl;
 
-    @Schema(description = "当前用户在该组织的角色：ORG_OWNER、ORG_ADMIN、ORG_USER")
+    @Schema(description = "当前用户在该组织的角色：ORG_OWNER、ORG_USER")
     private String role;
+
+    @Schema(description = "当前用户在该组织的有效管理权限码列表")
+    private List<String> permissions;
 }

@@ -14,7 +14,8 @@ import online.longlian.app.pojo.bo.organization.OrgAdminUpdateOrganizationInfoPa
 import online.longlian.app.pojo.dto.orgadmin.OrgAdminUpdateOrganizationInfoDTO;
 import online.longlian.app.pojo.vo.orgadmin.OrgAdminOrganizationInfoVO;
 import online.longlian.app.service.organization.profile.OrgAdminOrganizationService;
-import org.springframework.security.access.prepost.PreAuthorize;
+import online.longlian.app.common.annotation.RequireOrgPermission;
+import online.longlian.app.common.enumeration.OrgPermission;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -26,7 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/orgadmin/organizations")
 @RestController
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('ORG_ADMIN')")
+@RequireOrgPermission(OrgPermission.SETTINGS)
 public class OrgAdminOrganizationController {
 
     private final OrgAdminOrganizationService orgAdminOrganizationService;

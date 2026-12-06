@@ -22,7 +22,8 @@ import online.longlian.app.pojo.vo.common.PageResultVO;
 import online.longlian.app.pojo.vo.orgadmin.OrganizationPresetFieldAdminVO;
 import online.longlian.app.service.organization.presetfield.OrganizationPresetFieldService;
 import org.springframework.beans.BeanUtils;
-import org.springframework.security.access.prepost.PreAuthorize;
+import online.longlian.app.common.annotation.RequireOrgPermission;
+import online.longlian.app.common.enumeration.OrgPermission;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -39,7 +40,7 @@ import java.util.List;
 @RequestMapping("/orgadmin/preset-fields")
 @RestController("orgAdminOrganizationPresetFieldController")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('ORG_ADMIN')")
+@RequireOrgPermission(OrgPermission.PRESET_FIELDS)
 public class OrganizationPresetFieldController {
 
     private final OrganizationPresetFieldService organizationPresetFieldService;

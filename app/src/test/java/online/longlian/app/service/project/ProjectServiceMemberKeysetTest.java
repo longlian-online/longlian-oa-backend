@@ -73,7 +73,7 @@ class ProjectServiceMemberKeysetTest {
         service = new ProjectService(projectMapper, projectTypeMapper, projectWorkshopMapper,
                 itemMapper, resourceService, projectQueryBuilder, projectAssembler,
                 projectProgressHandler, projectTypeCustomFormService, projectAttachmentHandler,
-                organizationMembershipService, new PlanningAccessPolicy(projectMapper, organizationMembershipService),
+                organizationMembershipService, new PlanningAccessPolicy(projectMapper, mock(online.longlian.app.service.rbac.OrgRbacService.class)),
                 mock(ClaimedTaskLoadService.class),
                 projectMemberSubmissionStats,
                 mock(online.longlian.app.infra.event.DomainEventBus.class),

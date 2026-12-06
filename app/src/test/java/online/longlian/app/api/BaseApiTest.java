@@ -210,13 +210,39 @@ public abstract class BaseApiTest {
     }
 
     /**
-     * 创建组织成员关联
+     * 创建组织成员关联；若传入存量角色 ORG_ADMIN，则自动绑定该组织默认全权限角色以兼容既有测试用例。
      */
     protected void createOrganizationMember(long id, long orgId, long userId, String orgRole) {
         jdbcTemplate.update(
                 "INSERT INTO `organization_member` (id, org_id, user_id, org_role, status) VALUES (?, ?, ?, ?, 1)",
                 id, orgId, userId, orgRole
         );
+        if ("ORG_ADMIN".equals(orgRole)) {
+            long defaultRoleId = ensureDefaultAdminRoleForTest(orgId);
+            jdbcTemplate.update(
+                    "INSERT IGNORE INTO `org_member_role` (id, org_id, member_id, role_id) VALUES (?, ?, ?, ?)",
+                    nextId(), orgId, id, defaultRoleId
+            );
+        }
+    }
+
+    protected long ensureDefaultAdminRoleForTest(long orgId) {
+        java.util.List<Long> existing = jdbcTemplate.queryForList(
+                "SELECT id FROM `org_role` WHERE org_id = ? AND name = '组织管理员' AND deleted_at IS NULL LIMIT 1",
+                Long.class, orgId);
+        if (!existing.isEmpty()) {
+            return existing.get(0);
+        }
+        long roleId = nextId();
+        jdbcTemplate.update(
+                "INSERT INTO `org_role` (id, org_id, name, description) VALUES (?, ?, '组织管理员', '默认组织管理员角色')",
+                roleId, orgId);
+        for (online.longlian.app.common.enumeration.OrgPermission permission : online.longlian.app.common.enumeration.OrgPermission.values()) {
+            jdbcTemplate.update(
+                    "INSERT IGNORE INTO `org_role_permission` (id, org_id, role_id, permission_code) VALUES (?, ?, ?, ?)",
+                    nextId(), orgId, roleId, permission.getCode());
+        }
+        return roleId;
     }
 
     protected void createResource(long resourceId, long orgId, long creatorId) {

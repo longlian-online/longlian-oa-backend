@@ -8,6 +8,7 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.constants.InviteConstants;
 import online.longlian.app.common.enumeration.MyTaskBucket;
+import online.longlian.app.common.enumeration.OrgPermission;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.mapper.*;
@@ -37,6 +38,9 @@ import online.longlian.app.usecase.mytask.ClaimedTaskLoadService;
 import online.longlian.app.infra.lock.LockService;
 import online.longlian.app.infra.otp.OneTimePasswordService;
 import online.longlian.app.infra.otp.OTPServiceFactory;
+import online.longlian.app.pojo.bo.rbac.RbacBOs.OrgRoleBriefBO;
+import online.longlian.app.service.rbac.OrgRbacService;
+import online.longlian.app.service.rbac.OrgRoleService;
 import online.longlian.common.enumeration.OTPStatus;
 import online.longlian.common.enumeration.OTPType;
 import online.longlian.common.enumeration.Status;
@@ -76,6 +80,8 @@ public class OrganizationMemberService {
     private final ClaimedTaskLoadService claimedTaskLoadService;
     private final LockService lockService;
     private final PlatformTransactionManager transactionManager;
+    private final OrgRbacService orgRbacService;
+    private final OrgRoleService orgRoleService;
 
     public PageResultBO<OrgAdminApplicationInfoResultBO> listApplications(@NonNull OrgAdminApplicationListParamsBO params) {
         LambdaQueryWrapper<GroupApplication> queryWrapper = memberQueryBuilder.buildApplicationListQuery(params);
@@ -115,16 +121,17 @@ public class OrganizationMemberService {
 
     public void changeMemberStatus(@NonNull OrgMemberChangeStatusParamsBO params) {
         changeMemberUnderLock(params.getOrgId(), () -> {
-            requireEnabledOperator(params.getOrgId(), params.getOperatorUserId(),
-                    InviteConstants.ROLE_ORG_ADMIN, InviteConstants.ROLE_ORG_OWNER);
+            OrganizationMember operator = requireEnabledOperatorWithPermission(
+                    params.getOrgId(), params.getOperatorUserId(), OrgPermission.MEMBERS);
             OrganizationMember member = memberStatusHandler.getAndValidateMember(params.getMemberId(), params.getOrgId());
-            memberStatusHandler.validateNotAdminDisable(member, params.getStatus());
+            boolean targetHasAssignedRoles = orgRbacService.hasAnyAssignedRole(params.getOrgId(), member.getId());
+            memberStatusHandler.validateCanChangeStatus(operator, member, params.getStatus(), targetHasAssignedRoles);
             memberStatusHandler.updateMemberStatus(member, params.getStatus());
         });
     }
 
     /**
-     * 调整成员在当前组织内的角色。只有所有者可以操作，且不能改动或分配所有者。
+     * 调整成员在当前组织内的基础角色（兼容旧接口）。只有所有者可以操作，且不能改动或分配所有者。
      */
     public void changeMemberRole(@NonNull OrgMemberChangeRoleParamsBO params) {
         changeMemberUnderLock(params.getOrgId(), () -> {
@@ -138,7 +145,28 @@ public class OrganizationMemberService {
             }
 
             updateMemberRole(member.getId(), params.getOrgRole().name());
+            if (InviteConstants.ROLE_ORG_ADMIN.equals(params.getOrgRole().name())) {
+                var defaultRole = orgRoleService.initializeDefaultAdminRole(params.getOrgId());
+                orgRbacService.assignMemberRoles(params.getOrgId(), member.getId(), List.of(defaultRole.getId()));
+            } else {
+                orgRbacService.assignMemberRoles(params.getOrgId(), member.getId(), List.of());
+            }
         });
+    }
+
+    /**
+     * 覆盖设置成员在当前组织内绑定的自定义角色（多选）。仅组织所有者可操作。
+     */
+    public List<OrgRoleBriefBO> assignMemberRoles(Long orgId, Long operatorUserId, Long memberId, List<Long> roleIds) {
+        try (LockService.Lock lock = lockService.tryAcquireOrThrow(
+                "org:member:role:" + orgId, 0, TimeUnit.SECONDS)) {
+            TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+            transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            return transaction.execute(status -> {
+                requireEnabledOperator(orgId, operatorUserId, InviteConstants.ROLE_ORG_OWNER);
+                return orgRbacService.assignMemberRoles(orgId, memberId, roleIds);
+            });
+        }
     }
 
     /**
@@ -151,6 +179,14 @@ public class OrganizationMemberService {
             transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
             transaction.executeWithoutResult(status -> mutation.run());
         }
+    }
+
+    private OrganizationMember requireEnabledOperatorWithPermission(Long orgId, Long operatorUserId, OrgPermission permission) {
+        OrganizationMember operator = organizationMemberMapper.findEnabledByUserIdAndOrgId(operatorUserId, orgId);
+        if (operator == null || !orgRbacService.hasAnyPermission(orgId, operator, List.of(permission))) {
+            throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "当前用户无权调整组织成员");
+        }
+        return operator;
     }
 
     /**
