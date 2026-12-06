@@ -19,7 +19,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * 面向任务实例的协作通知公共基类（用于 TASK_READY 与 TASK_ASSIGNED）。
+ * 面向任务实例的协作通知公共基类（用于 TASK_READY、TASK_ASSIGNED 与 TASK_COMPLETED）。
  */
 @RequiredArgsConstructor
 abstract class AbstractTaskInstanceNotificationSpec implements CollaborationNotificationSpec {

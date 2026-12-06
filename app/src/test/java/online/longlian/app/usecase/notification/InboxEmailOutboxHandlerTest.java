@@ -139,6 +139,22 @@ class InboxEmailOutboxHandlerTest {
     }
 
     @Test
+    void shouldSendTaskCompletedCopyToPlanningLeader() throws Exception {
+        String completed = "「企划 · 项目」的「翻译 · 2/2」已完成。";
+        NotificationSourceResultBO source = new NotificationSourceResultBO(1L, "企划", 7L, "项目",
+                new NotificationTaskSlotBO("翻译", 2, 2, null));
+        when(resolver.resolve(any())).thenReturn(Map.of(9L, resolved(InboxNotificationKind.TASK_COMPLETED, source, 202L)));
+        when(userService.getEmailNotificationRecipient(4L)).thenReturn(recipient());
+
+        handler.deliver(message(InboxNotificationKind.TASK_COMPLETED, 202L), EXECUTE_TIME);
+
+        assertThat(sent().content()).contains(HtmlUtils.htmlEscape(completed));
+        assertThat(sent().content()).contains("href=\"" + HtmlUtils.htmlEscape(link(InboxNotificationKind.TASK_COMPLETED, 202L)) + "\"");
+        assertThat(sent().title()).isEqualTo("任务完成");
+        assertThat(InboxEmailCopy.message(InboxNotificationKind.TASK_COMPLETED, source)).isEqualTo(completed);
+    }
+
+    @Test
     void shouldSendRejectionCopyWithCommentAndTaskInstanceLink() throws Exception {
         String rejected = "「企划 · 项目」的「翻译 · 2/2」被打回，请修改后重新提交。打回意见：第三页缺图";
         NotificationSourceResultBO source = NotificationSourceResultBO.builder()
@@ -537,7 +553,7 @@ class InboxEmailOutboxHandlerTest {
     private static NotificationResolvedSourceBO resolved(InboxNotificationKind kind,
                                                          NotificationSourceResultBO source, long sourceId) {
         String target = switch (kind) {
-            case TASK_READY, TASK_ASSIGNED -> "/dashboard/planning/" + source.getProjectId()
+            case TASK_READY, TASK_ASSIGNED, TASK_COMPLETED -> "/dashboard/planning/" + source.getProjectId()
                     + "/items/" + source.getItemId() + "?taskInstanceId=" + sourceId;
             case TASK_REJECTED -> "/dashboard/planning/" + source.getProjectId()
                     + "/items/" + source.getItemId() + "?taskInstanceId=" + source.getTaskInstanceId();

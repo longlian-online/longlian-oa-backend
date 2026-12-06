@@ -70,9 +70,14 @@ class NotificationApiTest extends BaseApiTest {
     @Test
     void shouldNotifyOnlyAfterAllParallelPredecessorsAndKeepEachTarget() {
         success(submit(worker,101));
-        assertThat(notifications()).isEmpty();
+        assertThat(notificationsByKind(1)).isEmpty();
+        assertThat(notificationsByKind(8)).singleElement().satisfies(row -> {
+            assertThat(row.get("recipient_user_id")).isEqualTo(1L);
+            assertThat(row.get("source_id")).isEqualTo(101L);
+            assertThat(row.get("trigger_id")).isEqualTo(submissionId(101));
+        });
         success(submit(worker,102));
-        var rows=notifications();
+        var rows=notificationsByKind(1);
         assertThat(rows).hasSize(2);
         assertThat(rows).extracting(row -> row.get("recipient_user_id")).containsExactly(3L,4L);
         assertThat(rows).extracting(row -> row.get("source_id")).containsExactly(201L,202L);
@@ -82,14 +87,14 @@ class NotificationApiTest extends BaseApiTest {
         list(other).then().body("data.list.sourceId",equalTo(List.of("202")))
                 .body("data.list.source.taskSlot.slotIndex",equalTo(List.of(2)));
         success(authRequest(next,1).post("/app/task/instance/203/claim"));
-        assertThat(notifications()).hasSize(2);
+        assertThat(notificationsByKind(1)).hasSize(2);
     }
 
     @Test
     void shouldOmitBothSlotsWhenSubmitterClaimedThem() {
         jdbcTemplate.update("UPDATE task_instance SET assignee_id=2 WHERE id IN(201,202)");
         success(submit(worker,101));success(submit(worker,102));
-        assertThat(notifications()).isEmpty();
+        assertThat(notificationsByKind(1)).isEmpty();
         list(worker).then().body("data.list",empty());
     }
 
@@ -97,7 +102,7 @@ class NotificationApiTest extends BaseApiTest {
     void shouldNotifyOnlyTheOtherAssigneeWhenSubmitterClaimedOneSlot() {
         jdbcTemplate.update("UPDATE task_instance SET assignee_id=2 WHERE id=201");
         success(submit(worker,101));success(submit(worker,102));
-        var rows=notifications();
+        var rows=notificationsByKind(1);
         assertThat(rows).singleElement().satisfies(row -> {
             assertThat(row.get("recipient_user_id")).isEqualTo(4L);
             assertThat(row.get("source_id")).isEqualTo(202L);
@@ -118,8 +123,9 @@ class NotificationApiTest extends BaseApiTest {
         assertThat(completion.get("source_id")).isEqualTo(100L);
         assertThat(completion.get("trigger_id")).isEqualTo(submissionId(203));
         assertThat(count("SELECT COUNT(*) FROM user_notification WHERE kind=2 AND recipient_user_id=2")).isZero();
-        list(owner).then().body("data.list.source.itemId",equalTo(List.of("100")))
-                .body("data.list.source.taskSlot",equalTo(Arrays.asList((Object)null)));
+        list(owner).then()
+                .body("data.list.find { it.kind == 'ITEM_COMPLETED' }.source.itemId", equalTo("100"))
+                .body("data.list.find { it.kind == 'ITEM_COMPLETED' }.source.taskSlot", nullValue());
     }
 
     @Test
@@ -138,7 +144,8 @@ class NotificationApiTest extends BaseApiTest {
         assertThat(responses).extracting(r -> r.jsonPath().getInt("code"))
                 .containsExactlyInAnyOrder(0,ResultCode.OPERATION_FAIL.getCode());
         assertThat(count("SELECT COUNT(*) FROM task_submission WHERE task_instance_id=101")).isEqualTo(1);
-        assertThat(notifications()).isEmpty();
+        assertThat(notificationsByKind(1)).isEmpty();
+        assertThat(notificationsByKind(8)).hasSize(1);
         assertThat(submit(worker,101).jsonPath().getInt("code")).isNotZero();
     }
 
@@ -146,8 +153,9 @@ class NotificationApiTest extends BaseApiTest {
     void shouldSerializeParallelSubmissionsAndEmitOneUnlockEvent() throws Exception {
         var responses=underFlowLock(List.of(() -> submit(worker,101),() -> submit(worker,102)));
         responses.forEach(this::success);
-        assertThat(notifications()).hasSize(2);
-        assertThat(count("SELECT COUNT(DISTINCT trigger_id) FROM user_notification")).isEqualTo(1);
+        assertThat(notificationsByKind(1)).hasSize(2);
+        assertThat(count("SELECT COUNT(DISTINCT trigger_id) FROM user_notification WHERE kind=1")).isEqualTo(1);
+        assertThat(notificationsByKind(8)).hasSize(2);
         assertThat(count("SELECT COUNT(*) FROM task_submission")).isEqualTo(2);
     }
 
@@ -159,30 +167,36 @@ class NotificationApiTest extends BaseApiTest {
             assertThat(submit(worker,102).jsonPath().getInt("code")).isNotZero();
             assertThat(jdbcTemplate.queryForObject("SELECT status FROM task_instance WHERE id=102",Integer.class)).isEqualTo(2);
             assertThat(count("SELECT COUNT(*) FROM task_submission WHERE task_instance_id=102")).isZero();
-            assertThat(notifications()).isEmpty();
+            assertThat(notificationsByKind(1)).isEmpty();
+            assertThat(notificationsByKind(8)).hasSize(1);
         } finally {jdbcTemplate.execute("DROP TRIGGER IF EXISTS fail_notification");}
         success(submit(worker,102));
-        assertThat(notifications()).hasSize(2);
+        assertThat(notificationsByKind(1)).hasSize(2);
+        assertThat(notificationsByKind(8)).hasSize(2);
     }
 
     @Test
     void shouldEnqueueInboxEmailOnlyForNotificationsCreatedBySubmit() {
         success(submit(worker,101));
-        assertThat(notifications()).isEmpty();
-        assertThat(outbox()).isEmpty();
+        assertThat(notificationsByKind(1)).isEmpty();
+        assertThat(notificationsByKind(8)).hasSize(1);
+        assertThat(outbox()).hasSize(1);
         success(submit(worker,102));
         var notes=notifications();
         var rows=outbox();
-        assertThat(rows).hasSize(2);
+        assertThat(rows).hasSize(4);
         assertThat(rows).allSatisfy(row -> {
             assertThat(((Number) row.get("type")).intValue()).isEqualTo(1);
             assertThat(((Number) row.get("status")).intValue()).isEqualTo(1);
         });
         assertThat(rows).extracting(row -> String.valueOf(row.get("dedupe_key")))
                 .containsExactlyInAnyOrderElementsOf(notes.stream().map(note -> String.valueOf(note.get("id"))).toList());
-        assertThat(rows).extracting(row -> payloadOf(row).get("kind").asText()).containsOnly("TASK_READY");
-        assertThat(rows).extracting(row -> payloadOf(row).get("recipientUserId").asLong()).containsExactlyInAnyOrder(3L,4L);
-        assertThat(rows).extracting(row -> payloadOf(row).get("sourceId").asLong()).containsExactlyInAnyOrder(201L,202L);
+        var readyRows=rows.stream().filter(row -> "TASK_READY".equals(payloadOf(row).get("kind").asText())).toList();
+        assertThat(readyRows).extracting(row -> payloadOf(row).get("recipientUserId").asLong()).containsExactlyInAnyOrder(3L,4L);
+        assertThat(readyRows).extracting(row -> payloadOf(row).get("sourceId").asLong()).containsExactlyInAnyOrder(201L,202L);
+        var completedRows=rows.stream().filter(row -> "TASK_COMPLETED".equals(payloadOf(row).get("kind").asText())).toList();
+        assertThat(completedRows).extracting(row -> payloadOf(row).get("recipientUserId").asLong()).containsOnly(1L);
+        assertThat(completedRows).extracting(row -> payloadOf(row).get("sourceId").asLong()).containsExactlyInAnyOrder(101L,102L);
     }
 
     @Test
@@ -209,7 +223,7 @@ class NotificationApiTest extends BaseApiTest {
         success(submit(worker, 101));
         success(submit(worker, 102));
 
-        assertThat(notifications()).extracting(row -> row.get("recipient_user_id")).containsExactly(3L, 4L);
+        assertThat(notificationsByKind(1)).extracting(row -> row.get("recipient_user_id")).containsExactly(3L, 4L);
         list(next).then().body("data.list.sourceId", equalTo(List.of("201")));
 
         outboxDispatcher.dispatch(testNow().plusSeconds(1));
@@ -271,11 +285,11 @@ class NotificationApiTest extends BaseApiTest {
 
         outboxDispatcher.dispatch(testNow().plusSeconds(1));
 
-        assertThat(emailStatuses(1L)).containsExactly(5);
+        assertThat(emailStatuses(1L)).hasSize(6).containsOnly(5);
         assertThat(emailStatuses(3L)).containsExactly(3);
         assertThat(emailStatuses(4L)).containsExactly(3);
         verify(mailUtil, never()).send(argThat(mail -> mail.receiver().equals("notifyowner@example.com")));
-        list(owner).then().body("data.list.sourceId", equalTo(List.of("100")));
+        list(owner).then().body("data.list.sourceId", hasItem("100"));
     }
 
     @Test
@@ -297,8 +311,9 @@ class NotificationApiTest extends BaseApiTest {
             assertThat(submit(worker,102).jsonPath().getInt("code")).isNotZero();
             assertThat(jdbcTemplate.queryForObject("SELECT status FROM task_instance WHERE id=102",Integer.class)).isEqualTo(2);
             assertThat(count("SELECT COUNT(*) FROM task_submission WHERE task_instance_id=102")).isZero();
-            assertThat(notifications()).isEmpty();
-            assertThat(outbox()).isEmpty();
+            assertThat(notificationsByKind(1)).isEmpty();
+            assertThat(notificationsByKind(8)).hasSize(1);
+            assertThat(outbox()).hasSize(1);
         } finally {jdbcTemplate.execute("DROP TRIGGER IF EXISTS fail_outbox_message");}
     }
 
@@ -309,11 +324,11 @@ class NotificationApiTest extends BaseApiTest {
         slot(401,1401,4,1,3L);
         success(submit(worker,101));
         long firstTrigger=submissionId(101);
-        assertThat(notifications()).extracting(row -> row.get("source_id")).containsExactly(401L);
+        assertThat(notificationsByKind(1)).extracting(row -> row.get("source_id")).containsExactly(401L);
         success(authRequest(worker,1).post("/app/task/instance/101/reset"));
-        assertThat(notifications()).hasSize(1);
+        assertThat(notificationsByKind(1)).hasSize(1);
         success(submit(worker,101));
-        var rows=notifications();
+        var rows=notificationsByKind(1);
         assertThat(rows).extracting(row -> row.get("source_id")).containsExactly(401L,401L);
         assertThat(rows).extracting(row -> row.get("trigger_id")).containsExactlyInAnyOrder(firstTrigger,submissionId(101));
         list(next).then().body("data.list.size()",equalTo(2)).body("data.list.sourceId",everyItem(equalTo("401")));
@@ -325,17 +340,42 @@ class NotificationApiTest extends BaseApiTest {
     void shouldNotNotifyForErrorsOrResetButNotifyForReject() {
         assertThat(submit(next,201).jsonPath().getInt("code")).isNotZero();
         assertThat(submit(owner,101).jsonPath().getInt("code")).isNotZero();
+        assertThat(notifications()).isEmpty();
         success(submit(worker,101));
+        assertThat(notificationsByKind(8)).hasSize(1);
         success(authRequest(worker,1).post("/app/task/instance/101/reset"));
+        assertThat(notificationsByKind(8)).hasSize(1);
         success(submit(worker,101));
         String revision=jdbcTemplate.queryForObject("SELECT revision FROM task_instance WHERE id=101",String.class);
-        assertThat(notifications()).isEmpty();
-        assertThat(outbox()).isEmpty();
+        assertThat(notificationsByKind(1)).isEmpty();
+        assertThat(notificationsByKind(6)).isEmpty();
+        assertThat(notificationsByKind(8)).hasSize(2);
         success(authRequest(owner,1).body(Map.of("expectedRevision",revision,"reviewComment","重新处理"))
                 .post("/app/task/instance/101/reject"));
-        var rejected=notifications().stream().filter(row -> ((Number) row.get("kind")).intValue() == 6).toList();
+        var rejected=notificationsByKind(6);
         assertThat(rejected).singleElement().satisfies(row -> assertThat(row.get("recipient_user_id")).isEqualTo(2L));
         assertThat(outbox().stream().map(row -> payloadOf(row).get("kind").asText())).contains("TASK_REJECTED");
+    }
+
+    @Test
+    void shouldNotifyPlanningLeaderOnTaskCompletionAndOmitSelfSubmission() {
+        success(submit(worker, 101));
+        list(owner).then()
+                .body("data.list.size()", equalTo(1))
+                .body("data.list[0].kind", equalTo("TASK_COMPLETED"))
+                .body("data.list[0].sourceId", equalTo("101"))
+                .body("data.list[0].label", equalTo("任务完成"))
+                .body("data.list[0].message", equalTo("「企划原名 · 项目原名」的「翻译（第 1 步） · 1/2」已完成。"))
+                .body("data.list[0].targetPath", equalTo("/dashboard/planning/10/items/100?taskInstanceId=101"));
+        outboxDispatcher.dispatch(testNow().plusSeconds(1));
+        verify(mailUtil).send(argThat(mail -> mail.receiver().equals("notifyowner@example.com")
+                && mail.title().equals("任务完成")
+                && mail.content().contains(org.springframework.web.util.HtmlUtils.htmlEscape(
+                        "「企划原名 · 项目原名」的「翻译（第 1 步） · 1/2」已完成。"))));
+
+        jdbcTemplate.update("UPDATE task_instance SET assignee_id=1 WHERE id=102");
+        success(submit(owner, 102));
+        assertThat(notificationsByKind(8)).hasSize(1);
     }
 
     @Test
@@ -528,6 +568,7 @@ class NotificationApiTest extends BaseApiTest {
     private long count(String sql) {return jdbcTemplate.queryForObject(sql,Long.class);}
     private long submissionId(long instance) {return jdbcTemplate.queryForObject("SELECT id FROM task_submission WHERE task_instance_id=? ORDER BY version_no DESC LIMIT 1",Long.class,instance);}
     private List<Map<String,Object>> notifications() {return jdbcTemplate.queryForList("SELECT * FROM user_notification ORDER BY source_id,trigger_id");}
+    private List<Map<String,Object>> notificationsByKind(int kind) {return jdbcTemplate.queryForList("SELECT * FROM user_notification WHERE kind=? ORDER BY source_id,trigger_id", kind);}
     private List<Map<String,Object>> outbox() {return jdbcTemplate.queryForList("SELECT * FROM outbox_message ORDER BY id");}
     private JsonNode payloadOf(Map<String,Object> row) {
         Object payload=row.get("payload");
@@ -552,9 +593,10 @@ class NotificationApiTest extends BaseApiTest {
                 .then()
                 .statusCode(200)
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()))
-                .body("data.size()", equalTo(7))
+                .body("data.size()", equalTo(8))
                 .body("data.kind", contains("TASK_READY", "ITEM_COMPLETED", "TASK_ASSIGNED",
-                        "JOIN_APPLICATION", "DELETION_REQUEST", "TASK_REJECTED", "PROJECT_LEADER_TRANSFERRED"));
+                        "JOIN_APPLICATION", "DELETION_REQUEST", "TASK_REJECTED", "PROJECT_LEADER_TRANSFERRED",
+                        "TASK_COMPLETED"));
     }
     private List<Response> underFlowLock(List<Supplier<Response>> requests) throws Exception {
         try(Connection blocker=jdbcTemplate.getDataSource().getConnection();var executor=Executors.newVirtualThreadPerTaskExecutor()) {

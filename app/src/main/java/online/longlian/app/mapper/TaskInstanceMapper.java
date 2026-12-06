@@ -1,6 +1,8 @@
 package online.longlian.app.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import online.longlian.app.pojo.bo.project.workshop.blocker.TaskInstanceLatestRejectionBO;
+import online.longlian.app.pojo.bo.project.workshop.blocker.WorkshopBlockerNodeRowBO;
 import online.longlian.app.pojo.bo.workflow.mytask.ClaimedTaskLoadRowBO;
 import online.longlian.app.pojo.bo.workflow.task.ItemStageNodeStatusBO;
 import online.longlian.app.pojo.bo.workflow.mytask.MyTaskRowBO;
@@ -63,4 +65,20 @@ public interface TaskInstanceMapper extends BaseMapper<TaskInstance> {
 
     /** 指定项目内全部任务节点及其完成情况（前置判定用） */
     List<ItemStageNodeStatusBO> selectItemStageNodeStatuses(@Param("itemIds") List<Long> itemIds);
+
+    /**
+     * 工坊阻塞追踪：批量拉取启用且进行中企划下进行中项目的全部任务节点实例。
+     * 跨 5 张表关联，由上层按阶段推导解锁时间与阻塞起算点。
+     */
+    List<WorkshopBlockerNodeRowBO> selectWorkshopBlockerNodeRows(
+            @Param("orgId") Long orgId,
+            @Param("leaderId") Long leaderId,
+            @Param("typeId") Long typeId);
+
+    /**
+     * 批量查询任务实例最近一次被打回时间（status = 2-REJECTED）。
+     * 空列表不要调用。
+     */
+    List<TaskInstanceLatestRejectionBO> selectLatestRejectedAtByInstanceIds(
+            @Param("instanceIds") List<Long> instanceIds);
 }
