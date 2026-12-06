@@ -19,12 +19,12 @@ public class OpenProjectItemCreateDTO {
     private String title;
 
     @NotNull(message = "流程模板不能为空")
-    @Schema(type = "string", description = "流程模板ID（通过 GET /open/v1/task-templates 获取）", requiredMode = Schema.RequiredMode.REQUIRED)
+    @Schema(type = "string", description = "流程模板ID（通过 GET /open/v1/task-templates 获取），仅用于来源溯源、权限校验与停用原子任务保留额度，不会自动补齐节点", requiredMode = Schema.RequiredMode.REQUIRED)
     private Long taskTemplateId;
 
     @NotNull(message = "请至少添加一个任务节点")
     @Valid
     @Size(min = 1, message = "请至少添加一个任务节点")
-    @Schema(description = "创建时的步骤和执行人，只按这些节点生成", requiredMode = Schema.RequiredMode.REQUIRED)
+    @Schema(description = "实际要生成的流程节点与可选执行人，服务端完全按此列表生成、不按模板补齐；原样按模板建单时请传入 GET /open/v1/task-templates 返回的 nodes", requiredMode = Schema.RequiredMode.REQUIRED)
     private List<OpenProjectItemNodeCreateDTO> nodes;
 }

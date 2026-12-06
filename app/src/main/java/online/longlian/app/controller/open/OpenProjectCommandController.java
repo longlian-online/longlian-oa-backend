@@ -48,7 +48,10 @@ public class OpenProjectCommandController {
     private final ItemService itemService;
 
     @Operation(summary = "新建企划",
-            description = "在当前密钥组织下新建企划并自动加入当前用户的工坊；返回新建企划 ID，同幂等键重发回放首次结果",
+            description = "在当前密钥组织下新建企划并自动加入当前用户的工坊；返回新建企划 ID，同幂等键重发回放首次结果。"
+                    + "前置依赖：typeId 通过 GET /open/v1/projects/types 获取；"
+                    + "coverFileId（必填）与 thumbnailFileId（可选）需先调用 POST /open/v1/files（bizType 分别为 cover / thumbnail）"
+                    + "拿到 uploadUrl 并完成文件 PUT 直传后再传入",
             parameters = @Parameter(name = "X-Idempotency-Key", in = ParameterIn.HEADER, required = true,
                     description = "调用方生成的幂等键（最长 64 字符），同键重发回放首次结果"))
     @ApiResponse(responseCode = "200", description = "成功，Result.data 为新建企划ID",
@@ -77,7 +80,10 @@ public class OpenProjectCommandController {
     }
 
     @Operation(summary = "企划下新建项目",
-            description = "仅企划创建人/负责人可创建项目，按请求中的节点列表生成任务流；返回新建项目 ID，同幂等键重发回放首次结果",
+            description = "仅企划创建人/负责人可创建项目，返回新建项目 ID，同幂等键重发回放首次结果。"
+                    + "关于 taskTemplateId 与 nodes：taskTemplateId 仅用于来源溯源、权限校验与模板中停用原子任务的保留额度，"
+                    + "服务端完全按请求体中的 nodes 生成任务流，不会按模板自动补齐；"
+                    + "如需原样按模板建单，请先调用 GET /open/v1/task-templates 获取模板节点并填入 nodes（可在此基础上增删步骤、改名或提前指定 assigneeId 执行人）",
             parameters = @Parameter(name = "X-Idempotency-Key", in = ParameterIn.HEADER, required = true,
                     description = "调用方生成的幂等键（最长 64 字符），同键重发回放首次结果"))
     @ApiResponse(responseCode = "200", description = "成功，Result.data 为新建项目ID",
