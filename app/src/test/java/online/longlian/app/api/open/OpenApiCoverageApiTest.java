@@ -98,9 +98,15 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
     void shouldReturnRateLimitedOnSecondRequestInWindow() {
         String key = createKey();
 
-        given().header("X-Api-Key", key).get("/open/v1/projects").then().statusCode(200);
         given().header("X-Api-Key", key).get("/open/v1/projects").then()
                 .statusCode(200)
+                .header("X-RateLimit-Limit", equalTo("1"))
+                .header("X-RateLimit-Remaining", equalTo("0"));
+        given().header("X-Api-Key", key).get("/open/v1/projects").then()
+                .statusCode(200)
+                .header("X-RateLimit-Limit", equalTo("1"))
+                .header("X-RateLimit-Remaining", equalTo("0"))
+                .header("Retry-After", equalTo("60"))
                 .body("code", equalTo(12));
     }
 

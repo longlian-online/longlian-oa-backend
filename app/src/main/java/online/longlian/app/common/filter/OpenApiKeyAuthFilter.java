@@ -13,6 +13,7 @@ import online.longlian.app.common.security.OpenApiPrincipal;
 import online.longlian.app.common.security.RequestAuthenticationException;
 import online.longlian.app.pojo.bo.open.OpenApiKeyAuthResultBO;
 import online.longlian.app.service.auth.OpenApiKeyService;
+import online.longlian.app.infra.ratelimit.OpenApiRateLimitResult;
 import online.longlian.app.infra.ratelimit.OpenApiRateLimitService;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.AuthenticationException;
@@ -38,6 +39,9 @@ import java.util.List;
 public class OpenApiKeyAuthFilter extends OncePerRequestFilter {
 
     public static final String API_KEY_HEADER = "X-Api-Key";
+    public static final String RATE_LIMIT_LIMIT_HEADER = "X-RateLimit-Limit";
+    public static final String RATE_LIMIT_REMAINING_HEADER = "X-RateLimit-Remaining";
+    public static final String RETRY_AFTER_HEADER = "Retry-After";
 
     private static final String OPEN_PATH_PREFIX = "/open/";
 
@@ -64,7 +68,11 @@ public class OpenApiKeyAuthFilter extends OncePerRequestFilter {
         OpenApiKeyAuthResultBO auth;
         try {
             auth = openApiKeyService.authenticate(apiKey);
-            if (!openApiRateLimitService.tryAcquire(auth.keyId())) {
+            OpenApiRateLimitResult rateLimit = openApiRateLimitService.checkAndAcquire(auth.keyId());
+            response.setHeader(RATE_LIMIT_LIMIT_HEADER, Long.toString(rateLimit.limit()));
+            response.setHeader(RATE_LIMIT_REMAINING_HEADER, Long.toString(rateLimit.remaining()));
+            if (!rateLimit.allowed()) {
+                response.setHeader(RETRY_AFTER_HEADER, Long.toString(rateLimit.retryAfterSeconds()));
                 throw new AppException(ResultCode.OPEN_RATE_LIMITED);
             }
         } catch (AppException e) {
