@@ -65,4 +65,18 @@ class AdminReviewNotificationPublisherTest {
         verify(inboxNotificationService).createBatch(captor.capture());
         assertThat(captor.getValue().getNotifications()).extracting("recipientUserId").containsExactly(1L, 4L);
     }
+
+    @Test
+    void shouldFallbackToEnabledAdministratorsForOtherKinds() {
+        AdminReviewNotificationPublisher publisher = new AdminReviewNotificationPublisher(
+                organizationMembershipService, orgRbacService, inboxNotificationService);
+        when(organizationMembershipService.listEnabledAdministratorIds(10L)).thenReturn(List.of(7L));
+
+        LocalDateTime now = LocalDateTime.of(2026, 12, 6, 6, 0);
+        publisher.publish(10L, InboxNotificationKind.ITEM_COMPLETED, 55L, now);
+
+        ArgumentCaptor<NotificationBatchCreateParamsBO> captor = ArgumentCaptor.forClass(NotificationBatchCreateParamsBO.class);
+        verify(inboxNotificationService).createBatch(captor.capture());
+        assertThat(captor.getValue().getNotifications()).extracting("recipientUserId").containsExactly(7L);
+    }
 }

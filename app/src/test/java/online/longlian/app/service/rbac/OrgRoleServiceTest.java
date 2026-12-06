@@ -102,5 +102,43 @@ class OrgRoleServiceTest {
 
         assertThat(role.getId()).isEqualTo(77L);
         verify(orgRolePermissionMapper).insert(any(online.longlian.app.pojo.entity.OrgRolePermission.class));
+
+        when(orgRoleMapper.findByOrgIdAndName(10L, OrgRoleService.DEFAULT_ADMIN_ROLE_NAME)).thenReturn(role);
+        assertThat(service.initializeDefaultAdminRole(10L)).isSameAs(role);
+    }
+
+    @Test
+    void shouldListUpdateAndValidateRoleInputs() {
+        when(orgRoleMapper.listByOrgId(10L)).thenReturn(List.of());
+        assertThat(service.listRoles(10L)).isEmpty();
+
+        OrgRole role = OrgRole.builder().id(55L).orgId(10L).name("文件管").description("说明").build();
+        OrgPermission perm = OrgPermission.builder()
+                .id(2L).code("org:files").name("文件管理").groupName("内容与配置").sortOrder(20).status(Status.ENABLED).build();
+        when(orgRoleMapper.listByOrgId(10L)).thenReturn(List.of(role));
+        when(orgRolePermissionMapper.listByRoleIds(List.of(55L))).thenReturn(List.of(
+                online.longlian.app.pojo.entity.OrgRolePermission.builder().orgId(10L).roleId(55L).permissionId(2L).build()));
+        when(orgPermissionMapper.selectBatchIds(any())).thenReturn(List.of(perm));
+        when(orgMemberRoleMapper.countActiveMembersByRoleIds(10L, List.of(55L)))
+                .thenReturn(List.of(new OrgMemberRoleMapper.RoleMemberCount(55L, 3L)));
+
+        List<OrgRoleResultBO> listed = service.listRoles(10L);
+        assertThat(listed).hasSize(1);
+        assertThat(listed.get(0).memberCount()).isEqualTo(3L);
+        assertThat(listed.get(0).permissions()).hasSize(1);
+
+        when(orgRoleMapper.findByOrgIdAndId(10L, 55L)).thenReturn(role);
+        when(orgRoleMapper.findByOrgIdAndName(10L, "重复名")).thenReturn(OrgRole.builder().id(99L).build());
+        assertThatThrownBy(() -> service.updateRole(new OrgRoleSaveBO(10L, 55L, "重复名", null, List.of())))
+                .isInstanceOf(AppException.class).hasMessageContaining("角色名称已存在");
+
+        assertThatThrownBy(() -> service.createRole(new OrgRoleSaveBO(10L, null, "  ", null, List.of())))
+                .isInstanceOf(AppException.class).hasMessageContaining("角色名称不能为空");
+        assertThatThrownBy(() -> service.createRole(new OrgRoleSaveBO(10L, null, "a".repeat(33), null, List.of())))
+                .isInstanceOf(AppException.class).hasMessageContaining("长度不能超过32");
+        assertThatThrownBy(() -> service.createRole(new OrgRoleSaveBO(10L, null, "正常名", "d".repeat(201), List.of())))
+                .isInstanceOf(AppException.class).hasMessageContaining("长度不能超过200");
+        assertThatThrownBy(() -> service.createRole(new OrgRoleSaveBO(10L, null, "正常名", null, java.util.Collections.singletonList(null))))
+                .isInstanceOf(AppException.class).hasMessageContaining("权限ID不能为空");
     }
 }

@@ -107,4 +107,39 @@ class OrgPermissionServiceTest {
         service.delete(1L);
         verify(orgPermissionMapper).deleteById(1L);
     }
+
+    @Test
+    void shouldHandleEmptyListsValidationAndDuplicateKeyExceptions() {
+        when(orgPermissionMapper.listOrdered(null, null, null)).thenReturn(List.of());
+        assertThat(service.listForAdmin(new OrgPermissionQueryBO(null, null, null))).isEmpty();
+
+        OrgPermission enabled = OrgPermission.builder()
+                .id(1L).code("org:projects").name("企划管理").groupName("内容与配置").sortOrder(10).status(Status.ENABLED).build();
+        when(orgPermissionMapper.listEnabledOrdered()).thenReturn(List.of(enabled));
+        assertThat(service.listEnabledForOrgAdmin()).hasSize(1);
+
+        assertThatThrownBy(() -> service.create(new OrgPermissionCreateBO("  ", "名称", "分组", null, 0)))
+                .isInstanceOf(AppException.class).hasMessageContaining("权限编码不能为空");
+        assertThatThrownBy(() -> service.create(new OrgPermissionCreateBO("org:ok", " ", "分组", null, 0)))
+                .isInstanceOf(AppException.class).hasMessageContaining("权限名称不能为空");
+        assertThatThrownBy(() -> service.create(new OrgPermissionCreateBO("org:ok", "a".repeat(51), "分组", null, 0)))
+                .isInstanceOf(AppException.class).hasMessageContaining("长度不能超过50");
+        assertThatThrownBy(() -> service.create(new OrgPermissionCreateBO("org:ok", "名称", "分组", "d".repeat(201), 0)))
+                .isInstanceOf(AppException.class).hasMessageContaining("长度不能超过200");
+
+        when(orgPermissionMapper.findByCode("org:race")).thenReturn(null);
+        when(orgPermissionMapper.insert(any(OrgPermission.class)))
+                .thenThrow(new org.springframework.dao.DuplicateKeyException("dup"));
+        assertThatThrownBy(() -> service.create(new OrgPermissionCreateBO("org:race", "并发", "分组", null, null)))
+                .isInstanceOf(AppException.class).hasMessageContaining("已存在");
+
+        assertThatThrownBy(() -> service.updateStatus(1L, null))
+                .isInstanceOf(AppException.class).hasMessageContaining("状态不能为空");
+        when(orgPermissionMapper.selectById(999L)).thenReturn(null);
+        assertThatThrownBy(() -> service.updateStatus(999L, Status.DISABLED))
+                .isInstanceOf(AppException.class).hasMessageContaining("权限不存在");
+
+        when(orgPermissionMapper.selectById(1L)).thenReturn(enabled);
+        service.updateStatus(1L, Status.ENABLED);
+    }
 }

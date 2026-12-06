@@ -15,11 +15,6 @@ public interface OrgRolePermissionMapper extends BaseMapper<OrgRolePermission> {
     record PermissionUsageCount(Long permissionId, Long roleCount) {
     }
 
-    default List<OrgRolePermission> listByRoleId(Long roleId) {
-        return selectList(new LambdaQueryWrapper<OrgRolePermission>()
-                .eq(OrgRolePermission::getRoleId, roleId));
-    }
-
     default List<OrgRolePermission> listByRoleIds(Collection<Long> roleIds) {
         if (roleIds == null || roleIds.isEmpty()) {
             return List.of();

@@ -15,11 +15,6 @@ public interface OrgMemberRoleMapper extends BaseMapper<OrgMemberRole> {
     record RoleMemberCount(Long roleId, Long memberCount) {
     }
 
-    default List<OrgMemberRole> listByMemberId(Long memberId) {
-        return selectList(new LambdaQueryWrapper<OrgMemberRole>()
-                .eq(OrgMemberRole::getMemberId, memberId));
-    }
-
     default List<OrgMemberRole> listByMemberIds(Collection<Long> memberIds) {
         if (memberIds == null || memberIds.isEmpty()) {
             return List.of();

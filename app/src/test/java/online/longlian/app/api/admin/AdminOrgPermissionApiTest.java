@@ -25,6 +25,13 @@ class AdminOrgPermissionApiTest extends BaseApiTest {
                 .get("/admin/org-permissions"))
                 .body("data.size()", greaterThanOrEqualTo(14));
 
+        assertSuccess(userRequest(adminToken)
+                .queryParam("keyword", "org:projects")
+                .queryParam("groupName", "内容与配置")
+                .queryParam("status", "ENABLED")
+                .get("/admin/org-permissions/"))
+                .body("data.size()", equalTo(1));
+
         Response createResp = userRequest(adminToken)
                 .body(Map.of(
                         "code", "org:custom-audit",

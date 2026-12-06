@@ -112,4 +112,41 @@ class OrgRbacServiceTest {
         verify(orgMemberRoleMapper).deleteByMemberId(2L);
         verify(orgMemberRoleMapper, times(2)).insert(any(online.longlian.app.pojo.entity.OrgMemberRole.class));
     }
+
+    @Test
+    void shouldHandleGuardClausesAndMemberRoleLookup() {
+        assertThat(service.hasAnyPermission(null, null, List.of())).isFalse();
+        assertThat(service.hasPermission(null, 1L, "org:files")).isFalse();
+        when(organizationMapper.selectById(10L)).thenReturn(Organization.builder().id(10L).status(Status.DISABLED).build());
+        assertThat(service.hasPermission(10L, 1L, "org:files")).isFalse();
+
+        when(organizationMapper.selectById(10L)).thenReturn(Organization.builder().id(10L).status(Status.ENABLED).build());
+        when(organizationMemberMapper.findEnabledByUserIdAndOrgId(1L, 10L)).thenReturn(null);
+        assertThat(service.hasPermission(10L, 1L, "org:files")).isFalse();
+
+        assertThat(service.resolveEffectivePermissions(null, null)).isEmpty();
+        assertThat(service.listEnabledMemberUserIdsWithPermission(null, "org:applications")).isEmpty();
+        when(orgPermissionMapper.existsEnabledByCodes(List.of("org:disabled"))).thenReturn(false);
+        assertThat(service.listEnabledMemberUserIdsWithPermission(10L, "org:disabled")).isEmpty();
+
+        assertThat(service.hasAnyAssignedRole(null, 1L)).isFalse();
+        when(orgMemberRoleMapper.countActiveRolesForMember(10L, 2L)).thenReturn(1L);
+        assertThat(service.hasAnyAssignedRole(10L, 2L)).isTrue();
+
+        assertThat(service.listMemberRolesMap(10L, List.of())).isEmpty();
+        when(orgMemberRoleMapper.listByMemberIds(List.of(2L))).thenReturn(List.of(
+                online.longlian.app.pojo.entity.OrgMemberRole.builder().orgId(10L).memberId(2L).roleId(100L).build()));
+        when(orgRoleMapper.listByOrgIdAndIds(10L, java.util.Set.of(100L)))
+                .thenReturn(List.of(OrgRole.builder().id(100L).orgId(10L).name("招新管").build()));
+        assertThat(service.listMemberRolesMap(10L, List.of(2L)).get(2L))
+                .extracting(OrgRoleBriefBO::name).containsExactly("招新管");
+
+        when(organizationMemberMapper.selectById(99L)).thenReturn(null);
+        assertThatThrownBy(() -> service.assignMemberRoles(10L, 99L, List.of()))
+                .isInstanceOf(AppException.class).hasMessageContaining("成员不存在");
+        OrganizationMember user = OrganizationMember.builder().id(2L).orgId(10L).orgRole(InviteConstants.ROLE_ORG_USER).build();
+        when(organizationMemberMapper.selectById(2L)).thenReturn(user);
+        assertThatThrownBy(() -> service.assignMemberRoles(10L, 2L, java.util.Collections.singletonList(null)))
+                .isInstanceOf(AppException.class).hasMessageContaining("角色ID不能为空");
+    }
 }

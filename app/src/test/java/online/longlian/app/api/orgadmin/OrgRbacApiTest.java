@@ -35,7 +35,11 @@ class OrgRbacApiTest extends BaseApiTest {
         assertError(authRequest(staffToken, 10L)
                 .get("/orgadmin/roles"), ResultCode.UNAUTHORIZED_OPERATION);
 
-        // 2. 所有者创建两个角色：企划管(1=org:projects) 与 文件管(2=org:files)
+        // 2. 所有者查询可选权限、创建两个角色：企划管(1=org:projects) 与 文件管(2=org:files)
+        assertSuccess(authRequest(ownerToken, 10L)
+                .get("/orgadmin/roles/permissions"))
+                .body("data", hasSize(14));
+
         Response roleA = authRequest(ownerToken, 10L)
                 .body(Map.of("name", "企划管", "description", "管理企划", "permissionIds", List.of(1L)))
                 .post("/orgadmin/roles");
@@ -48,11 +52,19 @@ class OrgRbacApiTest extends BaseApiTest {
         assertSuccess(roleB);
         long roleBId = Long.parseLong(roleB.jsonPath().getString("data.id"));
 
-        // 3. 所有者为普通成员同时分配两个角色
+        assertSuccess(authRequest(ownerToken, 10L)
+                .get("/orgadmin/roles"))
+                .body("data", hasSize(2));
+
+        // 3. 所有者为普通成员同时分配两个角色，并在成员列表看到多角色
         assertSuccess(authRequest(ownerToken, 10L)
                 .body(Map.of("roleIds", List.of(roleAId, roleBId)))
                 .put("/orgadmin/members/2/roles"))
                 .body("data", hasSize(2));
+        assertSuccess(authRequest(ownerToken, 10L)
+                .body(Map.of("pageNum", 1, "pageSize", 10))
+                .post("/orgadmin/members"))
+                .body("data.list.find { it.id == '2' }.roles", hasSize(2));
 
         // 4. 所属组织接口返回合并后的有效权限码
         assertSuccess(userRequest(staffToken)

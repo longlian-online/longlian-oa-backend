@@ -128,6 +128,30 @@ class OrganizationScopeInterceptorTest {
     }
 
     @Test
+    void shouldRejectMisconfiguredOrgRbacAnnotations() throws Exception {
+        assertThat(interceptor.preHandle(request, response, handler("conflictingMethod", SessionContext.class))).isFalse();
+        assertThat(readBody().get("code").asInt()).isEqualTo(ResultCode.OPERATION_FAIL.getCode());
+
+        response = new MockHttpServletResponse();
+        assertThat(interceptor.preHandle(request, response, handler("emptyPermission", SessionContext.class))).isFalse();
+        assertThat(readBody().get("code").asInt()).isEqualTo(ResultCode.OPERATION_FAIL.getCode());
+
+        response = new MockHttpServletResponse();
+        assertThat(interceptor.preHandle(request, response, handler("permissionWithoutSession"))).isFalse();
+        assertThat(readBody().get("code").asInt()).isEqualTo(ResultCode.UNAUTHORIZED_OPERATION.getCode());
+
+        response = new MockHttpServletResponse();
+        assertThat(interceptor.preHandle(request, response, handler("permissionWithNoneSession", SessionContext.class))).isFalse();
+        assertThat(readBody().get("code").asInt()).isEqualTo(ResultCode.UNAUTHORIZED_OPERATION.getCode());
+
+        response = new MockHttpServletResponse();
+        HandlerMethod badClassHandler = new HandlerMethod(
+                new ConflictingClassSample(), ConflictingClassSample.class.getMethod("endpoint", SessionContext.class));
+        assertThat(interceptor.preHandle(request, response, badClassHandler)).isFalse();
+        assertThat(readBody().get("code").asInt()).isEqualTo(ResultCode.OPERATION_FAIL.getCode());
+    }
+
+    @Test
     void shouldRejectMissingHeaderWhenMethodRequiresOrganization() throws Exception {
         authenticateUser();
 
@@ -322,6 +346,26 @@ class OrganizationScopeInterceptorTest {
         public void ownerOnly(SessionContext session) {
         }
 
+        @RequireOrgOwner
+        @RequireOrgPermission("org:projects")
+        @UserSession(OrganizationDeclaration.REQUIRED)
+        public void conflictingMethod(SessionContext session) {
+        }
+
+        @RequireOrgPermission({})
+        @UserSession(OrganizationDeclaration.REQUIRED)
+        public void emptyPermission(SessionContext session) {
+        }
+
+        @RequireOrgPermission("org:projects")
+        public void permissionWithoutSession() {
+        }
+
+        @RequireOrgPermission("org:projects")
+        @UserSession(OrganizationDeclaration.NONE)
+        public void permissionWithNoneSession(SessionContext session) {
+        }
+
         @UserSession(OrganizationDeclaration.NONE)
         public void none(SessionContext session) {
         }
@@ -331,6 +375,14 @@ class OrganizationScopeInterceptorTest {
 
         @UserSession(OrganizationDeclaration.NONE)
         public void duplicate(@UserSession(OrganizationDeclaration.REQUIRED) SessionContext session) {
+        }
+    }
+
+    @RequireOrgOwner
+    @RequireOrgPermission("org:projects")
+    public static class ConflictingClassSample {
+        @UserSession(OrganizationDeclaration.REQUIRED)
+        public void endpoint(SessionContext session) {
         }
     }
 }
