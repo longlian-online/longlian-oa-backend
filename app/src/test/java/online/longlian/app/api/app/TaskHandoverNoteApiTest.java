@@ -165,7 +165,7 @@ public class TaskHandoverNoteApiTest extends BaseApiTest {
 
     private void insertNode(long id, int sort, int parallelSort, String name) {
         jdbcTemplate.update(
-                "INSERT INTO item_task_node (id, item_id, project_id, task_flow_id, base_task_id, name, meta_schema, sort, parallel_sort) "
+                "INSERT INTO item_task_node (id, item_id, project_id, item_task_flow_id, base_task_id, name, meta_schema, sort, parallel_sort) "
                         + "VALUES (?, 1, 1, 1, 1, ?, '[]', ?, ?)",
                 id, name, sort, parallelSort);
     }

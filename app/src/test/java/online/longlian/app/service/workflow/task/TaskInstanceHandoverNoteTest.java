@@ -141,4 +141,26 @@ class TaskInstanceHandoverNoteTest {
         assertThat(notes.get(1).submitter().nickname()).isEqualTo("木子");
         assertThat(notes.get(1).handoverNote()).isEqualTo("P11 注释已竖排");
     }
+
+    @Test
+    void returnsEmptyWhenPreviousStageHasNoInstancesOrOnlyBlankNotes() {
+        TaskInstance current = TaskInstance.builder().id(201L).projectId(2L).itemId(3L).itemTaskNodeId(12L).build();
+        stubVisibleInstance(current);
+        when(itemTaskNodeMapper.selectByItemIdOrdered(3L)).thenReturn(List.of(
+                ItemTaskNode.builder().id(11L).itemId(3L).name("翻译").sort(1).parallelSort(1).build(),
+                ItemTaskNode.builder().id(12L).itemId(3L).name("校对").sort(2).parallelSort(1).build()));
+        when(taskInstanceMapper.selectByItemAndNodeIds(3L, List.of(11L))).thenReturn(List.of());
+
+        assertThat(queryHandler.listPreviousStageHandoverNotes(
+                TaskInstanceOperateParamsBO.builder().instanceId(201L).orgId(10L).userId(1L).build())).isEmpty();
+
+        TaskInstance prevInst = TaskInstance.builder().id(101L).itemId(3L).itemTaskNodeId(11L).build();
+        when(taskInstanceMapper.selectByItemAndNodeIds(3L, List.of(11L))).thenReturn(List.of(prevInst));
+        when(taskSubmissionMapper.selectSubmittedByInstanceIds(List.of(101L))).thenReturn(List.of(
+                TaskSubmission.builder().id(801L).taskInstanceId(101L).submitterId(1L)
+                        .versionNo(1).status(TaskSubmissionStatus.SUBMITTED).handoverNote("   ").build()));
+
+        assertThat(queryHandler.listPreviousStageHandoverNotes(
+                TaskInstanceOperateParamsBO.builder().instanceId(201L).orgId(10L).userId(1L).build())).isEmpty();
+    }
 }
