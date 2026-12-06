@@ -20,6 +20,7 @@ public enum OrgPermission {
     PROJECT_TYPES("org:project-types", "企划类型管理", "内容与配置", "维护组织企划类型与自定义表单"),
     PRESET_TAGS("org:preset-tags", "预制标签管理", "内容与配置", "维护组织预制标签"),
     PRESET_FIELDS("org:preset-fields", "表单字段管理", "内容与配置", "维护组织预置表单字段"),
+    SITES("org:sites", "站点导航管理", "内容与配置", "维护组织站点导航与常驻席位"),
     MEMBERS("org:members", "成员管理", "成员与审核", "查看成员列表、任务统计与启停普通成员"),
     INVITES("org:invites", "邀请码管理", "成员与审核", "查看、生成与吊销组织邀请码"),
     APPLICATIONS("org:applications", "入组申请审核", "成员与审核", "查看并审核成员入组申请"),
