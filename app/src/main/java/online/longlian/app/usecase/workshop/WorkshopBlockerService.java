@@ -91,8 +91,7 @@ public class WorkshopBlockerService {
                 .filter(row -> row.getTaskInstanceId() != null && row.getLatestRejectedAt() != null)
                 .collect(Collectors.toMap(
                         TaskInstanceLatestRejectionBO::getTaskInstanceId,
-                        TaskInstanceLatestRejectionBO::getLatestRejectedAt,
-                        (a, b) -> a.isAfter(b) ? a : b));
+                        TaskInstanceLatestRejectionBO::getLatestRejectedAt));
     }
 
     private Set<Long> collectUserIds(List<WorkshopBlockerNodeRowBO> rows) {
@@ -113,14 +112,9 @@ public class WorkshopBlockerService {
     private Map<Long, String> resolveThumbnailUrls(List<WorkshopBlockerNodeRowBO> rows) {
         Map<Long, Long> preferredFileIdByProject = new HashMap<>();
         for (WorkshopBlockerNodeRowBO row : rows) {
-            if (preferredFileIdByProject.containsKey(row.getProjectId())) {
-                continue;
-            }
-            Long fileId = selectPreferredImageId(row);
-            if (fileId != null) {
-                preferredFileIdByProject.put(row.getProjectId(), fileId);
-            }
+            preferredFileIdByProject.computeIfAbsent(row.getProjectId(), ignored -> selectPreferredImageId(row));
         }
+        preferredFileIdByProject.values().removeIf(Objects::isNull);
         if (preferredFileIdByProject.isEmpty()) {
             return Collections.emptyMap();
         }

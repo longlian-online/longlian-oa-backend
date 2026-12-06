@@ -46,7 +46,7 @@ class WorkshopBlockerAssembler {
                     canViewOrg, new WorkshopBlockerSummaryBO(0, 0, 0, 0), 0L, List.of());
         }
 
-        FilterCriteria criteria = FilterCriteria.from(params);
+        FilterCriteria criteria = toFilterCriteria(params);
         SummaryCounter counter = new SummaryCounter();
         Map<Long, List<WorkshopBlockerNodeRowBO>> rowsByProject = rows.stream()
                 .collect(Collectors.groupingBy(WorkshopBlockerNodeRowBO::getProjectId,
@@ -429,6 +429,17 @@ class WorkshopBlockerAssembler {
         return List.copyOf(projects.subList(offset, end));
     }
 
+    private static FilterCriteria toFilterCriteria(WorkshopBlockerListParamsBO params) {
+        int minDays = Math.max(0, Objects.requireNonNullElse(params.getMinStaleDays(), 0));
+        String keyword = StringUtils.hasText(params.getKeyword())
+                ? params.getKeyword().trim().toLowerCase(Locale.ROOT)
+                : null;
+        WorkshopBlockerType filterType = Objects.requireNonNullElse(params.getBlockerType(), WorkshopBlockerType.ALL);
+        WorkshopBlockerSortBy sortBy = Objects.requireNonNullElse(params.getSortBy(), WorkshopBlockerSortBy.STALE_DESC);
+        return new FilterCriteria(minDays * 24L, Boolean.TRUE.equals(params.getOnlyRejected()),
+                keyword, filterType, sortBy);
+    }
+
     private record FilterCriteria(
             long minStaleHours,
             boolean onlyRejected,
@@ -436,20 +447,6 @@ class WorkshopBlockerAssembler {
             WorkshopBlockerType filterType,
             WorkshopBlockerSortBy sortBy
     ) {
-        static FilterCriteria from(WorkshopBlockerListParamsBO params) {
-            int minDays = params.getMinStaleDays() == null ? 0 : Math.max(0, params.getMinStaleDays());
-            String keyword = StringUtils.hasText(params.getKeyword())
-                    ? params.getKeyword().trim().toLowerCase(Locale.ROOT)
-                    : null;
-            WorkshopBlockerType filterType = params.getBlockerType() == null
-                    ? WorkshopBlockerType.ALL
-                    : params.getBlockerType();
-            WorkshopBlockerSortBy sortBy = params.getSortBy() == null
-                    ? WorkshopBlockerSortBy.STALE_DESC
-                    : params.getSortBy();
-            return new FilterCriteria(minDays * 24L, Boolean.TRUE.equals(params.getOnlyRejected()),
-                    keyword, filterType, sortBy);
-        }
     }
 
     private static final class SummaryCounter {
