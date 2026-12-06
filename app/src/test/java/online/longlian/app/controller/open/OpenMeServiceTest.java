@@ -45,7 +45,7 @@ class OpenMeServiceTest {
         user.setNickname("爱丽丝");
         Organization org = new Organization();
         org.setId(20L);
-        org.setName("龙联汉化组");
+        org.setName("白箱汉化组");
         OpenApiKey key = OpenApiKey.builder().id(30L).name("自动化脚本").build();
 
         when(userMapper.selectById(10L)).thenReturn(user);
@@ -58,7 +58,7 @@ class OpenMeServiceTest {
         assertThat(vo.getUsername()).isEqualTo("alice");
         assertThat(vo.getNickname()).isEqualTo("爱丽丝");
         assertThat(vo.getOrgId()).isEqualTo(20L);
-        assertThat(vo.getOrgName()).isEqualTo("龙联汉化组");
+        assertThat(vo.getOrgName()).isEqualTo("白箱汉化组");
         assertThat(vo.getKeyId()).isEqualTo(30L);
         assertThat(vo.getKeyName()).isEqualTo("自动化脚本");
     }
