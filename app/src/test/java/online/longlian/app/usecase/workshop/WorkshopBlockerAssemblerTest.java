@@ -257,18 +257,22 @@ class WorkshopBlockerAssemblerTest {
         assertThat(typeFilteredOut.total()).isZero();
         assertThat(typeFilteredOut.summary().allItemCount()).isEqualTo(1);
 
-        // 未来时间兜底 0 小时，且 null 筛选参数使用默认值
+        // 未来时间兜底 0 小时，且全空时间节点也能正常回退 now（同时覆盖 null 默认筛选参数）
         WorkshopBlockerNodeRowBO futureRow = nodeRow(104L, "未来企划", "漫画", 1L, 504L, "预告",
                 1004L, "翻译", 1, 1, 2004L, TaskInstanceStatus.COMPLETED,
                 null, null, now.plusHours(2), null, null, null);
+        WorkshopBlockerNodeRowBO nullTimeRow = nodeRow(105L, "无时间企划", "漫画", 1L, 505L, "序章",
+                1005L, "翻译", 1, 1, 2005L, TaskInstanceStatus.COMPLETED,
+                null, null, null, null, null, null);
         WorkshopBlockerPageResultBO futureResult = assembler.assemble(
-                List.of(futureRow), Map.of(), users, Map.of(),
+                List.of(futureRow, nullTimeRow), Map.of(), users, Map.of(),
                 WorkshopBlockerListParamsBO.builder()
                         .userId(1L).orgId(1L).page(new PageParamsBO(1, 8))
                         .build(),
                 false, now);
-        assertThat(futureResult.total()).isEqualTo(1L);
+        assertThat(futureResult.total()).isEqualTo(2L);
         assertThat(futureResult.list().get(0).maxStaleHours()).isZero();
+        assertThat(futureResult.list().get(1).maxStaleHours()).isZero();
     }
 
     private WorkshopBlockerListParamsBO defaultParams() {
