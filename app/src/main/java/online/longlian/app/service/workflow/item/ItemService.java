@@ -106,6 +106,12 @@ public class ItemService {
                 .orderByAsc(Item::getUpdatedAt)
                 .orderByAsc(Item::getId)
                 .last("LIMIT " + (params.limit() + 1));
+        if (params.keyword() != null && !params.keyword().isBlank()) {
+            wrapper.like(Item::getTitle, params.keyword().trim());
+        }
+        if (params.status() != null) {
+            wrapper.eq(Item::getStatus, params.status());
+        }
         if (params.updatedSince() != null) {
             wrapper.ge(Item::getUpdatedAt, params.updatedSince());
         }
@@ -202,9 +208,15 @@ public class ItemService {
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public void createProjectItem(ItemCreateParamsBO params) {
+    public Long createProjectItem(ItemCreateParamsBO params) {
         lockProjectCreator(params.getProjectId(), params.getCreatorId(), params.getOrgId());
-        itemTaskFlowInitializer.initializeForItem(params, now -> insertItem(params, now));
+        java.util.concurrent.atomic.AtomicReference<Long> createdId = new java.util.concurrent.atomic.AtomicReference<>();
+        itemTaskFlowInitializer.initializeForItem(params, now -> {
+            Item created = insertItem(params, now);
+            createdId.set(created.getId());
+            return created;
+        });
+        return createdId.get();
     }
 
     @Transactional(rollbackFor = Exception.class)

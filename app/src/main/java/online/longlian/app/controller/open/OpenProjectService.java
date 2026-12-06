@@ -12,7 +12,9 @@ import online.longlian.app.pojo.dto.open.OpenProjectListDTO;
 import online.longlian.app.pojo.entity.Project;
 import online.longlian.app.pojo.vo.open.OpenPageVO;
 import online.longlian.app.pojo.vo.open.OpenProjectVO;
+import online.longlian.common.enumeration.Status;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -44,9 +46,21 @@ public class OpenProjectService {
         LocalDateTime updatedSince = OpenQuerySupport.parseUpdatedSince(dto.getUpdatedSince());
         LambdaQueryWrapper<Project> wrapper = new LambdaQueryWrapper<Project>()
                 .eq(Project::getOrgId, orgId)
+                .eq(Project::getResourceStatus, Status.ENABLED)
                 .orderByAsc(Project::getUpdatedAt)
                 .orderByAsc(Project::getId)
                 .last("LIMIT " + (limit + 1));
+        if (StringUtils.hasText(dto.getKeyword())) {
+            String keyword = dto.getKeyword().trim();
+            wrapper.and(w -> w.like(Project::getTitle, keyword)
+                    .or().like(Project::getAlias, keyword));
+        }
+        if (dto.getStatus() != null) {
+            wrapper.eq(Project::getStatus, dto.getStatus());
+        }
+        if (dto.getTypeId() != null) {
+            wrapper.eq(Project::getTypeId, dto.getTypeId());
+        }
         if (updatedSince != null) {
             wrapper.ge(Project::getUpdatedAt, updatedSince);
         }
@@ -113,6 +127,7 @@ public class OpenProjectService {
         vo.setAlias(project.getAlias());
         vo.setCoverUrl(readUrls.get(project.getCoverFileId()));
         vo.setThumbnailUrl(readUrls.get(project.getThumbnailFileId()));
+        vo.setTypeId(project.getTypeId());
         vo.setStatus(project.getStatus());
         vo.setCreator(Objects.equals(project.getCreatorId(), userId));
         vo.setCreatedAt(project.getCreatedAt());

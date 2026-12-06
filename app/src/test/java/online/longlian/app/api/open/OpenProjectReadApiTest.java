@@ -79,10 +79,10 @@ public class OpenProjectReadApiTest extends OpenApiFoundationApiTestSupport {
         given().header("X-Api-Key", key).get("/open/v1/projects/41000").then()
                 .statusCode(200)
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()))
-                .body("data.id", equalTo(41000))
+                .body("data.id", equalTo("41000"))
                 .body("data.title", equalTo("开放企划"))
                 .body("data.alias", equalTo("别名"))
-                .body("data.typeId", equalTo(40001))
+                .body("data.typeId", equalTo("40001"))
                 .body("data.description", equalTo("简介"))
                 .body("data.coverUrl", notNullValue())
                 .body("data.thumbnailUrl", nullValue())
@@ -122,9 +122,9 @@ public class OpenProjectReadApiTest extends OpenApiFoundationApiTestSupport {
         page1.then()
                 .statusCode(200)
                 .body("data.list", hasSize(2))
-                .body("data.list[0].userId", equalTo((int) USER_ID))
+                .body("data.list[0].userId", equalTo(Long.toString(USER_ID)))
                 .body("data.list[0].creator", equalTo(true))
-                .body("data.list[1].userId", equalTo(44002))
+                .body("data.list[1].userId", equalTo("44002"))
                 .body("data.hasMore", equalTo(true))
                 .body("data.nextCursor", notNullValue())
                 .body("data.list[1].joinedAt", notNullValue())
@@ -139,7 +139,7 @@ public class OpenProjectReadApiTest extends OpenApiFoundationApiTestSupport {
                 .get("/open/v1/projects/41002/members").then()
                 .statusCode(200)
                 .body("data.list", hasSize(1))
-                .body("data.list[0].userId", equalTo(44003))
+                .body("data.list[0].userId", equalTo("44003"))
                 .body("data.list[0].creator", equalTo(false))
                 .body("data.hasMore", equalTo(false))
                 .body("data.nextCursor", nullValue());
@@ -155,7 +155,7 @@ public class OpenProjectReadApiTest extends OpenApiFoundationApiTestSupport {
                 .statusCode(200)
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data", hasSize(1))
-                .body("data[0].id", equalTo(40002))
+                .body("data[0].id", equalTo("40002"))
                 .body("data[0].name", equalTo("小说"));
     }
 
@@ -173,8 +173,8 @@ public class OpenProjectReadApiTest extends OpenApiFoundationApiTestSupport {
         page1.then()
                 .statusCode(200)
                 .body("data.list", hasSize(2))
-                .body("data.list[0].id", equalTo(42001))
-                .body("data.list[0].status", equalTo("进行中"))
+                .body("data.list[0].id", equalTo("42001"))
+                .body("data.list[0].status", equalTo("IN_PROGRESS"))
                 .body("data.list[0].progressPercent", equalTo(0))
                 .body("data.list[0].hasSubmissionRecord", equalTo(false))
                 .body("data.hasMore", equalTo(true));
@@ -185,7 +185,22 @@ public class OpenProjectReadApiTest extends OpenApiFoundationApiTestSupport {
                 .get("/open/v1/projects/41003/items").then()
                 .statusCode(200)
                 .body("data.list", hasSize(1))
-                .body("data.list[0].id", equalTo(42003));
+                .body("data.list[0].id", equalTo("42003"));
+
+        // 关键词与状态筛选
+        given().header("X-Api-Key", key)
+                .queryParam("keyword", "项目二")
+                .queryParam("status", "IN_PROGRESS")
+                .get("/open/v1/projects/41003/items").then()
+                .statusCode(200)
+                .body("data.list", hasSize(1))
+                .body("data.list[0].id", equalTo("42002"));
+
+        given().header("X-Api-Key", key)
+                .queryParam("status", "COMPLETED")
+                .get("/open/v1/projects/41003/items").then()
+                .statusCode(200)
+                .body("data.list", hasSize(0));
 
         String cursor = page1.jsonPath().getString("data.nextCursor");
         given().header("X-Api-Key", key)
@@ -194,7 +209,7 @@ public class OpenProjectReadApiTest extends OpenApiFoundationApiTestSupport {
                 .get("/open/v1/projects/41003/items").then()
                 .statusCode(200)
                 .body("data.list", hasSize(1))
-                .body("data.list[0].id", equalTo(42003))
+                .body("data.list[0].id", equalTo("42003"))
                 .body("data.hasMore", equalTo(false));
 
         // 项目列表不暴露节点结构
@@ -225,11 +240,11 @@ public class OpenProjectReadApiTest extends OpenApiFoundationApiTestSupport {
                 .statusCode(200)
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data", hasSize(1))
-                .body("data[0].fileId", equalTo((int) fileId))
+                .body("data[0].fileId", equalTo(Long.toString(fileId)))
                 .body("data[0].name", equalTo("资料.zip"))
                 .body("data[0].size", equalTo(2048))
                 .body("data[0].mime", equalTo("application/zip"))
-                .body("data[0].uploaderId", equalTo((int) USER_ID))
+                .body("data[0].uploaderId", equalTo(Long.toString(USER_ID)))
                 .body("data[0].uploaderName", notNullValue());
         org.assertj.core.api.Assertions.assertThat(list.body().asString()).doesNotContain("readUrl");
     }

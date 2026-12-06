@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import online.longlian.app.common.annotation.JsonLongIdString;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -33,7 +34,8 @@ public class OpenSubmissionVersionVO {
     @Schema(description = "提交人")
     public static class SubmitterVO {
 
-        @Schema(description = "用户ID")
+        @JsonLongIdString
+        @Schema(type = "string", description = "用户ID")
         private Long userId;
 
         @Schema(description = "昵称")

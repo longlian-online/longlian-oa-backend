@@ -63,7 +63,7 @@ public class OpenApiFoundationApiTest extends BaseApiTest {
                 .statusCode(200)
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data", hasSize(1))
-                .body("data[0].orgId", equalTo((int) ORG_ID))
+                .body("data[0].orgId", equalTo(Long.toString(ORG_ID)))
                 .body("data[0].orgName", notNullValue())
                 .body("data[0].maxKeys", equalTo(2))
                 .body("data[0].keys", hasSize(1))
@@ -134,8 +134,8 @@ public class OpenApiFoundationApiTest extends BaseApiTest {
                 .statusCode(200)
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.list", hasSize(2))
-                .body("data.list[0].id", equalTo(301))
-                .body("data.list[1].id", equalTo(302))
+                .body("data.list[0].id", equalTo("301"))
+                .body("data.list[1].id", equalTo("302"))
                 .body("data.hasMore", equalTo(true))
                 .body("data.nextCursor", notNullValue());
 
@@ -146,23 +146,75 @@ public class OpenApiFoundationApiTest extends BaseApiTest {
                 .get("/open/v1/projects").then()
                 .statusCode(200)
                 .body("data.list", hasSize(1))
-                .body("data.list[0].id", equalTo(303))
+                .body("data.list[0].id", equalTo("303"))
                 .body("data.hasMore", equalTo(false))
                 .body("data.nextCursor", nullValue());
     }
 
     @Test
-    void shouldMarkCreatorAndFilterOtherOrgProjects() {
+    void shouldMarkCreatorAndFilterOtherOrgAndDisabledProjects() {
         String key = createKeyForUser("脚本A");
-        insertProject(401L, "本组织", USER_ID, ORG_ID, "2026-01-01 08:00:00");
+        long snowflakeId = 2012345678901234567L;
+        insertProject(snowflakeId, "本组织", USER_ID, ORG_ID, "2026-01-01 08:00:00");
         insertProject(402L, "别的组织", USER_ID, ORG_ID + 1, "2026-01-02 08:00:00");
+        // 已停用企划不应出现在开放列表中
+        jdbcTemplate.update(
+                "INSERT INTO `project` (id, org_id, type_id, title, status, resource_status, creator_id, created_at, updated_at) "
+                        + "VALUES (403, ?, 0, '停用企划', 1, 0, ?, NOW(), '2026-01-03 08:00:00')",
+                ORG_ID, USER_ID);
 
         given().header("X-Api-Key", key).get("/open/v1/projects").then()
                 .statusCode(200)
+                .header("X-RateLimit-Limit", notNullValue())
+                .header("X-RateLimit-Remaining", notNullValue())
                 .body("data.list", hasSize(1))
-                .body("data.list[0].id", equalTo(401))
+                .body("data.list[0].id", equalTo(Long.toString(snowflakeId)))
                 .body("data.list[0].creator", equalTo(true))
                 .body("data.list[0].status", equalTo("进行中"));
+    }
+
+    @Test
+    void shouldFilterProjectsByKeywordStatusAndTypeId() {
+        String key = createKeyForUser("脚本A");
+        jdbcTemplate.update(
+                "INSERT INTO `project` (id, org_id, type_id, title, alias, status, resource_status, creator_id, created_at, updated_at) "
+                        + "VALUES (501, ?, 10, '星际漫画', 'StarComic', 1, 1, ?, NOW(), '2026-01-01 08:00:00')",
+                ORG_ID, USER_ID);
+        jdbcTemplate.update(
+                "INSERT INTO `project` (id, org_id, type_id, title, alias, status, resource_status, creator_id, created_at, updated_at) "
+                        + "VALUES (502, ?, 20, '完结小说', 'DoneNovel', 2, 1, ?, NOW(), '2026-01-02 08:00:00')",
+                ORG_ID, USER_ID);
+
+        given().header("X-Api-Key", key)
+                .queryParam("keyword", "Star")
+                .get("/open/v1/projects").then()
+                .statusCode(200)
+                .body("data.list", hasSize(1))
+                .body("data.list[0].id", equalTo("501"))
+                .body("data.list[0].typeId", equalTo("10"));
+
+        given().header("X-Api-Key", key)
+                .queryParam("status", "COMPLETED")
+                .queryParam("typeId", 20)
+                .get("/open/v1/projects").then()
+                .statusCode(200)
+                .body("data.list", hasSize(1))
+                .body("data.list[0].id", equalTo("502"));
+    }
+
+    @Test
+    void shouldReturnIdentityFromOpenMe() {
+        String key = createKeyForUser("自省密钥");
+
+        given().header("X-Api-Key", key).get("/open/v1/me").then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.userId", equalTo(Long.toString(USER_ID)))
+                .body("data.username", equalTo("openuser"))
+                .body("data.orgId", equalTo(Long.toString(ORG_ID)))
+                .body("data.orgName", notNullValue())
+                .body("data.keyId", notNullValue())
+                .body("data.keyName", equalTo("自省密钥"));
     }
 
     @Test

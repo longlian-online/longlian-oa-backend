@@ -296,7 +296,7 @@ public class ProjectService {
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public void createProject(ProjectCreateParamsBO params) {
+    public Long createProject(ProjectCreateParamsBO params) {
         ProjectType projectType = requireEnabledType(params.getTypeId(), params.getOrgId());
         ProjectMetadataValidator.validate(params.getMetadata());
         requireCustomFields(params.getOrgId(), params.getTypeId(), params.getMetadata());
@@ -341,6 +341,7 @@ public class ProjectService {
                 .orgId(params.getOrgId())
                 .build());
         publishProjectCreatedEvent(project, projectType, params.getCreatorId(), now);
+        return project.getId();
     }
 
     private void publishProjectCreatedEvent(Project project, ProjectType projectType, Long creatorId, LocalDateTime occurredAt) {

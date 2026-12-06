@@ -11,6 +11,7 @@ import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Select;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -82,6 +83,13 @@ public interface TaskSubmissionMapper extends BaseMapper<TaskSubmission> {
     List<MySubmissionRowBO> selectMySubmissions(@Param("params") MySubmissionSearchParamsBO params,
                                                 @Param("offset") int offset,
                                                 @Param("size") int size);
+
+    /** 开放面我的历史任务键集分页（按 (MAX(created_at), instance_id) 升序，支持 updatedSince 增量） */
+    List<MySubmissionRowBO> selectMySubmissionsKeyset(@Param("params") MySubmissionSearchParamsBO params,
+                                                      @Param("updatedSince") LocalDateTime updatedSince,
+                                                      @Param("afterSubmittedAt") LocalDateTime afterSubmittedAt,
+                                                      @Param("afterInstanceId") Long afterInstanceId,
+                                                      @Param("limit") int limit);
 
     /** 批量查询当前用户在指定任务实例下的全部未删除提交记录（按版本号倒序） */
     default List<TaskSubmission> selectMySubmissionsByInstanceIds(Long userId, List<Long> instanceIds) {

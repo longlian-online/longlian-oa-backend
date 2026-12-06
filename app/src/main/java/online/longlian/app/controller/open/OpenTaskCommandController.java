@@ -1,6 +1,11 @@
 package online.longlian.app.controller.open;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -12,6 +17,8 @@ import online.longlian.app.infra.idempotency.OpenWriteCommandService;
 import online.longlian.app.pojo.bo.open.IdempotencyCheckParamsBO;
 import online.longlian.app.pojo.dto.open.OpenTaskAbandonDTO;
 import online.longlian.app.pojo.dto.open.OpenTaskSubmitDTO;
+import online.longlian.app.pojo.vo.open.OpenTaskClaimVO;
+import online.longlian.app.pojo.vo.open.OpenTaskSubmitVO;
 import online.longlian.common.enumeration.IdempotencySource;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -36,7 +43,12 @@ public class OpenTaskCommandController {
 
     @Operation(summary = "接取任务",
             description = "状态机、revision 乐观锁与自动入组规则同站内；响应只含自动入组标记，"
-                    + "同幂等键重发回放首次结果，任务归属不变")
+                    + "同幂等键重发回放首次结果，任务归属不变",
+            parameters = @Parameter(name = "X-Idempotency-Key", in = ParameterIn.HEADER, required = true,
+                    description = "调用方生成的幂等键（最长 64 字符），同键重发回放首次结果"))
+    @ApiResponse(responseCode = "200", description = "成功，Result.data 为接取结果",
+            content = @Content(mediaType = "application/json",
+                    schema = @Schema(implementation = OpenTaskClaimVO.class)))
     @PostMapping("/claim")
     public Object claimTask(HttpServletRequest request,
                             @AuthenticationPrincipal OpenApiPrincipal principal,
@@ -49,7 +61,10 @@ public class OpenTaskCommandController {
 
     @Operation(summary = "放弃任务",
             description = "须匹配当前 revision（expectedRevision）；接取人放弃规则同站内，"
-                    + "成功无业务数据，同幂等键重发不重复执行")
+                    + "成功无业务数据，同幂等键重发不重复执行",
+            parameters = @Parameter(name = "X-Idempotency-Key", in = ParameterIn.HEADER, required = true,
+                    description = "调用方生成的幂等键（最长 64 字符），同键重发回放首次结果"))
+    @ApiResponse(responseCode = "200", description = "成功，Result.data 为 null")
     @PostMapping("/abandon")
     public Object abandonTask(HttpServletRequest request,
                               @AuthenticationPrincipal OpenApiPrincipal principal,
@@ -66,7 +81,12 @@ public class OpenTaskCommandController {
 
     @Operation(summary = "提交任务",
             description = "values 按节点 metaSchema 由服务端校验，文件字段传 {\"fileId\":...}；"
-                    + "提交规则同站内，响应只含本次提交版本号，同幂等键重发回放首次结果、提交版本数不涨")
+                    + "提交规则同站内，响应只含本次提交版本号，同幂等键重发回放首次结果、提交版本数不涨",
+            parameters = @Parameter(name = "X-Idempotency-Key", in = ParameterIn.HEADER, required = true,
+                    description = "调用方生成的幂等键（最长 64 字符），同键重发回放首次结果"))
+    @ApiResponse(responseCode = "200", description = "成功，Result.data 为提交版本号",
+            content = @Content(mediaType = "application/json",
+                    schema = @Schema(implementation = OpenTaskSubmitVO.class)))
     @PostMapping("/submit")
     public Object submitTask(HttpServletRequest request,
                              @AuthenticationPrincipal OpenApiPrincipal principal,

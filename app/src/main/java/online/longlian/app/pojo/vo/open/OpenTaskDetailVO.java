@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import online.longlian.app.common.annotation.JsonLongIdString;
 import online.longlian.common.enumeration.TaskInstanceStatus;
 
 import java.time.LocalDateTime;
@@ -16,7 +17,8 @@ import java.util.List;
 @Schema(description = "开放接口任务实例详情")
 public class OpenTaskDetailVO {
 
-    @Schema(description = "任务实例ID")
+    @JsonLongIdString
+    @Schema(type = "string", description = "任务实例ID")
     private Long taskInstanceId;
 
     @Schema(description = "任务名称")
@@ -34,13 +36,15 @@ public class OpenTaskDetailVO {
     @Schema(description = "同名任务跨阶段出现的位次，仅一个阶段时为空")
     private Integer serialStep;
 
-    @Schema(description = "所属项目ID")
+    @JsonLongIdString
+    @Schema(type = "string", description = "所属项目ID")
     private Long itemId;
 
     @Schema(description = "所属项目标题")
     private String itemTitle;
 
-    @Schema(description = "所属企划ID")
+    @JsonLongIdString
+    @Schema(type = "string", description = "所属企划ID")
     private Long projectId;
 
     @Schema(description = "所属企划标题")
@@ -65,7 +69,8 @@ public class OpenTaskDetailVO {
     @Schema(description = "任务参与人")
     public static class TaskAssigneeVO {
 
-        @Schema(description = "用户ID")
+        @JsonLongIdString
+        @Schema(type = "string", description = "用户ID")
         private Long userId;
 
         @Schema(description = "昵称")

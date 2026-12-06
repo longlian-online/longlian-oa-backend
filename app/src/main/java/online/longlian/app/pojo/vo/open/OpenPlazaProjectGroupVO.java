@@ -2,6 +2,7 @@ package online.longlian.app.pojo.vo.open;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
+import online.longlian.app.common.annotation.JsonLongIdString;
 
 import java.util.List;
 
@@ -12,7 +13,8 @@ import java.util.List;
 @Schema(description = "开放接口任务广场企划分组")
 public class OpenPlazaProjectGroupVO {
 
-    @Schema(description = "企划ID")
+    @JsonLongIdString
+    @Schema(type = "string", description = "企划ID")
     private Long projectId;
 
     @Schema(description = "企划标题")

@@ -47,7 +47,7 @@ public class OpenProjectItemService {
         LocalDateTime afterUpdatedAt = cursor == null ? null : toDateTime(cursor.afterUpdatedAtMillis());
         Long afterId = cursor == null ? null : cursor.afterId();
         ItemKeysetListResultBO page = itemService.listProjectItemsKeyset(new ItemKeysetListParamsBO(
-                projectId, orgId, afterUpdatedAt, afterId, updatedSince, limit));
+                projectId, orgId, dto.getKeyword(), dto.getStatus(), afterUpdatedAt, afterId, updatedSince, limit));
         List<OpenProjectItemVO> items = page.list().stream()
                 .map(this::toVO)
                 .toList();
@@ -63,7 +63,7 @@ public class OpenProjectItemService {
         OpenProjectItemVO vo = new OpenProjectItemVO();
         vo.setId(row.getId());
         vo.setTitle(row.getTitle());
-        vo.setStatus(row.getStatus() == null ? null : row.getStatus().getDesc());
+        vo.setStatus(row.getStatus());
         vo.setCurrentNodeName(row.getCurrentNodeName());
         vo.setProgressPercent(row.getProgressPercent());
         vo.setHasSubmissionRecord(row.getHasSubmissionRecord());

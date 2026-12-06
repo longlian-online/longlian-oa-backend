@@ -2,6 +2,7 @@ package online.longlian.app.pojo.vo.app;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
+import online.longlian.app.common.annotation.JsonLongIdString;
 
 import java.util.List;
 
@@ -9,7 +10,8 @@ import java.util.List;
 @Schema(description = "按组织分组的 OpenAPI 密钥")
 public class OpenApiKeyGroupVO {
 
-    @Schema(description = "组织ID")
+    @JsonLongIdString
+    @Schema(type = "string", description = "组织ID")
     private Long orgId;
 
     @Schema(description = "组织名称")

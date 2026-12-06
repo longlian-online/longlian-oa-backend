@@ -1,0 +1,117 @@
+package online.longlian.app.controller.open;
+
+import online.longlian.app.common.constants.OpenApiConstants;
+import online.longlian.app.common.security.OpenApiPrincipal;
+import online.longlian.app.infra.idempotency.OpenWriteCommandService;
+import online.longlian.app.pojo.bo.project.ProjectCreateParamsBO;
+import online.longlian.app.pojo.bo.workflow.item.ItemCreateParamsBO;
+import online.longlian.app.pojo.bo.workflow.template.option.TaskTemplateOptionNodeResultBO;
+import online.longlian.app.pojo.bo.workflow.template.option.TaskTemplateOptionResultBO;
+import online.longlian.app.pojo.dto.open.OpenProjectCreateDTO;
+import online.longlian.app.pojo.dto.open.OpenProjectItemCreateDTO;
+import online.longlian.app.pojo.dto.open.OpenProjectItemNodeCreateDTO;
+import online.longlian.app.pojo.vo.open.OpenResourceCreatedVO;
+import online.longlian.app.pojo.vo.open.OpenTaskTemplateNodeVO;
+import online.longlian.app.pojo.vo.open.OpenTaskTemplateOptionVO;
+import online.longlian.app.service.project.ProjectService;
+import online.longlian.app.service.workflow.item.ItemService;
+import online.longlian.app.service.workflow.template.option.TaskTemplateOptionService;
+import online.longlian.common.enumeration.Status;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.mock.web.MockHttpServletRequest;
+
+import java.util.List;
+import java.util.function.Supplier;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class OpenProjectCommandControllerTest {
+
+    @Test
+    void shouldCreateProjectAndItemWithDefaults() {
+        OpenWriteCommandService writeService = mock(OpenWriteCommandService.class);
+        when(writeService.execute(any(), any())).thenAnswer(inv -> ((Supplier<?>) inv.getArgument(1)).get());
+        ProjectService projectService = mock(ProjectService.class);
+        ItemService itemService = mock(ItemService.class);
+        when(projectService.createProject(any())).thenReturn(888L);
+        when(itemService.createProjectItem(any())).thenReturn(999L);
+
+        OpenProjectCommandController controller =
+                new OpenProjectCommandController(writeService, projectService, itemService);
+        OpenApiPrincipal principal = new OpenApiPrincipal(1L, 10L, 20L);
+
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/open/v1/projects");
+        req.addHeader("X-Idempotency-Key", "idem-1");
+        req.setAttribute(OpenApiConstants.BODY_HASH_ATTRIBUTE, "hash");
+
+        OpenProjectCreateDTO projectDto = new OpenProjectCreateDTO();
+        projectDto.setTitle("新企划");
+        projectDto.setAlias("别名");
+        projectDto.setTypeId(3L);
+        projectDto.setCoverFileId(4L);
+
+        OpenResourceCreatedVO createdProject =
+                (OpenResourceCreatedVO) controller.createProject(req, principal, projectDto);
+        assertThat(createdProject.getId()).isEqualTo(888L);
+
+        ArgumentCaptor<ProjectCreateParamsBO> projCaptor = ArgumentCaptor.forClass(ProjectCreateParamsBO.class);
+        verify(projectService).createProject(projCaptor.capture());
+        assertThat(projCaptor.getValue().getMetadata()).isEqualTo("{\"tags\":[]}");
+        assertThat(projCaptor.getValue().getDescription()).isEqualTo("");
+
+        OpenProjectItemNodeCreateDTO nodeDto = new OpenProjectItemNodeCreateDTO();
+        nodeDto.setBaseTaskId(5L);
+        nodeDto.setSort(1);
+        nodeDto.setParallelSort(1);
+        nodeDto.setName("翻译");
+        OpenProjectItemCreateDTO itemDto = new OpenProjectItemCreateDTO();
+        itemDto.setTitle("第1话");
+        itemDto.setTaskTemplateId(6L);
+        itemDto.setNodes(List.of(nodeDto));
+
+        OpenResourceCreatedVO createdItem =
+                (OpenResourceCreatedVO) controller.createProjectItem(req, principal, 888L, itemDto);
+        assertThat(createdItem.getId()).isEqualTo(999L);
+
+        ArgumentCaptor<ItemCreateParamsBO> itemCaptor = ArgumentCaptor.forClass(ItemCreateParamsBO.class);
+        verify(itemService).createProjectItem(itemCaptor.capture());
+        assertThat(itemCaptor.getValue().getProjectId()).isEqualTo(888L);
+        assertThat(itemCaptor.getValue().getNodes()).hasSize(1);
+
+        OpenResourceCreatedVO emptyVo = new OpenResourceCreatedVO();
+        emptyVo.setId(1L);
+        assertThat(emptyVo.getId()).isEqualTo(1L);
+    }
+
+    @Test
+    void shouldListTaskTemplatesIncludingEmptyNodes() {
+        TaskTemplateOptionService optionService = mock(TaskTemplateOptionService.class);
+        TaskTemplateOptionNodeResultBO node = TaskTemplateOptionNodeResultBO.builder()
+                .baseTaskId(11L).baseTaskName("翻译").baseTaskStatus(Status.ENABLED)
+                .sort(1).parallelSort(1).build();
+        when(optionService.listOptions(any())).thenReturn(List.of(
+                TaskTemplateOptionResultBO.builder().id(100L).name("标准流程").nodes(List.of(node)).build(),
+                TaskTemplateOptionResultBO.builder().id(101L).name("空模板").nodes(null).build()));
+
+        OpenTaskTemplateController controller = new OpenTaskTemplateController(optionService);
+        List<OpenTaskTemplateOptionVO> list = controller.listTaskTemplates(new OpenApiPrincipal(1L, 10L, 20L));
+
+        assertThat(list).hasSize(2);
+        assertThat(list.get(0).getId()).isEqualTo(100L);
+        assertThat(list.get(0).getNodes()).hasSize(1);
+        assertThat(list.get(0).getNodes().getFirst().getBaseTaskId()).isEqualTo(11L);
+        assertThat(list.get(1).getNodes()).isEmpty();
+
+        OpenTaskTemplateOptionVO emptyOpt = new OpenTaskTemplateOptionVO();
+        emptyOpt.setId(1L);
+        OpenTaskTemplateNodeVO emptyNode = new OpenTaskTemplateNodeVO();
+        emptyNode.setBaseTaskId(2L);
+        assertThat(emptyOpt.getId()).isEqualTo(1L);
+        assertThat(emptyNode.getBaseTaskId()).isEqualTo(2L);
+    }
+}

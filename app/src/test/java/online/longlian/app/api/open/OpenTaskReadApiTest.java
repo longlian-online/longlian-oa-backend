@@ -115,13 +115,14 @@ public class OpenTaskReadApiTest extends OpenApiFoundationApiTestSupport {
                 .statusCode(200)
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.itemTitle", equalTo("任务项目42010"))
+                .body("data.status", equalTo("IN_PROGRESS"))
                 .body("data.hasSubmissionRecord", equalTo(false))
                 .body("data.nodes", hasSize(1))
-                .body("data.nodes[0].baseTaskId", equalTo(43901))
+                .body("data.nodes[0].baseTaskId", equalTo("43901"))
                 .body("data.nodes[0].name", equalTo("写作节点"))
-                .body("data.nodes[0].taskInstanceId", equalTo(43010))
+                .body("data.nodes[0].taskInstanceId", equalTo("43010"))
                 .body("data.nodes[0].taskStatus", equalTo("PENDING"))
-                .body("data.nodes[0].revision", equalTo("1"))
+                .body("data.nodes[0].revision", equalTo(1))
                 .body("data.nodes[0].submitFields[0].key", equalTo("note"))
                 .body("data.nodes[0].submitFields[0].required", equalTo(true));
         // 冻结纪律：不含图标与站内编辑标记
@@ -157,15 +158,15 @@ public class OpenTaskReadApiTest extends OpenApiFoundationApiTestSupport {
         given().header("X-Api-Key", key).get("/open/v1/tasks/43012/detail").then()
                 .statusCode(200)
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()))
-                .body("data.taskInstanceId", equalTo(43012))
+                .body("data.taskInstanceId", equalTo("43012"))
                 .body("data.name", equalTo("写作节点"))
-                .body("data.itemId", equalTo(42012))
+                .body("data.itemId", equalTo("42012"))
                 .body("data.itemTitle", equalTo("任务项目42012"))
-                .body("data.projectId", equalTo(41012))
+                .body("data.projectId", equalTo("41012"))
                 .body("data.projectTitle", notNullValue())
                 .body("data.status", equalTo("CLAIMED"))
                 .body("data.revision", equalTo(1))
-                .body("data.assignee.userId", equalTo((int) USER_ID))
+                .body("data.assignee.userId", equalTo(Long.toString(USER_ID)))
                 .body("data.assignee.nickname", notNullValue())
                 .body("data.submission.state", equalTo("submitted"))
                 .body("data.submission.values[0].key", equalTo("note"))
@@ -208,7 +209,7 @@ public class OpenTaskReadApiTest extends OpenApiFoundationApiTestSupport {
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data", hasSize(2))
                 .body("data[0].versionNo", equalTo(2))
-                .body("data[0].submitter.userId", equalTo((int) OTHER_USER_ID))
+                .body("data[0].submitter.userId", equalTo(Long.toString(OTHER_USER_ID)))
                 .body("data[0].submitter.nickname", notNullValue())
                 .body("data[0].values[0].text", equalTo("第2稿"))
                 .body("data[1].versionNo", equalTo(1));
@@ -257,7 +258,7 @@ public class OpenTaskReadApiTest extends OpenApiFoundationApiTestSupport {
         page1.then()
                 .statusCode(200)
                 .body("data.list", hasSize(1))
-                .body("data.list[0].taskInstanceId", equalTo(43017))
+                .body("data.list[0].taskInstanceId", equalTo("43017"))
                 .body("data.list[0].taskStatus", equalTo("CLAIMED"))
                 .body("data.list[0].revision", equalTo(3))
                 .body("data.list[0].bucket", equalTo("SUBMITTABLE"))
@@ -271,7 +272,7 @@ public class OpenTaskReadApiTest extends OpenApiFoundationApiTestSupport {
                 .get("/open/v1/my-tasks").then()
                 .statusCode(200)
                 .body("data.list", hasSize(1))
-                .body("data.list[0].taskInstanceId", equalTo(43018))
+                .body("data.list[0].taskInstanceId", equalTo("43018"))
                 .body("data.hasMore", equalTo(false))
                 .body("data.nextCursor", nullValue());
     }
@@ -288,10 +289,10 @@ public class OpenTaskReadApiTest extends OpenApiFoundationApiTestSupport {
         page1.then()
                 .statusCode(200)
                 .body("data.list", hasSize(1))
-                .body("data.list[0].projectId", equalTo(41020))
+                .body("data.list[0].projectId", equalTo("41020"))
                 .body("data.list[0].pendingCount", equalTo(1))
                 .body("data.list[0].tasks", hasSize(1))
-                .body("data.list[0].tasks[0].instanceId", equalTo(43020))
+                .body("data.list[0].tasks[0].instanceId", equalTo("43020"))
                 .body("data.list[0].tasks[0].pendingSlots", equalTo(1))
                 .body("data.hasMore", equalTo(true));
 
@@ -302,7 +303,7 @@ public class OpenTaskReadApiTest extends OpenApiFoundationApiTestSupport {
                 .get("/open/v1/task-plaza").then()
                 .statusCode(200)
                 .body("data.list", hasSize(1))
-                .body("data.list[0].projectId", equalTo(41021))
+                .body("data.list[0].projectId", equalTo("41021"))
                 .body("data.hasMore", equalTo(false));
 
         // 筛选：任务类型过滤掉另一企划的任务
@@ -311,7 +312,7 @@ public class OpenTaskReadApiTest extends OpenApiFoundationApiTestSupport {
                 .get("/open/v1/task-plaza").then()
                 .statusCode(200)
                 .body("data.list", hasSize(1))
-                .body("data.list[0].projectId", equalTo(41021));
+                .body("data.list[0].projectId", equalTo("41021"));
 
         // 筛选：关键词未命中时空列表
         given().header("X-Api-Key", key)
@@ -342,5 +343,52 @@ public class OpenTaskReadApiTest extends OpenApiFoundationApiTestSupport {
                 .body("data", hasSize(2));
         String body = response.body().asString();
         org.assertj.core.api.Assertions.assertThat(body).contains("启用任务").contains("停用任务").doesNotContain("无关任务");
+    }
+
+    @Test
+    public void shouldPageMySubmissionsWithCursorUpdatedSinceAndKeyword() {
+        String key = createKey();
+        seedSingleTaskProject(41030L, 42030L, 42060L, 42070L, 43930L, 43030L, "2026-01-01 08:00:00");
+        seedSingleTaskProject(41031L, 42031L, 42061L, 42071L, 43931L, 43031L, "2026-01-02 08:00:00");
+        // 43030 提交两次，43031 提交一次
+        seedSubmission(43201L, 41030L, 42030L, 43030L, 42070L, USER_ID, 1, 1, "2026-02-01 10:00:00");
+        seedSubmission(43202L, 41030L, 42030L, 43030L, 42070L, USER_ID, 2, 1, "2026-02-02 10:00:00");
+        seedSubmission(43203L, 41031L, 42031L, 43031L, 42071L, USER_ID, 1, 1, "2026-02-03 10:00:00");
+
+        Response page1 = given().header("X-Api-Key", key)
+                .queryParam("limit", 1)
+                .get("/open/v1/my-submissions");
+        page1.then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.list", hasSize(1))
+                .body("data.list[0].taskInstanceId", equalTo("43030"))
+                .body("data.list[0].submissionCount", equalTo(2))
+                .body("data.list[0].latestVersionNo", equalTo(2))
+                .body("data.hasMore", equalTo(true));
+
+        String cursor = page1.jsonPath().getString("data.nextCursor");
+        given().header("X-Api-Key", key)
+                .queryParam("limit", 1)
+                .queryParam("cursor", cursor)
+                .get("/open/v1/my-submissions").then()
+                .statusCode(200)
+                .body("data.list", hasSize(1))
+                .body("data.list[0].taskInstanceId", equalTo("43031"))
+                .body("data.hasMore", equalTo(false));
+
+        given().header("X-Api-Key", key)
+                .queryParam("updatedSince", "2026-02-03 00:00:00")
+                .get("/open/v1/my-submissions").then()
+                .statusCode(200)
+                .body("data.list", hasSize(1))
+                .body("data.list[0].taskInstanceId", equalTo("43031"));
+
+        given().header("X-Api-Key", key)
+                .queryParam("keyword", "42030")
+                .get("/open/v1/my-submissions").then()
+                .statusCode(200)
+                .body("data.list", hasSize(1))
+                .body("data.list[0].taskInstanceId", equalTo("43030"));
     }
 }

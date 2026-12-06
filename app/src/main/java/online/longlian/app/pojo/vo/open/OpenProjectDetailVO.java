@@ -2,6 +2,7 @@ package online.longlian.app.pojo.vo.open;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
+import online.longlian.app.common.annotation.JsonLongIdString;
 import online.longlian.common.enumeration.ProjectStatus;
 
 import java.time.LocalDateTime;
@@ -13,7 +14,8 @@ import java.time.LocalDateTime;
 @Schema(description = "开放接口企划详情")
 public class OpenProjectDetailVO {
 
-    @Schema(description = "企划ID")
+    @JsonLongIdString
+    @Schema(type = "string", description = "企划ID")
     private Long id;
 
     @Schema(description = "标题")
@@ -28,7 +30,8 @@ public class OpenProjectDetailVO {
     @Schema(description = "缩略图读取链接，按次签发，短期有效")
     private String thumbnailUrl;
 
-    @Schema(description = "企划类型ID")
+    @JsonLongIdString
+    @Schema(type = "string", description = "企划类型ID")
     private Long typeId;
 
     @Schema(description = "状态：进行中/已完成/已归档")
