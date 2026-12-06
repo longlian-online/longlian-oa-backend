@@ -49,4 +49,31 @@
         </choose>
         LIMIT #{size} OFFSET #{offset}
     </select>
+
+    <select id="selectMySubmissionsKeyset" resultType="online.longlian.app.pojo.bo.workflow.mytask.MySubmissionRowBO">
+        SELECT ti.id AS instanceId,
+               ts.item_id AS itemId,
+               ts.project_id AS projectId,
+               p.title AS projectName,
+               i.title AS itemTitle,
+               n.name AS nodeName,
+               MAX(ts.created_at) AS latestSubmittedAt,
+               COUNT(ts.id) AS submissionCount,
+               MAX(ts.version_no) AS latestVersionNo
+        <include refid="mySubmissionWhere"/>
+        GROUP BY ti.id, ts.item_id, ts.project_id,
+                 p.title, i.title, n.name
+        <if test="updatedSince != null or afterSubmittedAt != null">
+            HAVING 1 = 1
+            <if test="updatedSince != null">
+                AND MAX(ts.created_at) &gt;= #{updatedSince}
+            </if>
+            <if test="afterSubmittedAt != null">
+                AND (MAX(ts.created_at) &gt; #{afterSubmittedAt}
+                    OR (MAX(ts.created_at) = #{afterSubmittedAt} AND ti.id &gt; #{afterInstanceId}))
+            </if>
+        </if>
+        ORDER BY latestSubmittedAt ASC, ti.id ASC
+        LIMIT #{limit}
+    </select>
 </mapper>

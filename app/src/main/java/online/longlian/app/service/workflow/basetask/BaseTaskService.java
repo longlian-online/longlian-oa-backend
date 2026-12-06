@@ -27,12 +27,18 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import online.longlian.app.pojo.bo.workflow.basetask.BaseTaskDeletedEvent;
 import online.longlian.app.pojo.bo.workflow.basetask.BaseTaskOptionResultBO;
 import online.longlian.app.pojo.bo.workflow.basetask.PlazaTaskTypeOptionResultBO;
+import org.springframework.context.ApplicationEventPublisher;
 
 @Service
 @RequiredArgsConstructor
@@ -48,9 +54,20 @@ public class BaseTaskService {
     private final BaseTaskQueryBuilder baseTaskQueryBuilder;
     private final BaseTaskAssembler baseTaskAssembler;
     private final TaskFormService taskFormService;
+    private final ApplicationEventPublisher eventPublisher;
 
     public List<PlazaTaskTypeOptionResultBO> listPlazaTaskTypes(Long orgId) {
         return baseTaskMapper.selectPlazaTaskTypes(orgId);
+    }
+
+    public Map<Long, BaseTaskOptionResultBO> findEnabledByIds(Long orgId, Collection<Long> taskIds) {
+        if (taskIds == null || taskIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        return baseTaskMapper.listEnabledByOrgAndIds(orgId, taskIds).stream()
+                .map(task -> new BaseTaskOptionResultBO(
+                        task.getId(), task.getName(), task.getIcon(), task.getColor(), task.getDescription(), task.getStatus()))
+                .collect(Collectors.toMap(BaseTaskOptionResultBO::id, Function.identity()));
     }
 
     public List<BaseTaskOptionResultBO> listEnabledOptions(Long orgId) {
@@ -113,6 +130,7 @@ public class BaseTaskService {
             throw new AppException(ResultCode.PARAM_ERROR, "该任务已被任务模板或项目任务节点引用，请改为禁用");
         }
         baseTaskMapper.deleteById(params.getTaskId());
+        eventPublisher.publishEvent(new BaseTaskDeletedEvent(params.getTaskId()));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

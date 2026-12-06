@@ -47,6 +47,7 @@ class OpenFileServiceTest {
         dto.setFileExt("txt");
         dto.setFileSize(2048L);
         dto.setFileMime("text/plain");
+        dto.setBizType("task_submit");
         when(resourceService.create(any(ResourceCreateParamsBO.class))).thenReturn(
                 new ResourceCreateResultBO(1001L, "https://upload.test/put", "internal/secret/key",
                         StorageType.COS, "attachment; filename=draft.txt"));
@@ -78,6 +79,7 @@ class OpenFileServiceTest {
         dto.setFileExt("txt");
         dto.setFileSize(10L);
         dto.setFileMime("text/plain");
+        dto.setBizType("cover");
         when(resourceService.create(any(ResourceCreateParamsBO.class))).thenReturn(
                 new ResourceCreateResultBO(2002L, "https://upload.test/2", "k", StorageType.LOCAL, null));
         when(openWriteCommandService.execute(any(), any())).thenAnswer(invocation -> {

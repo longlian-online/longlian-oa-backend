@@ -45,12 +45,14 @@ class OpenProjectItemServiceTest {
     }
 
     @Test
-    void shouldListProjectItemsWithCursorAndUpdatedSinceAndRenderStatusDesc() {
+    void shouldListProjectItemsWithCursorFiltersAndUpdatedSince() {
         LocalDateTime cursorTime = LocalDateTime.of(2026, 2, 1, 8, 0, 0);
         LocalDateTime createdAt = LocalDateTime.of(2026, 2, 1, 7, 0, 0);
         LocalDateTime updatedAt = LocalDateTime.of(2026, 2, 5, 16, 0, 0);
 
         OpenProjectItemListDTO dto = new OpenProjectItemListDTO();
+        dto.setKeyword("第1话");
+        dto.setStatus(ItemStatus.IN_PROGRESS);
         dto.setLimit(20);
         dto.setUpdatedSince("2026-01-01 00:00:00");
         dto.setCursor(OpenCursorCodec.encode(new OpenCursorBO(
@@ -74,6 +76,8 @@ class OpenProjectItemServiceTest {
         verify(itemService).listProjectItemsKeyset(captor.capture());
         assertThat(captor.getValue().projectId()).isEqualTo(50L);
         assertThat(captor.getValue().orgId()).isEqualTo(22L);
+        assertThat(captor.getValue().keyword()).isEqualTo("第1话");
+        assertThat(captor.getValue().status()).isEqualTo(ItemStatus.IN_PROGRESS);
         assertThat(captor.getValue().afterUpdatedAt()).isEqualTo(cursorTime);
         assertThat(captor.getValue().afterId()).isEqualTo(10L);
         assertThat(captor.getValue().updatedSince()).isEqualTo(LocalDateTime.of(2026, 1, 1, 0, 0, 0));
@@ -89,7 +93,7 @@ class OpenProjectItemServiceTest {
         OpenProjectItemVO first = page.getList().get(0);
         assertThat(first.getId()).isEqualTo(11L);
         assertThat(first.getTitle()).isEqualTo("第1话");
-        assertThat(first.getStatus()).isEqualTo(ItemStatus.IN_PROGRESS.getDesc());
+        assertThat(first.getStatus()).isEqualTo(ItemStatus.IN_PROGRESS);
         assertThat(first.getCurrentNodeName()).isEqualTo("嵌字");
         assertThat(first.getProgressPercent()).isEqualTo(50);
         assertThat(first.getHasSubmissionRecord()).isTrue();

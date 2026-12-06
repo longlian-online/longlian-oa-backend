@@ -26,8 +26,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
+import online.longlian.app.pojo.bo.workflow.basetask.BaseTaskDeletedEvent;
 import online.longlian.app.pojo.bo.workflow.basetask.BaseTaskOptionResultBO;
 import online.longlian.app.pojo.bo.workflow.basetask.PlazaTaskTypeOptionResultBO;
+import org.springframework.context.ApplicationEventPublisher;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -50,6 +53,8 @@ class BaseTaskServiceTest {
     private BaseTaskQueryBuilder baseTaskQueryBuilder;
     @Mock
     private BaseTaskAssembler baseTaskAssembler;
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
     private BaseTaskService service;
 
     @BeforeEach
@@ -62,7 +67,8 @@ class BaseTaskServiceTest {
                 clock,
                 baseTaskQueryBuilder,
                 baseTaskAssembler,
-                new TaskFormService()
+                new TaskFormService(),
+                eventPublisher
         );
     }
 
@@ -155,6 +161,20 @@ class BaseTaskServiceTest {
         service.deleteBaseTask(BaseTaskDeleteParamsBO.builder().taskId(10L).orgId(1L).build());
 
         verify(baseTaskMapper).deleteById(10L);
+        verify(eventPublisher).publishEvent(new BaseTaskDeletedEvent(10L));
+    }
+
+    @Test
+    void findEnabledByIds_handlesEmptyAndMapsEnabledTasks() {
+        assertThat(service.findEnabledByIds(1L, null)).isEmpty();
+        assertThat(service.findEnabledByIds(1L, List.of())).isEmpty();
+        verifyNoInteractions(baseTaskMapper);
+
+        when(baseTaskMapper.listEnabledByOrgAndIds(1L, List.of(7L))).thenReturn(List.of(
+                BaseTask.builder().id(7L).orgId(1L).name("翻译").icon("Languages")
+                        .description("说明").status(Status.ENABLED).build()));
+        Map<Long, BaseTaskOptionResultBO> mapped = service.findEnabledByIds(1L, List.of(7L));
+        assertThat(mapped).containsEntry(7L, new BaseTaskOptionResultBO(7L, "翻译", "Languages", null, "说明", Status.ENABLED));
     }
 
     @Test

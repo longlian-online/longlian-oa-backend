@@ -15,4 +15,6 @@ public class MySubmissionRowBO {
     private String nodeName;
     private String metaSchema;
     private LocalDateTime latestSubmittedAt;
+    private Integer submissionCount;
+    private Integer latestVersionNo;
 }

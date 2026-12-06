@@ -8,6 +8,7 @@ import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
+import online.longlian.app.common.annotation.JsonLongIdString;
 import online.longlian.app.common.annotation.RequireOrgOwner;
 import online.longlian.app.common.annotation.RequireOrgPermission;
 import online.longlian.app.common.result.Result;
@@ -152,6 +153,43 @@ class ArchitectureRulesTest {
                 if (!methodOwner && !methodPerm && !classOwner && !classPerm) {
                     violations.add(javaClass.getSimpleName() + "#" + method.getName() + " 缺少 @RequireOrgPermission 或 @RequireOrgOwner");
                 }
+            }
+        }
+        org.assertj.core.api.Assertions.assertThat(violations).isEmpty();
+    }
+
+    @Test
+    void voIdFieldsShouldSerializeAsString() {
+        java.util.List<String> violations = new java.util.ArrayList<>();
+        for (JavaClass javaClass : productionClasses) {
+            if (!javaClass.getPackageName().startsWith("online.longlian.app.pojo.vo")) {
+                continue;
+            }
+            if (javaClass.getSimpleName().endsWith("Builder")) {
+                continue;
+            }
+            for (var field : javaClass.getFields()) {
+                if (field.getModifiers().contains(com.tngtech.archunit.core.domain.JavaModifier.STATIC)) {
+                    continue;
+                }
+                String name = field.getName();
+                if (!"id".equals(name) && !name.endsWith("Id") && !name.endsWith("Ids")) {
+                    continue;
+                }
+                String rawType = field.getRawType().getName();
+                if ("java.lang.String".equals(rawType)) {
+                    continue;
+                }
+                if (field.isAnnotatedWith(JsonLongIdString.class)) {
+                    continue;
+                }
+                // Collection<String> 也允许直接作为字符串数组返回
+                if (java.util.Collection.class.isAssignableFrom(field.getRawType().reflect())
+                        && field.getType().getName().contains("java.lang.String")) {
+                    continue;
+                }
+                violations.add(javaClass.getSimpleName() + "." + name + " (" + rawType
+                        + ") 必须使用 String 或标注 @JsonLongIdString 以字符串形式返回");
             }
         }
         org.assertj.core.api.Assertions.assertThat(violations).isEmpty();

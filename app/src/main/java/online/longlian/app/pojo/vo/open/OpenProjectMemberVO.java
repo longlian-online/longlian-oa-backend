@@ -2,6 +2,7 @@ package online.longlian.app.pojo.vo.open;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
+import online.longlian.app.common.annotation.JsonLongIdString;
 
 import java.time.LocalDateTime;
 
@@ -12,7 +13,8 @@ import java.time.LocalDateTime;
 @Schema(description = "开放接口企划成员")
 public class OpenProjectMemberVO {
 
-    @Schema(description = "成员用户ID")
+    @JsonLongIdString
+    @Schema(type = "string", description = "成员用户ID")
     private Long userId;
 
     @Schema(description = "成员昵称")

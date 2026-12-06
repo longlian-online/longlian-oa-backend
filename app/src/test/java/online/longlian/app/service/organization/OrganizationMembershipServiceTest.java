@@ -164,6 +164,20 @@ class OrganizationMembershipServiceTest {
     }
 
     @Test
+    void shouldFilterEnabledMemberUserIdsByOrgAndUserStatus() {
+        when(organizationMemberMapper.findEnabledUserIdsInOrg(1L, List.of())).thenReturn(java.util.Set.of());
+        assertThat(service.filterEnabledMemberUserIds(1L, List.of())).isEmpty();
+        verifyNoInteractions(userMapper);
+
+        when(organizationMemberMapper.findEnabledUserIdsInOrg(1L, List.of(2L, 3L)))
+                .thenReturn(java.util.Set.of(2L, 3L));
+        when(userMapper.selectBatchIds(java.util.Set.of(2L, 3L))).thenReturn(List.of(
+                User.builder().id(2L).status(Status.ENABLED).build(),
+                User.builder().id(3L).status(Status.DISABLED).build()));
+        assertThat(service.filterEnabledMemberUserIds(1L, List.of(2L, 3L))).containsExactly(2L);
+    }
+
+    @Test
     void shouldRequireEnabledMember() {
         when(organizationMapper.selectById(10L)).thenReturn(enabledOrg(10L));
         OrganizationMember member = member(100L, 10L, Status.ENABLED, "ORG_USER");
