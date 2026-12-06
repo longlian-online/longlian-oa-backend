@@ -32,6 +32,8 @@ public class TaskSubmissionVersionResultBO {
 
     private String reviewComment;
 
+    private String handoverNote;
+
     private List<TaskInstanceDetailResultBO.TaskDisplayFieldResultBO> fields;
 
     private boolean unreadable;

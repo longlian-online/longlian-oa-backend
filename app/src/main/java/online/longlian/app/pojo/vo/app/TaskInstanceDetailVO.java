@@ -28,10 +28,12 @@ public class TaskInstanceDetailVO {
     public record TaskAssigneeVO(String id, String nickname, String avatarUrl) { }
 
     /** Current effective submission; reset or rejected submissions are not returned as current. */
-    public record TaskSubmissionVO(String state, LocalDateTime submittedAt, List<TaskDisplayFieldVO> fields) { }
+    public record TaskSubmissionVO(String state, LocalDateTime submittedAt,
+                                   List<TaskDisplayFieldVO> fields, String handoverNote) { }
 
     /** 接取人尚未正式提交的暂存。字段结构和版本记录相同。 */
-    public record TaskDraftVO(LocalDateTime updatedAt, List<TaskDisplayFieldVO> fields, boolean unreadable) { }
+    public record TaskDraftVO(LocalDateTime updatedAt, List<TaskDisplayFieldVO> fields,
+                              boolean unreadable, String handoverNote) { }
 
     /** Ordered display items, distinct from the input form's control definitions. */
     @Schema(oneOf = {TaskTextFieldVO.class, TaskFileFieldVO.class}, discriminatorProperty = "type",

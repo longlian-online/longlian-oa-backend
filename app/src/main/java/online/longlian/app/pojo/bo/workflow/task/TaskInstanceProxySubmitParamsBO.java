@@ -20,4 +20,5 @@ public class TaskInstanceProxySubmitParamsBO {
     private LocalDateTime submittedAt;
     private String expectedRevision;
     private Map<String, Object> values;
+    private String handoverNote;
 }

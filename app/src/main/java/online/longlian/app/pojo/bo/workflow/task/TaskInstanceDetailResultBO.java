@@ -23,10 +23,20 @@ public class TaskInstanceDetailResultBO {
     public record TaskAssigneeResultBO(String id, String nickname, String avatarUrl) { }
 
     /** 当前生效的提交；已重置或已打回的提交不作为当前提交返回。 */
-    public record TaskSubmissionResultBO(String state, LocalDateTime submittedAt, List<TaskDisplayFieldResultBO> fields) { }
+    public record TaskSubmissionResultBO(String state, LocalDateTime submittedAt,
+                                         List<TaskDisplayFieldResultBO> fields, String handoverNote) {
+        public TaskSubmissionResultBO(String state, LocalDateTime submittedAt, List<TaskDisplayFieldResultBO> fields) {
+            this(state, submittedAt, fields, null);
+        }
+    }
 
     /** 接取人尚未正式提交的暂存。字段结构和版本记录相同。 */
-    public record TaskDraftResultBO(LocalDateTime updatedAt, List<TaskDisplayFieldResultBO> fields, boolean unreadable) { }
+    public record TaskDraftResultBO(LocalDateTime updatedAt, List<TaskDisplayFieldResultBO> fields,
+                                    boolean unreadable, String handoverNote) {
+        public TaskDraftResultBO(LocalDateTime updatedAt, List<TaskDisplayFieldResultBO> fields, boolean unreadable) {
+            this(updatedAt, fields, unreadable, null);
+        }
+    }
 
     /** 有序展示项，区别于输入表单的控件定义。 */
     public sealed interface TaskDisplayFieldResultBO permits TaskTextFieldResultBO, TaskFileFieldResultBO { }

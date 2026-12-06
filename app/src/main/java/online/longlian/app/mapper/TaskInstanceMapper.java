@@ -1,5 +1,6 @@
 package online.longlian.app.mapper;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import online.longlian.app.pojo.bo.project.workshop.blocker.TaskInstanceLatestRejectionBO;
 import online.longlian.app.pojo.bo.project.workshop.blocker.WorkshopBlockerNodeRowBO;
@@ -65,6 +66,12 @@ public interface TaskInstanceMapper extends BaseMapper<TaskInstance> {
 
     /** 指定项目内全部任务节点及其完成情况（前置判定用） */
     List<ItemStageNodeStatusBO> selectItemStageNodeStatuses(@Param("itemIds") List<Long> itemIds);
+
+    default List<TaskInstance> selectByItemAndNodeIds(Long itemId, List<Long> nodeIds) {
+        return selectList(new LambdaQueryWrapper<TaskInstance>()
+                .eq(TaskInstance::getItemId, itemId)
+                .in(TaskInstance::getItemTaskNodeId, nodeIds));
+    }
 
     /**
      * 工坊阻塞追踪：批量拉取启用且进行中企划下进行中项目的全部任务节点实例。
