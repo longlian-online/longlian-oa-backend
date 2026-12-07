@@ -14,4 +14,5 @@ public class UserSwitchOrgResultBO {
     private String name;
     private String avatarUrl;
     private String role;
+    private Boolean siteNavigationEnabled;
 }

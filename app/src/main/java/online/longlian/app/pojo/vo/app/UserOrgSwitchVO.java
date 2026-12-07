@@ -27,4 +27,7 @@ public class UserOrgSwitchVO {
 
     @Schema(description = "在组织内的角色")
     private String role;
+
+    @Schema(description = "该组织是否在广场展示站点导航")
+    private Boolean siteNavigationEnabled;
 }

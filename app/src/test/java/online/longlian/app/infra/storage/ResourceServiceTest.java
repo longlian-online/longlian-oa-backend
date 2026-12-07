@@ -221,6 +221,20 @@ public class ResourceServiceTest {
     }
 
     @Test
+    void create_siteIconAboveTwoMegabytesOrNonImage_rejectedBeforeInsert() {
+        assertThatThrownBy(() -> resourceService.create(new ResourceCreateParamsBO(
+                1L, 1L, "icon.png", "png", 2L * 1024 * 1024 + 1, "image/png", "site_icon")))
+                .isInstanceOf(AppException.class)
+                .hasMessageContaining("站点图标不能超过2MB");
+
+        assertThatThrownBy(() -> resourceService.create(new ResourceCreateParamsBO(
+                1L, 1L, "icon.pdf", "pdf", 1024L, "application/pdf", "site_icon")))
+                .isInstanceOf(AppException.class)
+                .hasMessageContaining("只能上传图片");
+        Mockito.verify(resourceMapper, Mockito.never()).insert(Mockito.any(Resource.class));
+    }
+
+    @Test
     void create_fileSizeUnknown_skipsSizeCheck() {
         allowCreate();
 

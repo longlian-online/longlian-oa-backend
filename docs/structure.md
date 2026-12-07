@@ -95,7 +95,8 @@ service/
 │   ├── profile/              # 当前组织信息维护（OrgAdminOrganizationService）
 │   ├── member/               # 组织成员、入组审核、邀请码与提交统计（OrganizationMemberService）
 │   ├── presetfield/          # 组织预设字段维护（OrganizationPresetFieldService）
-│   └── presettag/            # 组织预设标签维护（OrganizationPresetTagService）
+│   ├── presettag/            # 组织预设标签维护（OrganizationPresetTagService）
+│   └── site/                 # 组织站点导航维护与查询（OrganizationSiteService）
 ├── user/                     # 用户资料、安全与邀请注册（UserService + Profile/Security/OnboardingHandler + UserSummaryResolver）
 ├── auth/                     # 令牌黑名单、刷新会话存储与 OpenAPI Key（TokenBlacklistService、RefreshSessionStore、OpenApiKeyService）
 │   ├── session/              # 用户登录、登出与刷新会话（SessionService）
@@ -149,7 +150,7 @@ pojo/
 └── bo/                     # 业务入参、结果和业务数据结构（按业务域组织）
     ├── project/            # 企划、附件、成员与进度（含 admin/、type/、workshop/）
     ├── workflow/           # 工作流（basetask/、template/、template/option/、item/、flow/、task/、mytask/、plaza/）
-    ├── organization/       # 组织信息、成员、预设字段、预设标签、组织文件（member/、presetfield/、presettag/、file/）
+    ├── organization/       # 组织信息、成员、预设字段、预设标签、站点导航、组织文件（member/、presetfield/、presettag/、site/、file/）
     ├── user/               # 用户资料、配置及所属组织信息
     ├── auth/               # 登录、登出与刷新会话
     ├── notification/       # 通知创建、来源解析和已读状态

@@ -17,4 +17,5 @@ public class OrgSimpleInfoBO {
     private String avatarUrl;
     private String role;
     private List<String> permissions;
+    private Boolean siteNavigationEnabled;
 }
