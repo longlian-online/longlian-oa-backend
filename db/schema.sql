@@ -172,7 +172,7 @@ CREATE TABLE `organization` (
   `name` varchar(100) NOT NULL COMMENT "组织名称",
   `avatar_file_id` bigint NULL COMMENT "组织头像",
   `description` varchar(500) NULL DEFAULT "" COMMENT "组织简介",
-  `site_navigation_enabled` tinyint NOT NULL DEFAULT 1 COMMENT "是否在广场展示站点导航 1-开启 0-关闭",
+  `site_navigation_enabled` tinyint NOT NULL DEFAULT 0 COMMENT "是否在广场展示站点导航 1-开启 0-关闭",
   `status` tinyint NOT NULL DEFAULT 1 COMMENT "状态 1-启用 0-禁用",
   `creator_id` bigint NOT NULL COMMENT "创建人ID",
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,

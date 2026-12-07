@@ -193,7 +193,7 @@ public class UserProfileHandler {
                             .avatarUrl(avatarUrlMap.get(org.getAvatarFileId()))
                             .role(member != null ? member.getOrgRole() : null)
                             .permissions(orgRbacService.resolveEffectivePermissions(org.getId(), member))
-                            .siteNavigationEnabled(!Boolean.FALSE.equals(org.getSiteNavigationEnabled()))
+                            .siteNavigationEnabled(Boolean.TRUE.equals(org.getSiteNavigationEnabled()))
                             .build();
                 })
                 .toList();
@@ -241,7 +241,7 @@ public class UserProfileHandler {
                 .name(organization.getName())
                 .avatarUrl(avatarUrl)
                 .role(StringUtils.hasText(member.getOrgRole()) ? member.getOrgRole() : null)
-                .siteNavigationEnabled(!Boolean.FALSE.equals(organization.getSiteNavigationEnabled()))
+                .siteNavigationEnabled(Boolean.TRUE.equals(organization.getSiteNavigationEnabled()))
                 .build();
     }
 }
