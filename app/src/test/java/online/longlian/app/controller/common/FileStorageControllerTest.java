@@ -128,8 +128,9 @@ class FileStorageControllerTest {
         when(multipartUploadService.init(argThat(params -> params.getCreatorId().equals(5L)
                 && params.getOrgId().equals(6L)
                 && params.getFileName().equals("archive.zip"))))
-                .thenReturn(MultipartUploadInitResultBO.multipart(
-                        101L, "task_submit/101.zip", StorageType.COS, "up-1", 5_242_880L, 4));
+                .thenReturn(new MultipartUploadInitResultBO(
+                        MultipartUploadInitResultBO.MODE_MULTIPART,
+                        101L, "task_submit/101.zip", StorageType.COS, "up-1", 5_242_880L, 4, null, null));
 
         MultipartUploadInitVO initVO = controller.initMultipartUpload(initReq, session);
         assertThat(initVO.getMode()).isEqualTo("MULTIPART");

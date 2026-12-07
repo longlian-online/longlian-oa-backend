@@ -63,10 +63,14 @@ public class MultipartUploadService {
             PresignedUploadUrlResultBO uploadBO = storageService.generatePresignedUploadUrl(
                     new PresignedUploadUrlParamsBO(file.getStorageKey(), contentDisposition));
             resourceMapper.insert(file);
-            return MultipartUploadInitResultBO.single(
+            return new MultipartUploadInitResultBO(
+                    MultipartUploadInitResultBO.MODE_SINGLE,
                     file.getId(),
                     uploadBO.getKey(),
                     file.getStorageType(),
+                    null,
+                    null,
+                    null,
                     uploadBO.getUploadUrl(),
                     uploadBO.getContentDisposition());
         }
@@ -92,13 +96,16 @@ public class MultipartUploadService {
             throw exception;
         }
 
-        return MultipartUploadInitResultBO.multipart(
+        return new MultipartUploadInitResultBO(
+                MultipartUploadInitResultBO.MODE_MULTIPART,
                 file.getId(),
                 file.getStorageKey(),
                 file.getStorageType(),
                 uploadId,
                 partSize,
-                partCount);
+                partCount,
+                null,
+                null);
     }
 
     public List<MultipartPartUrlResultBO> signPartUrls(MultipartPartUrlsParamsBO params) {
