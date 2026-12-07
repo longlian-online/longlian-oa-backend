@@ -3,15 +3,20 @@ package online.longlian.app.service.organization.site;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
+import online.longlian.app.infra.storage.ResourceService;
+import online.longlian.app.mapper.OrganizationMapper;
 import online.longlian.app.mapper.OrganizationSiteMapper;
 import online.longlian.app.pojo.bo.common.PageParamsBO;
 import online.longlian.app.pojo.bo.common.PageResultBO;
+import online.longlian.app.pojo.bo.common.ResourceBindParamsBO;
+import online.longlian.app.pojo.bo.common.ResourceReadUrlGetResultBO;
 import online.longlian.app.pojo.bo.organization.site.OrganizationSiteCreateParamsBO;
 import online.longlian.app.pojo.bo.organization.site.OrganizationSiteDeleteParamsBO;
 import online.longlian.app.pojo.bo.organization.site.OrganizationSiteListParamsBO;
 import online.longlian.app.pojo.bo.organization.site.OrganizationSiteResultBO;
 import online.longlian.app.pojo.bo.organization.site.OrganizationSiteStatusParamsBO;
 import online.longlian.app.pojo.bo.organization.site.OrganizationSiteUpdateParamsBO;
+import online.longlian.app.pojo.entity.Organization;
 import online.longlian.app.pojo.entity.OrganizationSite;
 import online.longlian.common.enumeration.Status;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,11 +33,14 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -42,12 +50,18 @@ class OrganizationSiteServiceTest {
     @Mock
     private OrganizationSiteMapper organizationSiteMapper;
 
+    @Mock
+    private OrganizationMapper organizationMapper;
+
+    @Mock
+    private ResourceService resourceService;
+
     private final Clock clock = Clock.fixed(Instant.parse("2026-12-07T00:00:00Z"), ZoneOffset.UTC);
     private OrganizationSiteService service;
 
     @BeforeEach
     void setUp() {
-        service = new OrganizationSiteService(organizationSiteMapper, clock);
+        service = new OrganizationSiteService(organizationSiteMapper, organizationMapper, resourceService, clock);
     }
 
     @Test
@@ -92,6 +106,7 @@ class OrganizationSiteServiceTest {
                 .priority(0)
                 .status(Status.ENABLED)
                 .build();
+        when(organizationMapper.isSiteNavigationEnabled(10L)).thenReturn(true);
         when(organizationSiteMapper.selectEnabledByOrgId(10L)).thenReturn(List.of(site, nonResident));
         List<OrganizationSiteResultBO> enabled = service.listEnabledSites(10L);
         assertThat(enabled).hasSize(2);
@@ -138,6 +153,7 @@ class OrganizationSiteServiceTest {
         service.updateSite(OrganizationSiteUpdateParamsBO.builder()
                 .siteId(20L)
                 .orgId(10L)
+                .operatorId(99L)
                 .name("  手册  ")
                 .url("http://wiki.example.org")
                 .groupName(" 手册与社群 ")
@@ -153,6 +169,7 @@ class OrganizationSiteServiceTest {
                 "http://wiki.example.org",
                 "手册与社群",
                 "BookOpen",
+                null,
                 "新人指南",
                 true,
                 80,
@@ -267,5 +284,132 @@ class OrganizationSiteServiceTest {
         dtoB.setKeyword("test");
         assertThat(dtoA).isEqualTo(dtoB);
         assertThat(dtoA.canEqual("other")).isFalse();
+    }
+
+    @Test
+    void shouldBindAndResolveCustomIconFileId() {
+        doAnswer(invocation -> {
+            OrganizationSite inserted = invocation.getArgument(0);
+            inserted.setId(501L);
+            return 1;
+        }).when(organizationSiteMapper).insert(any(OrganizationSite.class));
+
+        service.createSite(OrganizationSiteCreateParamsBO.builder()
+                .orgId(10L)
+                .creatorId(99L)
+                .name("B站")
+                .url("https://www.bilibili.com")
+                .iconFileId(8801L)
+                .build());
+
+        verify(resourceService).bindBizResource(ResourceBindParamsBO.builder()
+                .resourceId(8801L)
+                .bizType(OrganizationSiteService.SITE_ICON_BIZ_TYPE)
+                .bizId(501L)
+                .creatorId(99L)
+                .orgId(10L)
+                .build());
+
+        OrganizationSite siteWithCustomIcon = OrganizationSite.builder()
+                .id(501L)
+                .orgId(10L)
+                .name("B站")
+                .url("https://www.bilibili.com")
+                .iconFileId(8801L)
+                .resident(false)
+                .priority(0)
+                .status(Status.ENABLED)
+                .build();
+        when(organizationMapper.isSiteNavigationEnabled(10L)).thenReturn(true);
+        when(organizationSiteMapper.selectEnabledByOrgId(10L)).thenReturn(List.of(siteWithCustomIcon));
+        when(resourceService.getResourceReadUrls(List.of(8801L))).thenReturn(Map.of(
+                8801L, new ResourceReadUrlGetResultBO("https://cdn.example.org/site_icon/8801.webp", 1024L, "8801.webp")));
+
+        List<OrganizationSiteResultBO> results = service.listEnabledSites(10L);
+        assertThat(results).hasSize(1);
+        assertThat(results.get(0).getIconFileId()).isEqualTo(8801L);
+        assertThat(results.get(0).getIconUrl())
+                .isEqualTo("https://cdn.example.org/site_icon/8801.webp?eo-img.resize=w/128/h/128");
+    }
+
+    @Test
+    void shouldHandleCustomIconKeepReplaceAndValidationOnUpdate() {
+        OrganizationSite existing = OrganizationSite.builder()
+                .id(601L)
+                .orgId(10L)
+                .iconFileId(9001L)
+                .build();
+        when(organizationSiteMapper.selectById(601L)).thenReturn(existing);
+
+        // 保留同一个 iconFileId 时不重复绑定
+        service.updateSite(OrganizationSiteUpdateParamsBO.builder()
+                .siteId(601L)
+                .orgId(10L)
+                .operatorId(99L)
+                .name("B站")
+                .url("https://www.bilibili.com")
+                .iconFileId(9001L)
+                .build());
+        verify(resourceService, never()).bindBizResource(any());
+
+        // 替换为新的 iconFileId 时触发绑定
+        service.updateSite(OrganizationSiteUpdateParamsBO.builder()
+                .siteId(601L)
+                .orgId(10L)
+                .operatorId(99L)
+                .name("B站")
+                .url("https://www.bilibili.com")
+                .iconFileId(9002L)
+                .build());
+        verify(resourceService).bindBizResource(ResourceBindParamsBO.builder()
+                .resourceId(9002L)
+                .bizType(OrganizationSiteService.SITE_ICON_BIZ_TYPE)
+                .bizId(601L)
+                .creatorId(99L)
+                .orgId(10L)
+                .build());
+
+        // 同时传 icon 和 iconFileId 时拒绝
+        assertThatThrownBy(() -> service.createSite(OrganizationSiteCreateParamsBO.builder()
+                .orgId(10L)
+                .creatorId(99L)
+                .name("冲突站点")
+                .url("https://example.org")
+                .icon("Globe")
+                .iconFileId(9003L)
+                .build()))
+                .isInstanceOf(AppException.class)
+                .extracting("code")
+                .isEqualTo(ResultCode.PARAM_ERROR.getCode());
+
+        // 非法 iconFileId <= 0 时拒绝
+        assertThatThrownBy(() -> service.createSite(OrganizationSiteCreateParamsBO.builder()
+                .orgId(10L)
+                .creatorId(99L)
+                .name("非法图标ID")
+                .url("https://example.org")
+                .iconFileId(0L)
+                .build()))
+                .isInstanceOf(AppException.class)
+                .extracting("code")
+                .isEqualTo(ResultCode.PARAM_ERROR.getCode());
+    }
+
+    @Test
+    void shouldControlSiteNavigationToggleAndHidePlazaSitesWhenDisabled() {
+        when(organizationMapper.isSiteNavigationEnabled(10L)).thenReturn(false);
+        assertThat(service.isSiteNavigationEnabled(10L)).isFalse();
+        assertThat(service.listEnabledSites(10L)).isEmpty();
+        verify(organizationSiteMapper, never()).selectEnabledByOrgId(10L);
+
+        when(organizationMapper.selectById(10L)).thenReturn(Organization.builder().id(10L).build());
+        service.updateSiteNavigationEnabled(10L, false);
+        verify(organizationMapper).updateSiteNavigationEnabled(10L, false, LocalDateTime.now(clock));
+
+        when(organizationMapper.selectById(404L)).thenReturn(null);
+        assertThatThrownBy(() -> service.updateSiteNavigationEnabled(404L, true))
+                .isInstanceOf(AppException.class)
+                .extracting("code")
+                .isEqualTo(ResultCode.DATA_NOT_EXIT.getCode());
     }
 }

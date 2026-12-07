@@ -67,6 +67,7 @@ public interface OrganizationSiteMapper extends BaseMapper<OrganizationSite> {
             String url,
             String groupName,
             String icon,
+            Long iconFileId,
             String description,
             Boolean resident,
             Integer priority,
@@ -77,6 +78,7 @@ public interface OrganizationSiteMapper extends BaseMapper<OrganizationSite> {
                 .set(OrganizationSite::getUrl, url)
                 .set(OrganizationSite::getGroupName, groupName)
                 .set(OrganizationSite::getIcon, icon)
+                .set(OrganizationSite::getIconFileId, iconFileId)
                 .set(OrganizationSite::getDescription, description)
                 .set(resident != null, OrganizationSite::getResident, resident)
                 .set(priority != null, OrganizationSite::getPriority, priority)

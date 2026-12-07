@@ -19,7 +19,10 @@ public enum ImageResizePreset {
     THUMBNAIL("eo-img.resize=w/144/h/144"),
 
     /** 企划列表封面。 */
-    COVER("eo-img.resize=w/400/h/600");
+    COVER("eo-img.resize=w/400/h/600"),
+
+    /** 站点导航自定义图标。 */
+    SITE_ICON("eo-img.resize=w/128/h/128");
 
     private static final String RESIZE_PARAM_KEY = "eo-img.resize=";
 

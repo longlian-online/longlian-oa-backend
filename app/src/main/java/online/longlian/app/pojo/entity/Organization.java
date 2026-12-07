@@ -54,6 +54,12 @@ public class Organization implements Serializable {
     private String description;
 
     /**
+     * 是否在广场展示站点导航 1-开启 0-关闭
+     */
+    @TableField("site_navigation_enabled")
+    private Boolean siteNavigationEnabled;
+
+    /**
      * 状态 1-启用 0-禁用
      */
     @TableField("status")

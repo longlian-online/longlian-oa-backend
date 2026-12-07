@@ -26,4 +26,7 @@ public class OrgSimpleInfoVO {
 
     @Schema(description = "当前用户在该组织的有效管理权限码列表")
     private List<String> permissions;
+
+    @Schema(description = "当前组织是否在广场展示站点导航")
+    private Boolean siteNavigationEnabled;
 }

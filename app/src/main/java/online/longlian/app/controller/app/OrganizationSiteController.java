@@ -35,6 +35,8 @@ public class OrganizationSiteController {
                         .url(bo.getUrl())
                         .groupName(bo.getGroupName())
                         .icon(bo.getIcon())
+                        .iconFileId(bo.getIconFileId())
+                        .iconUrl(bo.getIconUrl())
                         .description(bo.getDescription())
                         .resident(bo.getResident())
                         .priority(bo.getPriority())

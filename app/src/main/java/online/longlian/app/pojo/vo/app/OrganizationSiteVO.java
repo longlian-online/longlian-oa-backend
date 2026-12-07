@@ -30,6 +30,13 @@ public class OrganizationSiteVO {
     @Schema(description = "Lucide 图标组件名")
     private String icon;
 
+    @JsonLongIdString
+    @Schema(type = "string", description = "自定义站点图标文件ID")
+    private Long iconFileId;
+
+    @Schema(description = "自定义站点图标访问地址")
+    private String iconUrl;
+
     @Schema(description = "站点说明")
     private String description;
 

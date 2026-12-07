@@ -19,6 +19,8 @@ public class OrganizationSiteResultBO {
     private String url;
     private String groupName;
     private String icon;
+    private Long iconFileId;
+    private String iconUrl;
     private String description;
     private Boolean resident;
     private Integer priority;
