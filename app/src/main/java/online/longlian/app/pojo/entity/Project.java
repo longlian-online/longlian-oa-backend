@@ -19,7 +19,7 @@ import java.time.LocalDateTime;
  * </p>
  *
  * @author longlian
- * @since 2026-04-19
+ * @since 
  */
 @Data
 @Builder
@@ -104,6 +104,12 @@ public class Project implements Serializable {
      */
     @TableField("leader_id")
     private Long leaderId;
+
+    /**
+     * 默认流程模板ID
+     */
+    @TableField("default_task_template_id")
+    private Long defaultTaskTemplateId;
 
     @TableField("created_at")
     private LocalDateTime createdAt;

@@ -5,6 +5,8 @@ import online.longlian.app.pojo.bo.project.ProjectAttachmentDownloadResultBO;
 import online.longlian.app.pojo.bo.project.ProjectAttachmentResultBO;
 import online.longlian.app.pojo.bo.project.ProjectDetailResultBO;
 import online.longlian.app.pojo.bo.project.ProjectTypeInfoResultBO;
+import online.longlian.app.pojo.bo.project.ProjectWorkflowPresetResultBO;
+import online.longlian.app.pojo.bo.project.ProjectWorkflowPresetResultBO.TaskAssigneeResultBO;
 import online.longlian.app.pojo.dto.open.OpenProjectItemListDTO;
 import online.longlian.app.pojo.dto.open.OpenProjectMemberListDTO;
 import online.longlian.app.pojo.vo.open.OpenPageVO;
@@ -13,9 +15,11 @@ import online.longlian.app.pojo.vo.open.OpenProjectDetailVO;
 import online.longlian.app.pojo.vo.open.OpenProjectItemVO;
 import online.longlian.app.pojo.vo.open.OpenProjectMemberVO;
 import online.longlian.app.pojo.vo.open.OpenProjectTypeVO;
+import online.longlian.app.pojo.vo.open.OpenProjectWorkflowPresetVO;
 import online.longlian.app.pojo.vo.open.OpenReadUrlVO;
 import online.longlian.app.service.project.ProjectAttachmentService;
 import online.longlian.app.service.project.ProjectService;
+import online.longlian.app.service.project.ProjectWorkflowPresetService;
 import online.longlian.common.enumeration.ProjectStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,6 +42,8 @@ class OpenProjectReadControllerTest {
     @Mock
     private ProjectAttachmentService projectAttachmentService;
     @Mock
+    private ProjectWorkflowPresetService projectWorkflowPresetService;
+    @Mock
     private OpenProjectMemberService openProjectMemberService;
     @Mock
     private OpenProjectItemService openProjectItemService;
@@ -49,7 +55,8 @@ class OpenProjectReadControllerTest {
     @BeforeEach
     void setUp() {
         controller = new OpenProjectReadController(
-                projectService, projectAttachmentService, openProjectMemberService, openProjectItemService);
+                projectService, projectAttachmentService, projectWorkflowPresetService,
+                openProjectMemberService, openProjectItemService);
     }
 
     @Test
@@ -96,5 +103,35 @@ class OpenProjectReadControllerTest {
                 ProjectAttachmentDownloadResultBO.builder().readUrl("https://dl").expireAt(1700000L).build());
         OpenReadUrlVO readUrl = controller.getProjectAttachmentReadUrl(principal, 50L, 90L);
         assertThat(readUrl).isEqualTo(new OpenReadUrlVO("https://dl", 1700000L));
+    }
+
+    @Test
+    void shouldMapWorkflowPresetAndHideUnusableTemplate() {
+        when(projectWorkflowPresetService.getPreset(any())).thenReturn(ProjectWorkflowPresetResultBO.builder()
+                .defaultTaskTemplateId(200L)
+                .defaultTaskTemplateName("标准流程")
+                .templateUsable(true)
+                .assignees(List.of(TaskAssigneeResultBO.builder()
+                        .baseTaskId(300L).baseTaskName("翻译").userId(400L).nickname("小a").build()))
+                .build());
+
+        OpenProjectWorkflowPresetVO usable = controller.getProjectWorkflowPreset(principal, 50L);
+        assertThat(usable.getDefaultTaskTemplateId()).isEqualTo(200L);
+        assertThat(usable.getDefaultTaskTemplateName()).isEqualTo("标准流程");
+        assertThat(usable.getAssignees()).hasSize(1);
+        assertThat(usable.getAssignees().getFirst().getBaseTaskId()).isEqualTo(300L);
+        assertThat(usable.getAssignees().getFirst().getUserId()).isEqualTo(400L);
+
+        when(projectWorkflowPresetService.getPreset(any())).thenReturn(ProjectWorkflowPresetResultBO.builder()
+                .defaultTaskTemplateId(201L)
+                .defaultTaskTemplateName("原负责人个人模板")
+                .templateUsable(false)
+                .assignees(List.of())
+                .build());
+
+        OpenProjectWorkflowPresetVO unusable = controller.getProjectWorkflowPreset(principal, 50L);
+        assertThat(unusable.getDefaultTaskTemplateId()).isNull();
+        assertThat(unusable.getDefaultTaskTemplateName()).isNull();
+        assertThat(unusable.getAssignees()).isEmpty();
     }
 }

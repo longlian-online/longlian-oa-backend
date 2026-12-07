@@ -294,6 +294,7 @@ CREATE TABLE `project` (
   `resource_status` tinyint NOT NULL DEFAULT 1 COMMENT "资源状态 1-启用 0-禁用",
   `creator_id` bigint NOT NULL COMMENT "创建人ID",
   `leader_id` bigint NOT NULL DEFAULT 0 COMMENT "负责人ID",
+  `default_task_template_id` bigint NULL COMMENT "默认流程模板ID",
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   `deleted_at` datetime NULL,
@@ -356,6 +357,19 @@ CREATE TABLE `project_attachment` (
   UNIQUE INDEX `uk_project_attachment_file` (`project_id`, `file_id`),
   INDEX `idx_project_attachment_list` (`project_id`, `deleted_at`, `created_at`, `id`)
 ) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "企划附件关联表（文件元信息复用 resource）";
+-- Create "project_task_assignee" table
+CREATE TABLE `project_task_assignee` (
+  `id` bigint NOT NULL COMMENT "主键ID",
+  `org_id` bigint NOT NULL COMMENT "所属组织ID",
+  `project_id` bigint NOT NULL COMMENT "所属企划ID",
+  `base_task_id` bigint NOT NULL COMMENT "关联原子任务ID",
+  `user_id` bigint NOT NULL COMMENT "默认执行人用户ID",
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE INDEX `uk_project_base_task` (`project_id`, `base_task_id`),
+  INDEX `idx_project_task_assignee_org_user` (`org_id`, `user_id`)
+) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "企划原子任务默认分工表";
 -- Create "resource" table
 CREATE TABLE `resource` (
   `id` bigint NOT NULL COMMENT "文件ID",
