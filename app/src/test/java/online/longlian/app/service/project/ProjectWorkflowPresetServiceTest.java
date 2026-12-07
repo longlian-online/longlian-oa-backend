@@ -35,6 +35,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -219,5 +220,10 @@ class ProjectWorkflowPresetServiceTest {
         listener.onBaseTaskDeleted(new BaseTaskDeletedEvent(null));
         listener.onBaseTaskDeleted(new BaseTaskDeletedEvent(99L));
         verify(projectTaskAssigneeMapper).deleteByBaseTaskId(99L);
+
+        when(projectTaskAssigneeMapper.deleteByBaseTaskId(100L)).thenThrow(new RuntimeException("db error"));
+        assertThatCode(() -> listener.onBaseTaskDeleted(new BaseTaskDeletedEvent(100L)))
+                .doesNotThrowAnyException();
+        verify(projectTaskAssigneeMapper).deleteByBaseTaskId(100L);
     }
 }
