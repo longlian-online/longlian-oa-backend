@@ -14,16 +14,21 @@ import online.longlian.app.pojo.bo.common.PageParamsBO;
 import online.longlian.app.pojo.bo.common.PageResultBO;
 import online.longlian.app.pojo.bo.organization.site.OrganizationSiteCreateParamsBO;
 import online.longlian.app.pojo.bo.organization.site.OrganizationSiteDeleteParamsBO;
+import online.longlian.app.pojo.bo.organization.site.OrganizationSiteGroupCreateParamsBO;
+import online.longlian.app.pojo.bo.organization.site.OrganizationSiteGroupDeleteParamsBO;
+import online.longlian.app.pojo.bo.organization.site.OrganizationSiteGroupUpdateParamsBO;
 import online.longlian.app.pojo.bo.organization.site.OrganizationSiteListParamsBO;
 import online.longlian.app.pojo.bo.organization.site.OrganizationSiteResultBO;
 import online.longlian.app.pojo.bo.organization.site.OrganizationSiteStatusParamsBO;
 import online.longlian.app.pojo.bo.organization.site.OrganizationSiteUpdateParamsBO;
 import online.longlian.app.pojo.dto.common.ChangeStatusDTO;
+import online.longlian.app.pojo.dto.orgadmin.OrganizationSiteGroupSaveDTO;
 import online.longlian.app.pojo.dto.orgadmin.OrganizationSiteListDTO;
 import online.longlian.app.pojo.dto.orgadmin.OrganizationSiteSaveDTO;
 import online.longlian.app.pojo.dto.orgadmin.OrganizationSiteSettingsDTO;
 import online.longlian.app.pojo.vo.common.PageResultVO;
 import online.longlian.app.pojo.vo.orgadmin.OrganizationSiteAdminVO;
+import online.longlian.app.pojo.vo.orgadmin.OrganizationSiteGroupVO;
 import online.longlian.app.pojo.vo.orgadmin.OrganizationSiteSettingsVO;
 import online.longlian.app.service.organization.site.OrganizationSiteService;
 import org.springframework.beans.BeanUtils;
@@ -39,7 +44,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-@Tag(name = "组织站点导航管理", description = "组织站点导航的增删改查、常驻设置与启停")
+@Tag(name = "组织站点导航管理", description = "组织站点导航分组、条目、权重与启停配置")
 @RequestMapping("/orgadmin/sites")
 @RestController("orgAdminOrganizationSiteController")
 @RequiredArgsConstructor
@@ -70,12 +75,59 @@ public class OrganizationSiteController {
         return new PageResultVO<>(list, resultBO.getTotal());
     }
 
-    @Operation(summary = "查询当前组织已使用的站点分组名列表")
+    @Operation(summary = "查询当前组织站点分组列表（按分组权重降序、ID 升序）")
     @GetMapping("/groups")
     @ResponseMessage("查询成功")
-    public List<String> listSiteGroups(
+    public List<OrganizationSiteGroupVO> listSiteGroups(
             @UserSession(OrganizationDeclaration.REQUIRED) SessionContext sessionContext) {
-        return organizationSiteService.listGroupNames(sessionContext.orgId());
+        return organizationSiteService.listSiteGroups(sessionContext.orgId()).stream()
+                .map(bo -> {
+                    OrganizationSiteGroupVO vo = new OrganizationSiteGroupVO();
+                    BeanUtils.copyProperties(bo, vo);
+                    return vo;
+                })
+                .toList();
+    }
+
+    @Operation(summary = "新增组织站点分组")
+    @PostMapping("/groups")
+    @ResponseMessage("创建成功")
+    public void createSiteGroup(
+            @UserSession(OrganizationDeclaration.REQUIRED) SessionContext sessionContext,
+            @RequestBody @Valid OrganizationSiteGroupSaveDTO saveDTO) {
+        organizationSiteService.createSiteGroup(OrganizationSiteGroupCreateParamsBO.builder()
+                .orgId(sessionContext.orgId())
+                .creatorId(sessionContext.userId())
+                .name(saveDTO.getName())
+                .priority(saveDTO.getPriority())
+                .build());
+    }
+
+    @Operation(summary = "编辑组织站点分组")
+    @PutMapping("/groups/{groupId}")
+    @ResponseMessage("修改成功")
+    public void updateSiteGroup(
+            @UserSession(OrganizationDeclaration.REQUIRED) SessionContext sessionContext,
+            @PathVariable Long groupId,
+            @RequestBody @Valid OrganizationSiteGroupSaveDTO saveDTO) {
+        organizationSiteService.updateSiteGroup(OrganizationSiteGroupUpdateParamsBO.builder()
+                .groupId(groupId)
+                .orgId(sessionContext.orgId())
+                .name(saveDTO.getName())
+                .priority(saveDTO.getPriority())
+                .build());
+    }
+
+    @Operation(summary = "删除组织站点分组（组内站点自动转为未分组）")
+    @DeleteMapping("/groups/{groupId}")
+    @ResponseMessage("删除成功")
+    public void deleteSiteGroup(
+            @UserSession(OrganizationDeclaration.REQUIRED) SessionContext sessionContext,
+            @PathVariable Long groupId) {
+        organizationSiteService.deleteSiteGroup(OrganizationSiteGroupDeleteParamsBO.builder()
+                .groupId(groupId)
+                .orgId(sessionContext.orgId())
+                .build());
     }
 
     @Operation(summary = "查询当前组织站点导航展示开关")
@@ -106,13 +158,12 @@ public class OrganizationSiteController {
         organizationSiteService.createSite(OrganizationSiteCreateParamsBO.builder()
                 .orgId(sessionContext.orgId())
                 .creatorId(sessionContext.userId())
+                .groupId(saveDTO.getGroupId())
                 .name(saveDTO.getName())
                 .url(saveDTO.getUrl())
-                .groupName(saveDTO.getGroupName())
                 .icon(saveDTO.getIcon())
                 .iconFileId(saveDTO.getIconFileId())
                 .description(saveDTO.getDescription())
-                .resident(saveDTO.getResident())
                 .priority(saveDTO.getPriority())
                 .build());
     }
@@ -128,13 +179,12 @@ public class OrganizationSiteController {
                 .siteId(siteId)
                 .orgId(sessionContext.orgId())
                 .operatorId(sessionContext.userId())
+                .groupId(saveDTO.getGroupId())
                 .name(saveDTO.getName())
                 .url(saveDTO.getUrl())
-                .groupName(saveDTO.getGroupName())
                 .icon(saveDTO.getIcon())
                 .iconFileId(saveDTO.getIconFileId())
                 .description(saveDTO.getDescription())
-                .resident(saveDTO.getResident())
                 .priority(saveDTO.getPriority())
                 .build());
     }

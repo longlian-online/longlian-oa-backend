@@ -5,19 +5,27 @@ import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.infra.storage.ResourceService;
 import online.longlian.app.mapper.OrganizationMapper;
+import online.longlian.app.mapper.OrganizationSiteGroupMapper;
 import online.longlian.app.mapper.OrganizationSiteMapper;
+import online.longlian.app.mapper.OrganizationSiteMapper.GroupSiteCountRow;
+import online.longlian.app.mapper.OrganizationSiteMapper.SiteWithGroupRow;
 import online.longlian.app.pojo.bo.common.PageParamsBO;
 import online.longlian.app.pojo.bo.common.PageResultBO;
 import online.longlian.app.pojo.bo.common.ResourceBindParamsBO;
 import online.longlian.app.pojo.bo.common.ResourceReadUrlGetResultBO;
 import online.longlian.app.pojo.bo.organization.site.OrganizationSiteCreateParamsBO;
 import online.longlian.app.pojo.bo.organization.site.OrganizationSiteDeleteParamsBO;
+import online.longlian.app.pojo.bo.organization.site.OrganizationSiteGroupCreateParamsBO;
+import online.longlian.app.pojo.bo.organization.site.OrganizationSiteGroupDeleteParamsBO;
+import online.longlian.app.pojo.bo.organization.site.OrganizationSiteGroupResultBO;
+import online.longlian.app.pojo.bo.organization.site.OrganizationSiteGroupUpdateParamsBO;
 import online.longlian.app.pojo.bo.organization.site.OrganizationSiteListParamsBO;
 import online.longlian.app.pojo.bo.organization.site.OrganizationSiteResultBO;
 import online.longlian.app.pojo.bo.organization.site.OrganizationSiteStatusParamsBO;
 import online.longlian.app.pojo.bo.organization.site.OrganizationSiteUpdateParamsBO;
 import online.longlian.app.pojo.entity.Organization;
 import online.longlian.app.pojo.entity.OrganizationSite;
+import online.longlian.app.pojo.entity.OrganizationSiteGroup;
 import online.longlian.common.enumeration.Status;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,6 +47,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -51,6 +60,9 @@ class OrganizationSiteServiceTest {
     private OrganizationSiteMapper organizationSiteMapper;
 
     @Mock
+    private OrganizationSiteGroupMapper organizationSiteGroupMapper;
+
+    @Mock
     private OrganizationMapper organizationMapper;
 
     @Mock
@@ -61,59 +73,161 @@ class OrganizationSiteServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new OrganizationSiteService(organizationSiteMapper, organizationMapper, resourceService, clock);
+        service = new OrganizationSiteService(
+                organizationSiteMapper,
+                organizationSiteGroupMapper,
+                organizationMapper,
+                resourceService,
+                clock);
     }
 
     @Test
-    void shouldListAdminSitesEnabledSitesAndGroupNames() {
+    void shouldListAdminSitesEnabledSitesAndSiteGroups() {
         LocalDateTime now = LocalDateTime.now(clock);
-        OrganizationSite site = OrganizationSite.builder()
+        SiteWithGroupRow row = SiteWithGroupRow.builder()
                 .id(11L)
                 .orgId(10L)
+                .groupId(101L)
+                .groupName("协作工具")
+                .groupPriority(100)
                 .name("ParaTranz")
                 .url("https://paratranz.cn")
-                .groupName("协作工具")
                 .icon("Languages")
                 .description("词条工作台")
-                .resident(true)
                 .priority(50)
                 .status(Status.ENABLED)
                 .createdAt(now)
                 .updatedAt(now)
                 .build();
 
-        Page<OrganizationSite> mockPage = new Page<>(1, 20, 1);
-        mockPage.setRecords(List.of(site));
+        Page<SiteWithGroupRow> mockPage = new Page<>(1, 20, 1);
+        mockPage.setRecords(List.of(row));
         when(organizationSiteMapper.selectAdminPage(any(), eq(10L), eq("Para"))).thenReturn(mockPage);
 
         PageResultBO<OrganizationSiteResultBO> adminResult = service.listAdminSites(
                 OrganizationSiteListParamsBO.builder()
                         .orgId(10L)
-                        .keyword("Para")
+                        .keyword("  Para  ")
                         .page(new PageParamsBO(1, 20))
                         .build());
         assertThat(adminResult.getTotal()).isEqualTo(1L);
         assertThat(adminResult.getList()).hasSize(1);
         assertThat(adminResult.getList().get(0).getName()).isEqualTo("ParaTranz");
-        assertThat(adminResult.getList().get(0).getResident()).isTrue();
+        assertThat(adminResult.getList().get(0).getGroupId()).isEqualTo(101L);
+        assertThat(adminResult.getList().get(0).getGroupName()).isEqualTo("协作工具");
+        assertThat(adminResult.getList().get(0).getGroupPriority()).isEqualTo(100);
 
-        OrganizationSite nonResident = OrganizationSite.builder()
+        Page<SiteWithGroupRow> emptyPage = new Page<>(1, 20, 0);
+        emptyPage.setRecords(null);
+        when(organizationSiteMapper.selectAdminPage(any(), eq(10L), isNull())).thenReturn(emptyPage);
+        PageResultBO<OrganizationSiteResultBO> emptyAdmin = service.listAdminSites(
+                OrganizationSiteListParamsBO.builder()
+                        .orgId(10L)
+                        .keyword("   ")
+                        .page(new PageParamsBO(1, 20))
+                        .build());
+        assertThat(emptyAdmin.getList()).isEmpty();
+
+        SiteWithGroupRow ungrouped = SiteWithGroupRow.builder()
                 .id(12L)
                 .orgId(10L)
                 .name("Wiki")
                 .url("http://wiki.example.org")
-                .resident(null)
+                .iconFileId(0L)
                 .priority(0)
                 .status(Status.ENABLED)
                 .build();
         when(organizationMapper.isSiteNavigationEnabled(10L)).thenReturn(true);
-        when(organizationSiteMapper.selectEnabledByOrgId(10L)).thenReturn(List.of(site, nonResident));
+        when(organizationSiteMapper.selectEnabledByOrgId(10L)).thenReturn(List.of(row, ungrouped));
         List<OrganizationSiteResultBO> enabled = service.listEnabledSites(10L);
         assertThat(enabled).hasSize(2);
-        assertThat(enabled.get(1).getResident()).isFalse();
+        assertThat(enabled.get(1).getGroupId()).isNull();
 
-        when(organizationSiteMapper.selectDistinctGroupsByOrgId(10L)).thenReturn(List.of("协作工具", "发布阵地"));
-        assertThat(service.listGroupNames(10L)).containsExactly("协作工具", "发布阵地");
+        when(organizationSiteGroupMapper.selectByOrgId(10L)).thenReturn(List.of());
+        assertThat(service.listSiteGroups(10L)).isEmpty();
+
+        OrganizationSiteGroup g1 = OrganizationSiteGroup.builder()
+                .id(101L).orgId(10L).name("协作工具").priority(100).createdAt(now).updatedAt(now).build();
+        OrganizationSiteGroup g2 = OrganizationSiteGroup.builder()
+                .id(102L).orgId(10L).name("发布阵地").priority(80).createdAt(now).updatedAt(now).build();
+        when(organizationSiteGroupMapper.selectByOrgId(10L)).thenReturn(List.of(g1, g2));
+        when(organizationSiteMapper.countSitesByOrgId(10L))
+                .thenReturn(List.of(new GroupSiteCountRow(101L, 3L)));
+        List<OrganizationSiteGroupResultBO> groups = service.listSiteGroups(10L);
+        assertThat(groups).hasSize(2);
+        assertThat(groups.get(0).getSiteCount()).isEqualTo(3L);
+        assertThat(groups.get(1).getSiteCount()).isZero();
+    }
+
+    @Test
+    void shouldCreateUpdateAndDeleteSiteGroupsWithValidation() {
+        service.createSiteGroup(OrganizationSiteGroupCreateParamsBO.builder()
+                .orgId(10L)
+                .creatorId(99L)
+                .name("  协作工具  ")
+                .priority(null)
+                .build());
+        ArgumentCaptor<OrganizationSiteGroup> groupCaptor = ArgumentCaptor.forClass(OrganizationSiteGroup.class);
+        verify(organizationSiteGroupMapper).insert(groupCaptor.capture());
+        assertThat(groupCaptor.getValue().getName()).isEqualTo("协作工具");
+        assertThat(groupCaptor.getValue().getPriority()).isZero();
+
+        service.createSiteGroup(OrganizationSiteGroupCreateParamsBO.builder()
+                .orgId(10L)
+                .creatorId(99L)
+                .name("发布阵地")
+                .priority(80)
+                .build());
+
+        when(organizationSiteGroupMapper.existsByName(10L, "重复分组", null)).thenReturn(true);
+        assertThatThrownBy(() -> service.createSiteGroup(OrganizationSiteGroupCreateParamsBO.builder()
+                .orgId(10L).creatorId(99L).name("重复分组").build()))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(ResultCode.PARAM_ERROR.getCode());
+
+        for (String invalidGroupName : new String[]{"", "   ", "其他", "组".repeat(33)}) {
+            assertThatThrownBy(() -> service.createSiteGroup(OrganizationSiteGroupCreateParamsBO.builder()
+                    .orgId(10L).creatorId(99L).name(invalidGroupName).build()))
+                    .isInstanceOf(AppException.class)
+                    .extracting("code").isEqualTo(ResultCode.PARAM_ERROR.getCode());
+        }
+        assertThatThrownBy(() -> service.createSiteGroup(OrganizationSiteGroupCreateParamsBO.builder()
+                .orgId(10L).creatorId(99L).name(null).build()))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(ResultCode.PARAM_ERROR.getCode());
+
+        OrganizationSiteGroup existingGroup = OrganizationSiteGroup.builder().id(101L).orgId(10L).name("旧名").priority(50).build();
+        when(organizationSiteGroupMapper.selectById(101L)).thenReturn(existingGroup);
+        service.updateSiteGroup(OrganizationSiteGroupUpdateParamsBO.builder()
+                .groupId(101L)
+                .orgId(10L)
+                .name("  新名  ")
+                .priority(90)
+                .build());
+        verify(organizationSiteGroupMapper).updateGroupFields(101L, "新名", 90, LocalDateTime.now(clock));
+
+        when(organizationSiteGroupMapper.existsByName(10L, "已占用", 101L)).thenReturn(true);
+        assertThatThrownBy(() -> service.updateSiteGroup(OrganizationSiteGroupUpdateParamsBO.builder()
+                .groupId(101L).orgId(10L).name("已占用").build()))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(ResultCode.PARAM_ERROR.getCode());
+
+        service.deleteSiteGroup(OrganizationSiteGroupDeleteParamsBO.builder().groupId(101L).orgId(10L).build());
+        verify(organizationSiteMapper).clearGroupId(10L, 101L, LocalDateTime.now(clock));
+        verify(organizationSiteGroupMapper).deleteById(101L);
+
+        when(organizationSiteGroupMapper.selectById(404L)).thenReturn(null);
+        assertThatThrownBy(() -> service.deleteSiteGroup(
+                OrganizationSiteGroupDeleteParamsBO.builder().groupId(404L).orgId(10L).build()))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(ResultCode.DATA_NOT_EXIT.getCode());
+
+        when(organizationSiteGroupMapper.selectById(202L))
+                .thenReturn(OrganizationSiteGroup.builder().id(202L).orgId(20L).build());
+        assertThatThrownBy(() -> service.deleteSiteGroup(
+                OrganizationSiteGroupDeleteParamsBO.builder().groupId(202L).orgId(10L).build()))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(ResultCode.UNAUTHORIZED_OPERATION.getCode());
     }
 
     @Test
@@ -121,12 +235,11 @@ class OrganizationSiteServiceTest {
         service.createSite(OrganizationSiteCreateParamsBO.builder()
                 .orgId(10L)
                 .creatorId(99L)
+                .groupId(null)
                 .name("  生肉网盘  ")
                 .url("  HTTPS://pan.example.org/files  ")
-                .groupName("  ")
                 .icon("  ")
                 .description("   ")
-                .resident(null)
                 .priority(null)
                 .build());
 
@@ -135,12 +248,11 @@ class OrganizationSiteServiceTest {
         OrganizationSite saved = captor.getValue();
         assertThat(saved.getOrgId()).isEqualTo(10L);
         assertThat(saved.getCreatorId()).isEqualTo(99L);
+        assertThat(saved.getGroupId()).isNull();
         assertThat(saved.getName()).isEqualTo("生肉网盘");
         assertThat(saved.getUrl()).isEqualTo("HTTPS://pan.example.org/files");
-        assertThat(saved.getGroupName()).isNull();
         assertThat(saved.getIcon()).isNull();
         assertThat(saved.getDescription()).isNull();
-        assertThat(saved.getResident()).isFalse();
         assertThat(saved.getPriority()).isZero();
         assertThat(saved.getStatus()).isEqualTo(Status.ENABLED);
     }
@@ -149,29 +261,29 @@ class OrganizationSiteServiceTest {
     void shouldUpdateChangeStatusAndDeleteOwnedSite() {
         OrganizationSite existing = OrganizationSite.builder().id(20L).orgId(10L).build();
         when(organizationSiteMapper.selectById(20L)).thenReturn(existing);
+        when(organizationSiteGroupMapper.selectById(101L))
+                .thenReturn(OrganizationSiteGroup.builder().id(101L).orgId(10L).name("手册与社群").build());
 
         service.updateSite(OrganizationSiteUpdateParamsBO.builder()
                 .siteId(20L)
                 .orgId(10L)
                 .operatorId(99L)
+                .groupId(101L)
                 .name("  手册  ")
                 .url("http://wiki.example.org")
-                .groupName(" 手册与社群 ")
                 .icon("BookOpen")
                 .description(" 新人指南 ")
-                .resident(true)
                 .priority(80)
                 .build());
 
         verify(organizationSiteMapper).updateSiteFields(
                 20L,
+                101L,
                 "手册",
                 "http://wiki.example.org",
-                "手册与社群",
                 "BookOpen",
                 null,
                 "新人指南",
-                true,
                 80,
                 LocalDateTime.now(clock));
 
@@ -187,7 +299,7 @@ class OrganizationSiteServiceTest {
     }
 
     @Test
-    void shouldRejectMissingOrCrossOrgSiteOperations() {
+    void shouldRejectMissingOrCrossOrgSiteAndGroupReferences() {
         when(organizationSiteMapper.selectById(404L)).thenReturn(null);
         assertThatThrownBy(() -> service.deleteSite(
                 OrganizationSiteDeleteParamsBO.builder().siteId(404L).orgId(10L).build()))
@@ -202,12 +314,25 @@ class OrganizationSiteServiceTest {
                 .isInstanceOf(AppException.class)
                 .extracting("code")
                 .isEqualTo(ResultCode.UNAUTHORIZED_OPERATION.getCode());
+
+        assertThatThrownBy(() -> service.createSite(OrganizationSiteCreateParamsBO.builder()
+                .orgId(10L).creatorId(1L).groupId(0L).name("站点").url("https://example.org").build()))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(ResultCode.PARAM_ERROR.getCode());
+
+        when(organizationSiteGroupMapper.selectById(301L))
+                .thenReturn(OrganizationSiteGroup.builder().id(301L).orgId(20L).build());
+        assertThatThrownBy(() -> service.createSite(OrganizationSiteCreateParamsBO.builder()
+                .orgId(10L).creatorId(1L).groupId(301L).name("站点").url("https://example.org").build()))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(ResultCode.UNAUTHORIZED_OPERATION.getCode());
     }
 
     @ParameterizedTest
     @ValueSource(strings = {
             "",
             "   ",
+            "/relative-only",
             "javascript:alert(1)",
             "data:text/html,<h1>x</h1>",
             "ftp://files.example.org",
@@ -257,11 +382,6 @@ class OrganizationSiteServiceTest {
                 .extracting("code").isEqualTo(ResultCode.PARAM_ERROR.getCode());
 
         assertThatThrownBy(() -> service.createSite(OrganizationSiteCreateParamsBO.builder()
-                .orgId(10L).creatorId(1L).name("站点").url("https://example.org").groupName("组".repeat(33)).build()))
-                .isInstanceOf(AppException.class)
-                .extracting("code").isEqualTo(ResultCode.PARAM_ERROR.getCode());
-
-        assertThatThrownBy(() -> service.createSite(OrganizationSiteCreateParamsBO.builder()
                 .orgId(10L).creatorId(1L).name("站点").url("https://example.org").description("说".repeat(201)).build()))
                 .isInstanceOf(AppException.class)
                 .extracting("code").isEqualTo(ResultCode.PARAM_ERROR.getCode());
@@ -300,6 +420,7 @@ class OrganizationSiteServiceTest {
                 .name("B站")
                 .url("https://www.bilibili.com")
                 .iconFileId(8801L)
+                .priority(10)
                 .build());
 
         verify(resourceService).bindBizResource(ResourceBindParamsBO.builder()
@@ -310,14 +431,13 @@ class OrganizationSiteServiceTest {
                 .orgId(10L)
                 .build());
 
-        OrganizationSite siteWithCustomIcon = OrganizationSite.builder()
+        SiteWithGroupRow siteWithCustomIcon = SiteWithGroupRow.builder()
                 .id(501L)
                 .orgId(10L)
                 .name("B站")
                 .url("https://www.bilibili.com")
                 .iconFileId(8801L)
-                .resident(false)
-                .priority(0)
+                .priority(10)
                 .status(Status.ENABLED)
                 .build();
         when(organizationMapper.isSiteNavigationEnabled(10L)).thenReturn(true);
@@ -341,7 +461,6 @@ class OrganizationSiteServiceTest {
                 .build();
         when(organizationSiteMapper.selectById(601L)).thenReturn(existing);
 
-        // 保留同一个 iconFileId 时不重复绑定
         service.updateSite(OrganizationSiteUpdateParamsBO.builder()
                 .siteId(601L)
                 .orgId(10L)
@@ -352,7 +471,6 @@ class OrganizationSiteServiceTest {
                 .build());
         verify(resourceService, never()).bindBizResource(any());
 
-        // 替换为新的 iconFileId 时触发绑定
         service.updateSite(OrganizationSiteUpdateParamsBO.builder()
                 .siteId(601L)
                 .orgId(10L)
@@ -369,7 +487,6 @@ class OrganizationSiteServiceTest {
                 .orgId(10L)
                 .build());
 
-        // 同时传 icon 和 iconFileId 时拒绝
         assertThatThrownBy(() -> service.createSite(OrganizationSiteCreateParamsBO.builder()
                 .orgId(10L)
                 .creatorId(99L)
@@ -382,7 +499,6 @@ class OrganizationSiteServiceTest {
                 .extracting("code")
                 .isEqualTo(ResultCode.PARAM_ERROR.getCode());
 
-        // 非法 iconFileId <= 0 时拒绝
         assertThatThrownBy(() -> service.createSite(OrganizationSiteCreateParamsBO.builder()
                 .orgId(10L)
                 .creatorId(99L)

@@ -15,14 +15,15 @@ import java.time.LocalDateTime;
 public class OrganizationSiteResultBO {
 
     private Long id;
+    private Long groupId;
+    private String groupName;
+    private Integer groupPriority;
     private String name;
     private String url;
-    private String groupName;
     private String icon;
     private Long iconFileId;
     private String iconUrl;
     private String description;
-    private Boolean resident;
     private Integer priority;
     private Status status;
     private LocalDateTime createdAt;

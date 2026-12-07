@@ -14,12 +14,11 @@ public class OrganizationSiteUpdateParamsBO {
     private Long siteId;
     private Long orgId;
     private Long operatorId;
+    private Long groupId;
     private String name;
     private String url;
-    private String groupName;
     private String icon;
     private Long iconFileId;
     private String description;
-    private Boolean resident;
     private Integer priority;
 }
