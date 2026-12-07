@@ -173,8 +173,15 @@ public class UnboundResourceCleanupService {
                 && resource.getProcessStatus() != FileProcessStatus.Uploaded) {
             return false;
         }
+        long openWindowSeconds = storageProperties.getPresignedUrlTtlSeconds();
+        if (resource.getProcessStatus() == FileProcessStatus.Pending
+                && storageProperties.getMultipart() != null
+                && storageProperties.getMultipart().getSessionTtl() != null) {
+            openWindowSeconds = Math.max(openWindowSeconds,
+                    storageProperties.getMultipart().getSessionTtl().getSeconds());
+        }
         return resource.getCreatedAt() != null
-                && resource.getCreatedAt().isAfter(executeTime.minusSeconds(storageProperties.getPresignedUrlTtlSeconds()));
+                && resource.getCreatedAt().isAfter(executeTime.minusSeconds(openWindowSeconds));
     }
 
     private void recordMissingObject(Resource resource, LocalDateTime executeTime) {

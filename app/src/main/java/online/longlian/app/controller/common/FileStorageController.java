@@ -14,12 +14,24 @@ import online.longlian.app.common.enumeration.OrganizationDeclaration;
 import online.longlian.app.common.resolver.SessionContext;
 import online.longlian.app.pojo.bo.common.LocalFileReadParamsBO;
 import online.longlian.app.pojo.bo.common.LocalFileReadResultBO;
+import online.longlian.app.pojo.bo.common.MultipartAbortParamsBO;
+import online.longlian.app.pojo.bo.common.MultipartCompleteParamsBO;
+import online.longlian.app.pojo.bo.common.MultipartCompletedPartBO;
+import online.longlian.app.pojo.bo.common.MultipartPartUrlResultBO;
+import online.longlian.app.pojo.bo.common.MultipartPartUrlsParamsBO;
+import online.longlian.app.pojo.bo.common.MultipartUploadInitResultBO;
 import online.longlian.app.pojo.bo.common.ResourceCreateParamsBO;
 import online.longlian.app.pojo.bo.common.ResourceCreateResultBO;
 import online.longlian.app.pojo.dto.common.CreateFileReqDTO;
 import online.longlian.app.pojo.dto.common.LocalFileReadDTO;
+import online.longlian.app.pojo.dto.common.MultipartAbortReqDTO;
+import online.longlian.app.pojo.dto.common.MultipartCompleteReqDTO;
+import online.longlian.app.pojo.dto.common.MultipartPartUrlsReqDTO;
+import online.longlian.app.pojo.vo.common.MultipartPartUrlsVO;
+import online.longlian.app.pojo.vo.common.MultipartUploadInitVO;
 import online.longlian.app.pojo.vo.common.ResourceCreateVO;
 import online.longlian.app.infra.storage.LocalFileIngress;
+import online.longlian.app.infra.storage.MultipartUploadService;
 import online.longlian.app.infra.storage.ResourceService;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
@@ -31,6 +43,7 @@ import org.springframework.web.bind.annotation.*;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 
 @Slf4j
 @Tag(name = "文件上传接口", description = "文件预签名上传(用户端/管理端共用)，支持本地存储/COS")
@@ -40,6 +53,7 @@ import java.time.Duration;
 public class FileStorageController {
 
     private final ResourceService resourceService;
+    private final MultipartUploadService multipartUploadService;
     private final LocalFileIngress localFileIngress;
     private final StorageProperties storageProperties;
     private final Clock clock;
@@ -69,6 +83,92 @@ public class FileStorageController {
                 resultBO.getStorageType(),
                 resultBO.getContentDisposition());
         return resourceCreateVO;
+    }
+
+    @Operation(
+        summary = "初始化分块上传",
+        description = "COS 存储下创建分块上传会话；非 COS 存储自动回退返回单次预签名上传地址"
+    )
+    @PostMapping("/multipart/init")
+    @ResponseMessage("初始化成功")
+    public MultipartUploadInitVO initMultipartUpload(@RequestBody @Valid CreateFileReqDTO dto,
+                                                     @UserSession(OrganizationDeclaration.REQUIRED) SessionContext sessionContext) {
+        ResourceCreateParamsBO params = new ResourceCreateParamsBO(
+                sessionContext.userId(),
+                sessionContext.orgId(),
+                dto.getFileName(),
+                dto.getFileExt(),
+                dto.getFileSize(),
+                dto.getFileMime(),
+                dto.getBizType()
+        );
+        MultipartUploadInitResultBO result = multipartUploadService.init(params);
+        return new MultipartUploadInitVO(
+                result.mode(),
+                result.fileId(),
+                result.key(),
+                result.storageType(),
+                result.uploadId(),
+                result.partSize(),
+                result.partCount(),
+                result.uploadUrl(),
+                result.contentDisposition());
+    }
+
+    @Operation(
+        summary = "批量获取分块上传预签名地址",
+        description = "为指定分块编号列表签发带有效期的 COS PUT 预签名上传地址"
+    )
+    @PostMapping("/multipart/part-urls")
+    @ResponseMessage("获取成功")
+    public MultipartPartUrlsVO signMultipartPartUrls(@RequestBody @Valid MultipartPartUrlsReqDTO dto,
+                                                     @UserSession(OrganizationDeclaration.REQUIRED) SessionContext sessionContext) {
+        List<MultipartPartUrlResultBO> urls = multipartUploadService.signPartUrls(new MultipartPartUrlsParamsBO(
+                sessionContext.userId(),
+                sessionContext.orgId(),
+                dto.getFileId(),
+                dto.getUploadId(),
+                dto.getPartNumbers()
+        ));
+        return new MultipartPartUrlsVO(urls.stream()
+                .map(item -> new MultipartPartUrlsVO.PartUrlItemVO(item.partNumber(), item.uploadUrl()))
+                .toList());
+    }
+
+    @Operation(
+        summary = "完成分块上传",
+        description = "提交所有分块的 ETag 完成对象合并，并将资源状态推进为已上传待绑定"
+    )
+    @PostMapping("/multipart/complete")
+    @ResponseMessage("上传完成")
+    public void completeMultipartUpload(@RequestBody @Valid MultipartCompleteReqDTO dto,
+                                        @UserSession(OrganizationDeclaration.REQUIRED) SessionContext sessionContext) {
+        List<MultipartCompletedPartBO> parts = dto.getParts().stream()
+                .map(part -> new MultipartCompletedPartBO(part.getPartNumber(), part.getETag()))
+                .toList();
+        multipartUploadService.complete(new MultipartCompleteParamsBO(
+                sessionContext.userId(),
+                sessionContext.orgId(),
+                dto.getFileId(),
+                dto.getUploadId(),
+                parts
+        ));
+    }
+
+    @Operation(
+        summary = "中止分块上传",
+        description = "用户取消上传时中止远端分块任务并释放未合并分片"
+    )
+    @PostMapping("/multipart/abort")
+    @ResponseMessage("已取消上传")
+    public void abortMultipartUpload(@RequestBody @Valid MultipartAbortReqDTO dto,
+                                     @UserSession(OrganizationDeclaration.REQUIRED) SessionContext sessionContext) {
+        multipartUploadService.abort(new MultipartAbortParamsBO(
+                sessionContext.userId(),
+                sessionContext.orgId(),
+                dto.getFileId(),
+                dto.getUploadId()
+        ));
     }
 
     @Operation(

@@ -2,19 +2,30 @@ package online.longlian.app.infra.storage;
 
 import com.qcloud.cos.COSClient;
 import com.qcloud.cos.exception.CosServiceException;
+import com.qcloud.cos.model.AbortMultipartUploadRequest;
+import com.qcloud.cos.model.CompleteMultipartUploadRequest;
+import com.qcloud.cos.model.GeneratePresignedUrlRequest;
+import com.qcloud.cos.model.InitiateMultipartUploadRequest;
+import com.qcloud.cos.model.InitiateMultipartUploadResult;
 import com.qcloud.cos.model.ObjectMetadata;
 import online.longlian.app.mapper.ResourceMapper;
+import online.longlian.app.pojo.bo.common.MultipartCompletedPartBO;
 import online.longlian.common.enumeration.StorageType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.net.URI;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -59,5 +70,54 @@ class CosStorageServiceTest {
         serverErr.setStatusCode(500);
         when(client.getObjectMetadata(bucket, "err")).thenThrow(serverErr);
         assertThatThrownBy(() -> storage.findContentLength("err")).isSameAs(serverErr);
+    }
+
+    @Test
+    void shouldSupportCosMultipartLifecycle() throws Exception {
+        String bucket = "bucket-1";
+        COSClient client = mock(COSClient.class);
+        CosStorageService storage = new CosStorageService(bucket, 300L, client);
+
+        assertThat(storage.supportsMultipart()).isTrue();
+
+        InitiateMultipartUploadResult initResult = new InitiateMultipartUploadResult();
+        initResult.setUploadId("upload-123");
+        when(client.initiateMultipartUpload(any(InitiateMultipartUploadRequest.class))).thenReturn(initResult);
+
+        String uploadId = storage.initiateMultipartUpload("task_submit/1.zip", "attachment; filename=\"a.zip\"");
+        assertThat(uploadId).isEqualTo("upload-123");
+        ArgumentCaptor<InitiateMultipartUploadRequest> initCaptor =
+                ArgumentCaptor.forClass(InitiateMultipartUploadRequest.class);
+        verify(client).initiateMultipartUpload(initCaptor.capture());
+        assertThat(initCaptor.getValue().getObjectMetadata().getContentDisposition())
+                .isEqualTo("attachment; filename=\"a.zip\"");
+
+        when(client.generatePresignedUrl(any(GeneratePresignedUrlRequest.class)))
+                .thenReturn(URI.create("https://cos.example.com/task_submit/1.zip?partNumber=2&uploadId=upload-123").toURL());
+        String partUrl = storage.generatePresignedPartUploadUrl("task_submit/1.zip", "upload-123", 2, 7200L);
+        assertThat(partUrl).contains("partNumber=2").contains("uploadId=upload-123");
+        ArgumentCaptor<GeneratePresignedUrlRequest> signCaptor =
+                ArgumentCaptor.forClass(GeneratePresignedUrlRequest.class);
+        verify(client).generatePresignedUrl(signCaptor.capture());
+        assertThat(signCaptor.getValue().getRequestParameters())
+                .containsEntry("partNumber", "2")
+                .containsEntry("uploadId", "upload-123");
+
+        storage.completeMultipartUpload("task_submit/1.zip", "upload-123", List.of(
+                new MultipartCompletedPartBO(2, "\"e2\""),
+                new MultipartCompletedPartBO(1, "\"e1\"")));
+        ArgumentCaptor<CompleteMultipartUploadRequest> completeCaptor =
+                ArgumentCaptor.forClass(CompleteMultipartUploadRequest.class);
+        verify(client).completeMultipartUpload(completeCaptor.capture());
+        assertThat(completeCaptor.getValue().getPartETags())
+                .extracting("partNumber", "eTag")
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(1, "\"e1\""),
+                        org.assertj.core.groups.Tuple.tuple(2, "\"e2\""));
+
+        CosServiceException notFound = new CosServiceException("NoSuchUpload");
+        notFound.setStatusCode(404);
+        doThrow(notFound).when(client).abortMultipartUpload(any(AbortMultipartUploadRequest.class));
+        storage.abortMultipartUpload("task_submit/1.zip", "upload-123");
     }
 }

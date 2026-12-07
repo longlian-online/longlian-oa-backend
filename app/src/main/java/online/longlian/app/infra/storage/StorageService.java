@@ -1,5 +1,6 @@
 package online.longlian.app.infra.storage;
 
+import online.longlian.app.pojo.bo.common.MultipartCompletedPartBO;
 import online.longlian.app.pojo.bo.common.PresignedUploadUrlParamsBO;
 import online.longlian.app.pojo.bo.common.PresignedUploadUrlResultBO;
 import online.longlian.app.pojo.bo.common.ResourceProbeParamsBO;
@@ -84,5 +85,40 @@ public interface StorageService {
      * 读取对象的实际字节数。对象不存在时返回 empty，不把缺失当成零字节。
      */
     OptionalLong findContentLength(String key);
+
+    /**
+     * 当前存储后端是否支持分块上传。仅 COS 返回 true。
+     */
+    default boolean supportsMultipart() {
+        return false;
+    }
+
+    /**
+     * 初始化分块上传任务并返回远端 uploadId。
+     */
+    default String initiateMultipartUpload(String key, String contentDisposition) {
+        throw new UnsupportedOperationException("当前存储后端不支持分块上传");
+    }
+
+    /**
+     * 为指定分块生成带时效的 PUT 预签名上传地址。
+     */
+    default String generatePresignedPartUploadUrl(String key, String uploadId, int partNumber, long ttlSeconds) {
+        throw new UnsupportedOperationException("当前存储后端不支持分块上传");
+    }
+
+    /**
+     * 合并所有已上传分块为最终对象。
+     */
+    default void completeMultipartUpload(String key, String uploadId, List<MultipartCompletedPartBO> parts) {
+        throw new UnsupportedOperationException("当前存储后端不支持分块上传");
+    }
+
+    /**
+     * 中止分块上传并释放未合并分片。
+     */
+    default void abortMultipartUpload(String key, String uploadId) {
+        throw new UnsupportedOperationException("当前存储后端不支持分块上传");
+    }
 
 }
