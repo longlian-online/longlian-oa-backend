@@ -117,6 +117,78 @@ class TaskTemplateServiceTest {
                 .extracting("code").isEqualTo(online.longlian.app.common.result.ResultCode.UNAUTHORIZED_OPERATION.getCode());
     }
 
+    @Test
+    void shouldResolveEnabledPresetTemplateAndFilterDisabledOrMissing() {
+        assertThat(service.findEnabledPresetTemplate(null, 1L, 10L)).isNull();
+        assertThat(service.findEnabledPresetTemplate(0L, 1L, 10L)).isNull();
+
+        when(taskTemplateMapper.selectById(8L)).thenReturn(null);
+        assertThat(service.findEnabledPresetTemplate(8L, 1L, 10L)).isNull();
+
+        when(taskTemplateMapper.selectById(8L)).thenReturn(TaskTemplate.builder()
+                .id(8L).orgId(2L).status(Status.ENABLED).build());
+        assertThat(service.findEnabledPresetTemplate(8L, 1L, 10L)).isNull();
+
+        when(taskTemplateMapper.selectById(8L)).thenReturn(TaskTemplate.builder()
+                .id(8L).orgId(1L).status(Status.DISABLED).build());
+        assertThat(service.findEnabledPresetTemplate(8L, 1L, 10L)).isNull();
+
+        when(taskTemplateMapper.selectById(8L)).thenReturn(TaskTemplate.builder()
+                .id(8L).orgId(1L).name("标准模板").status(Status.ENABLED)
+                .scope(online.longlian.common.enumeration.TaskTemplateScope.ORGANIZATION).creatorId(99L).build());
+        var orgSummary = service.findEnabledPresetTemplate(8L, 1L, 10L);
+        assertThat(orgSummary.id()).isEqualTo(8L);
+        assertThat(orgSummary.usableByViewer()).isTrue();
+
+        when(taskTemplateMapper.selectById(9L)).thenReturn(TaskTemplate.builder()
+                .id(9L).orgId(1L).name("个人模板").status(Status.ENABLED)
+                .scope(online.longlian.common.enumeration.TaskTemplateScope.PERSONAL).creatorId(10L).build());
+        assertThat(service.findEnabledPresetTemplate(9L, 1L, 10L).usableByViewer()).isTrue();
+        assertThat(service.findEnabledPresetTemplate(9L, 1L, 11L).usableByViewer()).isFalse();
+    }
+
+    @Test
+    void shouldValidateAssignablePresetTemplateRules() {
+        service.requireAssignablePresetTemplate(null, 1L, 10L, null);
+
+        when(taskTemplateMapper.selectById(8L)).thenReturn(null);
+        assertThatThrownBy(() -> service.requireAssignablePresetTemplate(8L, 1L, 10L, null))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(ResultCode.PARAM_ERROR.getCode());
+
+        when(taskTemplateMapper.selectById(8L)).thenReturn(TaskTemplate.builder()
+                .id(8L).orgId(1L).status(Status.DISABLED).build());
+        assertThatThrownBy(() -> service.requireAssignablePresetTemplate(8L, 1L, 10L, 8L))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(ResultCode.PARAM_ERROR.getCode());
+
+        when(taskTemplateMapper.selectById(8L)).thenReturn(TaskTemplate.builder()
+                .id(8L).orgId(2L).status(Status.ENABLED).build());
+        assertThatThrownBy(() -> service.requireAssignablePresetTemplate(8L, 1L, 10L, null))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(ResultCode.PARAM_ERROR.getCode());
+
+        when(taskTemplateMapper.selectById(8L)).thenReturn(TaskTemplate.builder()
+                .id(8L).orgId(1L).status(Status.ENABLED)
+                .scope(online.longlian.common.enumeration.TaskTemplateScope.ORGANIZATION).creatorId(99L).build());
+        service.requireAssignablePresetTemplate(8L, 1L, 10L, null);
+
+        when(taskTemplateMapper.selectById(9L)).thenReturn(TaskTemplate.builder()
+                .id(9L).orgId(1L).status(Status.ENABLED)
+                .scope(online.longlian.common.enumeration.TaskTemplateScope.PERSONAL).creatorId(99L).build());
+        service.requireAssignablePresetTemplate(9L, 1L, 99L, null);
+        service.requireAssignablePresetTemplate(9L, 1L, 10L, 9L);
+        assertThatThrownBy(() -> service.requireAssignablePresetTemplate(9L, 1L, 10L, null))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(ResultCode.PARAM_ERROR.getCode());
+
+        when(taskTemplateMapper.selectById(10L)).thenReturn(TaskTemplate.builder()
+                .id(10L).orgId(1L).status(Status.ENABLED).scope(null).build());
+        assertThatThrownBy(() -> service.requireAssignablePresetTemplate(10L, 1L, 10L, null))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(ResultCode.PARAM_ERROR.getCode());
+    }
+
     private static TaskTemplateNodeCreateParamsBO node(Long baseTaskId, int sort) {
         return TaskTemplateNodeCreateParamsBO.builder()
                 .baseTaskId(baseTaskId)

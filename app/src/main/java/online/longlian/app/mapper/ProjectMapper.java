@@ -1,6 +1,7 @@
 package online.longlian.app.mapper;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import online.longlian.app.pojo.bo.project.ProjectSearchParamsBO;
@@ -8,6 +9,8 @@ import online.longlian.app.pojo.bo.project.ProjectSearchResultBO;
 import online.longlian.app.pojo.entity.Project;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+
+import java.time.LocalDateTime;
 
 /**
  * <p>
@@ -24,6 +27,13 @@ public interface ProjectMapper extends BaseMapper<Project> {
         return selectOne(new LambdaQueryWrapper<Project>()
                 .eq(Project::getId, projectId)
                 .last("FOR UPDATE"));
+    }
+
+    default int updateDefaultTaskTemplateId(Long projectId, Long defaultTaskTemplateId, LocalDateTime updatedAt) {
+        return update(null, new LambdaUpdateWrapper<Project>()
+                .eq(Project::getId, projectId)
+                .set(Project::getDefaultTaskTemplateId, defaultTaskTemplateId)
+                .set(Project::getUpdatedAt, updatedAt));
     }
 
     /**

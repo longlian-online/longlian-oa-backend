@@ -18,10 +18,12 @@ import online.longlian.common.enumeration.Status;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -137,6 +139,17 @@ public class OrganizationMembershipService {
                 .map(user -> new OrganizationMemberDetailsResultBO(user.getId(), displayName(user), user.getAvatarFileId()))
                 .sorted(Comparator.comparing(OrganizationMemberDetailsResultBO::userId))
                 .toList();
+    }
+
+    public Set<Long> filterEnabledMemberUserIds(Long orgId, Collection<Long> userIds) {
+        Set<Long> enabledInOrg = organizationMemberMapper.findEnabledUserIdsInOrg(orgId, userIds);
+        if (enabledInOrg.isEmpty()) {
+            return Set.of();
+        }
+        return userMapper.selectBatchIds(enabledInOrg).stream()
+                .filter(user -> user.getStatus() == Status.ENABLED)
+                .map(User::getId)
+                .collect(Collectors.toSet());
     }
 
     public boolean isEnabledAdministrator(Long userId, Long orgId) {
