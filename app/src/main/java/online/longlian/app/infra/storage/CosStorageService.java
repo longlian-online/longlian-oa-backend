@@ -6,13 +6,19 @@ import com.qcloud.cos.auth.BasicCOSCredentials;
 import com.qcloud.cos.auth.COSCredentials;
 import com.qcloud.cos.exception.CosServiceException;
 import com.qcloud.cos.http.HttpMethodName;
+import com.qcloud.cos.model.AbortMultipartUploadRequest;
+import com.qcloud.cos.model.CompleteMultipartUploadRequest;
 import com.qcloud.cos.model.GeneratePresignedUrlRequest;
+import com.qcloud.cos.model.InitiateMultipartUploadRequest;
+import com.qcloud.cos.model.ObjectMetadata;
+import com.qcloud.cos.model.PartETag;
 import com.qcloud.cos.model.ResponseHeaderOverrides;
 import com.qcloud.cos.region.Region;
 import lombok.extern.slf4j.Slf4j;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.properties.StorageProperties;
 import online.longlian.app.common.result.ResultCode;
+import online.longlian.app.pojo.bo.common.MultipartCompletedPartBO;
 import online.longlian.app.pojo.bo.common.PresignedUploadUrlParamsBO;
 import online.longlian.app.pojo.bo.common.PresignedUploadUrlResultBO;
 import online.longlian.app.pojo.bo.common.ResourceProbeParamsBO;
@@ -20,6 +26,7 @@ import online.longlian.common.enumeration.StorageType;
 import org.springframework.beans.factory.DisposableBean;
 
 import java.net.URL;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -134,6 +141,56 @@ class CosStorageService implements StorageService, DisposableBean {
         } catch (CosServiceException exception) {
             if (exception.getStatusCode() == 404) {
                 return OptionalLong.empty();
+            }
+            throw exception;
+        }
+    }
+
+    @Override
+    public boolean supportsMultipart() {
+        return true;
+    }
+
+    @Override
+    public String initiateMultipartUpload(String key, String contentDisposition) {
+        InitiateMultipartUploadRequest request = new InitiateMultipartUploadRequest(bucket, key);
+        if (contentDisposition != null) {
+            ObjectMetadata metadata = new ObjectMetadata();
+            metadata.setContentDisposition(contentDisposition);
+            request.setObjectMetadata(metadata);
+        }
+        return cosClient.initiateMultipartUpload(request).getUploadId();
+    }
+
+    @Override
+    public String generatePresignedPartUploadUrl(String key, String uploadId, int partNumber, long ttlSeconds) {
+        Date expiration = new Date(System.currentTimeMillis() + Math.multiplyExact(ttlSeconds, 1000L));
+        GeneratePresignedUrlRequest request = new GeneratePresignedUrlRequest(bucket, key, HttpMethodName.PUT);
+        request.setExpiration(expiration);
+        request.addRequestParameter("partNumber", String.valueOf(partNumber));
+        request.addRequestParameter("uploadId", uploadId);
+        return cosClient.generatePresignedUrl(request).toString();
+    }
+
+    @Override
+    public void completeMultipartUpload(String key, String uploadId, List<MultipartCompletedPartBO> parts) {
+        List<PartETag> partETags = parts.stream()
+                .sorted(Comparator.comparingInt(MultipartCompletedPartBO::partNumber))
+                .map(part -> new PartETag(part.partNumber(), part.eTag()))
+                .toList();
+        CompleteMultipartUploadRequest request =
+                new CompleteMultipartUploadRequest(bucket, key, uploadId, partETags);
+        cosClient.completeMultipartUpload(request);
+    }
+
+    @Override
+    public void abortMultipartUpload(String key, String uploadId) {
+        try {
+            cosClient.abortMultipartUpload(new AbortMultipartUploadRequest(bucket, key, uploadId));
+        } catch (CosServiceException exception) {
+            // 会话已过期或已中止时 COS 返回 404 NoSuchUpload，按幂等成功处理。
+            if (exception.getStatusCode() == 404) {
+                return;
             }
             throw exception;
         }

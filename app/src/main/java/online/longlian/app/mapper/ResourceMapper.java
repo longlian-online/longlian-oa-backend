@@ -1,8 +1,10 @@
 package online.longlian.app.mapper;
 
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import online.longlian.app.pojo.bo.common.ResourceUsageSummaryBO;
 import online.longlian.app.pojo.entity.Resource;
+import online.longlian.common.enumeration.FileProcessStatus;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -135,4 +137,28 @@ public interface ResourceMapper extends BaseMapper<Resource> {
                                 @Param("executeTime") LocalDateTime executeTime,
                                 @Param("activatedStatus") int activatedStatus,
                                 @Param("deprecatedStatus") int deprecatedStatus);
+
+    default int markUploadedIfPending(Long id, Long orgId, Long creatorId, LocalDateTime now) {
+        return update(null, new LambdaUpdateWrapper<Resource>()
+                .eq(Resource::getId, id)
+                .eq(orgId != null, Resource::getOrgId, orgId)
+                .eq(Resource::getCreatorId, creatorId)
+                .eq(Resource::getBizId, 0L)
+                .eq(Resource::getProcessStatus, FileProcessStatus.Pending)
+                .set(Resource::getProcessStatus, FileProcessStatus.Uploaded)
+                .set(Resource::getUpdatedAt, now));
+    }
+
+    default int markAbortedIfPending(Long id, Long orgId, Long creatorId, LocalDateTime now) {
+        return update(null, new LambdaUpdateWrapper<Resource>()
+                .eq(Resource::getId, id)
+                .eq(orgId != null, Resource::getOrgId, orgId)
+                .eq(Resource::getCreatorId, creatorId)
+                .eq(Resource::getBizId, 0L)
+                .eq(Resource::getProcessStatus, FileProcessStatus.Pending)
+                .set(Resource::getProcessStatus, FileProcessStatus.Deprecated)
+                .set(Resource::getDeprecatedAt, now)
+                .set(Resource::getStorageCleanedAt, now)
+                .set(Resource::getUpdatedAt, now));
+    }
 }

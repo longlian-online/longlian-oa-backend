@@ -18,6 +18,16 @@ public class StorageProperties {
     private CdnConfig cdn;
     private LocalConfig local;
     private CosConfig cos;
+    private MultipartConfig multipart = new MultipartConfig();
+
+    @Data
+    public static class MultipartConfig {
+        private long thresholdBytes = 10L * 1024 * 1024;
+        private long partSizeBytes = 5L * 1024 * 1024;
+        private Duration sessionTtl = Duration.ofHours(2);
+        private Duration partUrlTtl = Duration.ofHours(2);
+        private int maxBatchParts = 20;
+    }
 
     @Data
     public static class CdnConfig {

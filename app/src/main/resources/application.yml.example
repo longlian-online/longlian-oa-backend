@@ -145,6 +145,13 @@ storage:
     region: ""
     secret-id: ""
     secret-key: ""
+  # COS 分块上传配置（仅 type=COS 时启用；LOCAL 自动回退单次 PUT）
+  multipart:
+    threshold-bytes: 10485760
+    part-size-bytes: 5242880
+    session-ttl: 2h
+    part-url-ttl: 2h
+    max-batch-parts: 20
 
 cors:
   # 浏览器跨域白名单，多个用逗号分隔。必须写前端 Origin，不能写 *
