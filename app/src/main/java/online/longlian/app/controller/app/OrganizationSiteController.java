@@ -23,7 +23,9 @@ public class OrganizationSiteController {
 
     private final OrganizationSiteService organizationSiteService;
 
-    @Operation(summary = "查询当前组织启用中的关联站点", description = "按常驻优先、权重降序、ID 升序返回")
+    @Operation(
+            summary = "查询当前组织启用中的关联站点",
+            description = "有分组优先、按分组权重降序与分组ID升序，组内（及未分组「其他」）按站点权重降序与站点ID升序返回")
     @GetMapping("")
     @ResponseMessage("查询成功")
     public List<OrganizationSiteVO> listSites(
@@ -31,14 +33,15 @@ public class OrganizationSiteController {
         return organizationSiteService.listEnabledSites(sessionContext.orgId()).stream()
                 .map(bo -> OrganizationSiteVO.builder()
                         .id(bo.getId())
+                        .groupId(bo.getGroupId())
+                        .groupName(bo.getGroupName())
+                        .groupPriority(bo.getGroupPriority())
                         .name(bo.getName())
                         .url(bo.getUrl())
-                        .groupName(bo.getGroupName())
                         .icon(bo.getIcon())
                         .iconFileId(bo.getIconFileId())
                         .iconUrl(bo.getIconUrl())
                         .description(bo.getDescription())
-                        .resident(bo.getResident())
                         .priority(bo.getPriority())
                         .build())
                 .toList();

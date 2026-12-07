@@ -7,17 +7,25 @@ import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.infra.storage.ImageResizePreset;
 import online.longlian.app.infra.storage.ResourceService;
 import online.longlian.app.mapper.OrganizationMapper;
+import online.longlian.app.mapper.OrganizationSiteGroupMapper;
 import online.longlian.app.mapper.OrganizationSiteMapper;
+import online.longlian.app.mapper.OrganizationSiteMapper.GroupSiteCountRow;
+import online.longlian.app.mapper.OrganizationSiteMapper.SiteWithGroupRow;
 import online.longlian.app.pojo.bo.common.PageResultBO;
 import online.longlian.app.pojo.bo.common.ResourceBindParamsBO;
 import online.longlian.app.pojo.bo.organization.site.OrganizationSiteCreateParamsBO;
 import online.longlian.app.pojo.bo.organization.site.OrganizationSiteDeleteParamsBO;
+import online.longlian.app.pojo.bo.organization.site.OrganizationSiteGroupCreateParamsBO;
+import online.longlian.app.pojo.bo.organization.site.OrganizationSiteGroupDeleteParamsBO;
+import online.longlian.app.pojo.bo.organization.site.OrganizationSiteGroupResultBO;
+import online.longlian.app.pojo.bo.organization.site.OrganizationSiteGroupUpdateParamsBO;
 import online.longlian.app.pojo.bo.organization.site.OrganizationSiteListParamsBO;
 import online.longlian.app.pojo.bo.organization.site.OrganizationSiteResultBO;
 import online.longlian.app.pojo.bo.organization.site.OrganizationSiteStatusParamsBO;
 import online.longlian.app.pojo.bo.organization.site.OrganizationSiteUpdateParamsBO;
 import online.longlian.app.pojo.entity.Organization;
 import online.longlian.app.pojo.entity.OrganizationSite;
+import online.longlian.app.pojo.entity.OrganizationSiteGroup;
 import online.longlian.common.enumeration.Status;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,23 +38,27 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class OrganizationSiteService {
 
     public static final String SITE_ICON_BIZ_TYPE = "site_icon";
+    public static final String RESERVED_UNGROUPED_NAME = "其他";
     private static final Pattern LUCIDE_ICON_PATTERN = Pattern.compile("^[A-Z][A-Za-z0-9]*$");
 
     private final OrganizationSiteMapper organizationSiteMapper;
+    private final OrganizationSiteGroupMapper organizationSiteGroupMapper;
     private final OrganizationMapper organizationMapper;
     private final ResourceService resourceService;
     private final Clock clock;
 
     public PageResultBO<OrganizationSiteResultBO> listAdminSites(OrganizationSiteListParamsBO params) {
-        Page<OrganizationSite> page = new Page<>(params.getPage().getPageNum(), params.getPage().getPageSize());
-        Page<OrganizationSite> sitePage = organizationSiteMapper.selectAdminPage(
-                page, params.getOrgId(), params.getKeyword());
+        Page<SiteWithGroupRow> page = new Page<>(params.getPage().getPageNum(), params.getPage().getPageSize());
+        String normalizedKeyword = normalizeOptionalKeyword(params.getKeyword());
+        Page<SiteWithGroupRow> sitePage = organizationSiteMapper.selectAdminPage(
+                page, params.getOrgId(), normalizedKeyword);
         return new PageResultBO<>(toResultList(sitePage.getRecords()), sitePage.getTotal());
     }
 
@@ -70,15 +82,69 @@ public class OrganizationSiteService {
         organizationMapper.updateSiteNavigationEnabled(orgId, enabled, LocalDateTime.now(clock));
     }
 
-    public List<String> listGroupNames(Long orgId) {
-        return organizationSiteMapper.selectDistinctGroupsByOrgId(orgId);
+    public List<OrganizationSiteGroupResultBO> listSiteGroups(Long orgId) {
+        List<OrganizationSiteGroup> groups = organizationSiteGroupMapper.selectByOrgId(orgId);
+        if (groups.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, Long> countMap = organizationSiteMapper.countSitesByOrgId(orgId).stream()
+                .collect(Collectors.toMap(GroupSiteCountRow::getGroupId, GroupSiteCountRow::getSiteCount));
+        return groups.stream()
+                .map(group -> OrganizationSiteGroupResultBO.builder()
+                        .id(group.getId())
+                        .name(group.getName())
+                        .priority(group.getPriority())
+                        .siteCount(countMap.getOrDefault(group.getId(), 0L))
+                        .createdAt(group.getCreatedAt())
+                        .updatedAt(group.getUpdatedAt())
+                        .build())
+                .toList();
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void createSiteGroup(OrganizationSiteGroupCreateParamsBO params) {
+        String name = normalizeAndValidateGroupName(params.getName());
+        if (organizationSiteGroupMapper.existsByName(params.getOrgId(), name, null)) {
+            throw new AppException(ResultCode.PARAM_ERROR, "该组织下已存在同名站点分组");
+        }
+        LocalDateTime now = LocalDateTime.now(clock);
+        OrganizationSiteGroup group = OrganizationSiteGroup.builder()
+                .orgId(params.getOrgId())
+                .name(name)
+                .priority(params.getPriority() == null ? 0 : params.getPriority())
+                .creatorId(params.getCreatorId())
+                .createdAt(now)
+                .updatedAt(now)
+                .build();
+        organizationSiteGroupMapper.insert(group);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void updateSiteGroup(OrganizationSiteGroupUpdateParamsBO params) {
+        OrganizationSiteGroup existing = requireOwnedGroup(params.getGroupId(), params.getOrgId());
+        String name = normalizeAndValidateGroupName(params.getName());
+        if (organizationSiteGroupMapper.existsByName(params.getOrgId(), name, existing.getId())) {
+            throw new AppException(ResultCode.PARAM_ERROR, "该组织下已存在同名站点分组");
+        }
+        organizationSiteGroupMapper.updateGroupFields(
+                existing.getId(),
+                name,
+                params.getPriority(),
+                LocalDateTime.now(clock));
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteSiteGroup(OrganizationSiteGroupDeleteParamsBO params) {
+        OrganizationSiteGroup existing = requireOwnedGroup(params.getGroupId(), params.getOrgId());
+        organizationSiteMapper.clearGroupId(params.getOrgId(), existing.getId(), LocalDateTime.now(clock));
+        organizationSiteGroupMapper.deleteById(existing.getId());
     }
 
     @Transactional(rollbackFor = Exception.class)
     public void createSite(OrganizationSiteCreateParamsBO params) {
         String name = normalizeRequiredName(params.getName());
         String url = normalizeAndValidateUrl(params.getUrl());
-        String groupName = normalizeOptionalText(params.getGroupName(), 32, "分组名称不能超过 32 个字符");
+        Long groupId = resolveValidatedGroupId(params.getGroupId(), params.getOrgId());
         String icon = normalizeAndValidateIcon(params.getIcon());
         Long iconFileId = normalizeAndValidateIconFileId(params.getIconFileId());
         rejectConflictingIcon(icon, iconFileId);
@@ -87,13 +153,12 @@ public class OrganizationSiteService {
         LocalDateTime now = LocalDateTime.now(clock);
         OrganizationSite site = OrganizationSite.builder()
                 .orgId(params.getOrgId())
+                .groupId(groupId)
                 .name(name)
                 .url(url)
-                .groupName(groupName)
                 .icon(icon)
                 .iconFileId(iconFileId)
                 .description(description)
-                .resident(Boolean.TRUE.equals(params.getResident()))
                 .priority(params.getPriority() == null ? 0 : params.getPriority())
                 .status(Status.ENABLED)
                 .creatorId(params.getCreatorId())
@@ -117,7 +182,7 @@ public class OrganizationSiteService {
         OrganizationSite existing = requireOwnedSite(params.getSiteId(), params.getOrgId());
         String name = normalizeRequiredName(params.getName());
         String url = normalizeAndValidateUrl(params.getUrl());
-        String groupName = normalizeOptionalText(params.getGroupName(), 32, "分组名称不能超过 32 个字符");
+        Long groupId = resolveValidatedGroupId(params.getGroupId(), params.getOrgId());
         String icon = normalizeAndValidateIcon(params.getIcon());
         Long iconFileId = normalizeAndValidateIconFileId(params.getIconFileId());
         rejectConflictingIcon(icon, iconFileId);
@@ -135,13 +200,12 @@ public class OrganizationSiteService {
 
         organizationSiteMapper.updateSiteFields(
                 existing.getId(),
+                groupId,
                 name,
                 url,
-                groupName,
                 icon,
                 iconFileId,
                 description,
-                params.getResident(),
                 params.getPriority(),
                 LocalDateTime.now(clock));
     }
@@ -158,6 +222,27 @@ public class OrganizationSiteService {
         organizationSiteMapper.deleteById(existing.getId());
     }
 
+    private Long resolveValidatedGroupId(Long groupId, Long orgId) {
+        if (groupId == null) {
+            return null;
+        }
+        if (groupId <= 0) {
+            throw new AppException(ResultCode.PARAM_ERROR, "站点分组ID不合法");
+        }
+        return requireOwnedGroup(groupId, orgId).getId();
+    }
+
+    private OrganizationSiteGroup requireOwnedGroup(Long groupId, Long orgId) {
+        OrganizationSiteGroup group = organizationSiteGroupMapper.selectById(groupId);
+        if (group == null) {
+            throw new AppException(ResultCode.DATA_NOT_EXIT, "站点分组不存在");
+        }
+        if (!group.getOrgId().equals(orgId)) {
+            throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "无权操作该站点分组");
+        }
+        return group;
+    }
+
     private OrganizationSite requireOwnedSite(Long siteId, Long orgId) {
         OrganizationSite site = organizationSiteMapper.selectById(siteId);
         if (site == null) {
@@ -167,6 +252,20 @@ public class OrganizationSiteService {
             throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "无权操作该站点");
         }
         return site;
+    }
+
+    private static String normalizeAndValidateGroupName(String name) {
+        if (name == null || name.isBlank()) {
+            throw new AppException(ResultCode.PARAM_ERROR, "分组名称不能为空");
+        }
+        String trimmed = name.trim();
+        if (trimmed.length() > 32) {
+            throw new AppException(ResultCode.PARAM_ERROR, "分组名称不能超过 32 个字符");
+        }
+        if (RESERVED_UNGROUPED_NAME.equals(trimmed)) {
+            throw new AppException(ResultCode.PARAM_ERROR, "「其他」为未分组默认名称，请使用其他分组名称");
+        }
+        return trimmed;
     }
 
     private static String normalizeRequiredName(String name) {
@@ -200,8 +299,7 @@ public class OrganizationSiteService {
             String authority = uri.getRawAuthority();
             if (scheme == null
                     || (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme))
-                    || authority == null
-                    || authority.isBlank()) {
+                    || authority == null) {
                 throw new AppException(ResultCode.PARAM_ERROR, "跳转地址必须以 http:// 或 https:// 开头");
             }
             return trimmed;
@@ -248,12 +346,19 @@ public class OrganizationSiteService {
         return trimmed;
     }
 
-    private List<OrganizationSiteResultBO> toResultList(List<OrganizationSite> sites) {
+    private static String normalizeOptionalKeyword(String keyword) {
+        if (keyword == null || keyword.isBlank()) {
+            return null;
+        }
+        return keyword.trim();
+    }
+
+    private List<OrganizationSiteResultBO> toResultList(List<SiteWithGroupRow> sites) {
         if (sites == null || sites.isEmpty()) {
             return List.of();
         }
         List<Long> iconFileIds = sites.stream()
-                .map(OrganizationSite::getIconFileId)
+                .map(SiteWithGroupRow::getIconFileId)
                 .filter(id -> id != null && id > 0)
                 .distinct()
                 .toList();
@@ -265,17 +370,18 @@ public class OrganizationSiteService {
                 .toList();
     }
 
-    private static OrganizationSiteResultBO toResultBO(OrganizationSite site, String iconUrl) {
+    private static OrganizationSiteResultBO toResultBO(SiteWithGroupRow site, String iconUrl) {
         return OrganizationSiteResultBO.builder()
                 .id(site.getId())
+                .groupId(site.getGroupId())
+                .groupName(site.getGroupName())
+                .groupPriority(site.getGroupPriority())
                 .name(site.getName())
                 .url(site.getUrl())
-                .groupName(site.getGroupName())
                 .icon(site.getIcon())
                 .iconFileId(site.getIconFileId())
                 .iconUrl(iconUrl)
                 .description(site.getDescription())
-                .resident(Boolean.TRUE.equals(site.getResident()))
                 .priority(site.getPriority())
                 .status(site.getStatus())
                 .createdAt(site.getCreatedAt())

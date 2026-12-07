@@ -762,18 +762,30 @@ CREATE TABLE `org_member_role` (
   UNIQUE INDEX `uk_org_member_role` (`member_id`, `role_id`),
   INDEX `idx_org_member_role_org_role` (`org_id`, `role_id`)
 ) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "组织成员角色关联表";
+-- Create "organization_site_group" table
+CREATE TABLE `organization_site_group` (
+  `id` bigint NOT NULL COMMENT "组织站点分组ID",
+  `org_id` bigint NOT NULL COMMENT "所属组织ID",
+  `name` varchar(32) NOT NULL COMMENT "分组名称",
+  `priority` int NOT NULL DEFAULT 0 COMMENT "分组排序权重，值越大越靠前",
+  `creator_id` bigint NOT NULL COMMENT "创建人ID",
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted_at` datetime NULL COMMENT "软删除时间",
+  PRIMARY KEY (`id`),
+  INDEX `idx_org_site_group_org` (`org_id`, `deleted_at`)
+) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "组织站点导航分组表";
 -- Create "organization_site" table
 CREATE TABLE `organization_site` (
   `id` bigint NOT NULL COMMENT "组织站点ID",
   `org_id` bigint NOT NULL COMMENT "所属组织ID",
+  `group_id` bigint NULL COMMENT "所属站点分组ID（关联 organization_site_group.id，空表示未分组）",
   `name` varchar(50) NOT NULL COMMENT "站点名称",
   `url` varchar(500) NOT NULL COMMENT "跳转地址（HTTP/HTTPS）",
-  `group_name` varchar(32) NULL COMMENT "分组名称，空表示未分组",
   `icon` varchar(64) NULL COMMENT "Lucide 图标名称（PascalCase）",
   `icon_file_id` bigint NULL COMMENT "自定义站点图标文件ID（关联 resource.id，与 icon 互斥）",
   `description` varchar(200) NULL COMMENT "站点说明",
-  `resident` tinyint NOT NULL DEFAULT 0 COMMENT "是否常驻 1-常驻 0-普通",
-  `priority` int NOT NULL DEFAULT 0 COMMENT "排序权重，值越大越靠前",
+  `priority` int NOT NULL DEFAULT 0 COMMENT "组内排序权重，值越大越靠前",
   `status` tinyint NOT NULL DEFAULT 1 COMMENT "状态 1-启用 0-禁用",
   `creator_id` bigint NOT NULL COMMENT "创建人ID",
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -781,5 +793,6 @@ CREATE TABLE `organization_site` (
   `deleted_at` datetime NULL COMMENT "软删除时间",
   PRIMARY KEY (`id`),
   INDEX `idx_org_site_org` (`org_id`, `deleted_at`),
+  INDEX `idx_org_site_group` (`group_id`, `deleted_at`),
   INDEX `idx_org_site_icon_file` (`icon_file_id`)
 ) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "组织关联站点导航表";

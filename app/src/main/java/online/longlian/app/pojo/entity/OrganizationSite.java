@@ -27,14 +27,14 @@ public class OrganizationSite implements Serializable {
     @TableField("org_id")
     private Long orgId;
 
+    @TableField("group_id")
+    private Long groupId;
+
     @TableField("name")
     private String name;
 
     @TableField("url")
     private String url;
-
-    @TableField("group_name")
-    private String groupName;
 
     @TableField("icon")
     private String icon;
@@ -44,9 +44,6 @@ public class OrganizationSite implements Serializable {
 
     @TableField("description")
     private String description;
-
-    @TableField("resident")
-    private Boolean resident;
 
     @TableField("priority")
     private Integer priority;

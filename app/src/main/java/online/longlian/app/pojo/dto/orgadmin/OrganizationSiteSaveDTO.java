@@ -20,9 +20,9 @@ public class OrganizationSiteSaveDTO {
     @Schema(description = "跳转地址（仅支持 http:// 或 https://）", requiredMode = Schema.RequiredMode.REQUIRED)
     private String url;
 
-    @Size(max = 32, message = "分组名称不能超过 32 个字符")
-    @Schema(description = "分组名称，留空表示未分组")
-    private String groupName;
+    @Positive(message = "站点分组ID不合法")
+    @Schema(type = "string", description = "所属站点分组ID，留空或 null 表示未分组（归入「其他」）")
+    private Long groupId;
 
     @Size(max = 64, message = "Lucide 图标组件名不能超过 64 个字符")
     @Schema(description = "Lucide 图标组件名（PascalCase，如 Languages、Globe），与 iconFileId 互斥")
@@ -36,9 +36,6 @@ public class OrganizationSiteSaveDTO {
     @Schema(description = "站点说明")
     private String description;
 
-    @Schema(description = "是否设为常驻；创建时默认 false，更新省略时保持原值")
-    private Boolean resident;
-
-    @Schema(description = "排序权重，值越大越靠前；创建时默认 0，更新省略时保持原值")
+    @Schema(description = "组内排序权重，值越大越靠前；创建时默认 0，更新省略时保持原值")
     private Integer priority;
 }

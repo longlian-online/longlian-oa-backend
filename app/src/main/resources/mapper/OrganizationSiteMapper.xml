@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="online.longlian.app.mapper.OrganizationSiteMapper">
+
+    <select id="selectAdminPage"
+            resultType="online.longlian.app.mapper.OrganizationSiteMapper$SiteWithGroupRow">
+        SELECT s.id,
+               s.org_id AS orgId,
+               g.id AS groupId,
+               g.name AS groupName,
+               g.priority AS groupPriority,
+               s.name,
+               s.url,
+               s.icon,
+               s.icon_file_id AS iconFileId,
+               s.description,
+               s.priority,
+               s.status,
+               s.created_at AS createdAt,
+               s.updated_at AS updatedAt
+        FROM organization_site s
+        LEFT JOIN organization_site_group g
+            ON g.id = s.group_id
+            AND g.org_id = s.org_id
+            AND g.deleted_at IS NULL
+        WHERE s.org_id = #{orgId}
+          AND s.deleted_at IS NULL
+        <if test="keyword != null and keyword != ''">
+          AND (
+              s.name LIKE CONCAT('%', #{keyword}, '%')
+              OR s.url LIKE CONCAT('%', #{keyword}, '%')
+              OR s.description LIKE CONCAT('%', #{keyword}, '%')
+              OR g.name LIKE CONCAT('%', #{keyword}, '%')
+          )
+        </if>
+        ORDER BY
+            CASE WHEN g.id IS NULL THEN 1 ELSE 0 END ASC,
+            g.priority DESC,
+            g.id ASC,
+            s.priority DESC,
+            s.id ASC
+    </select>
+
+    <select id="selectEnabledByOrgId"
+            resultType="online.longlian.app.mapper.OrganizationSiteMapper$SiteWithGroupRow">
+        SELECT s.id,
+               s.org_id AS orgId,
+               g.id AS groupId,
+               g.name AS groupName,
+               g.priority AS groupPriority,
+               s.name,
+               s.url,
+               s.icon,
+               s.icon_file_id AS iconFileId,
+               s.description,
+               s.priority,
+               s.status,
+               s.created_at AS createdAt,
+               s.updated_at AS updatedAt
+        FROM organization_site s
+        LEFT JOIN organization_site_group g
+            ON g.id = s.group_id
+            AND g.org_id = s.org_id
+            AND g.deleted_at IS NULL
+        WHERE s.org_id = #{orgId}
+          AND s.status = 1
+          AND s.deleted_at IS NULL
+        ORDER BY
+            CASE WHEN g.id IS NULL THEN 1 ELSE 0 END ASC,
+            g.priority DESC,
+            g.id ASC,
+            s.priority DESC,
+            s.id ASC
+    </select>
+
+    <select id="countSitesByOrgId"
+            resultType="online.longlian.app.mapper.OrganizationSiteMapper$GroupSiteCountRow">
+        SELECT s.group_id AS groupId,
+               COUNT(*) AS siteCount
+        FROM organization_site s
+        WHERE s.org_id = #{orgId}
+          AND s.group_id IS NOT NULL
+          AND s.deleted_at IS NULL
+        GROUP BY s.group_id
+    </select>
+
+</mapper>

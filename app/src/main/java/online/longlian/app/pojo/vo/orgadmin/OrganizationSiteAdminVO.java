@@ -21,14 +21,21 @@ public class OrganizationSiteAdminVO {
     @Schema(type = "string", description = "站点ID")
     private Long id;
 
+    @JsonLongIdString
+    @Schema(type = "string", description = "所属分组ID，未分组时为 null")
+    private Long groupId;
+
+    @Schema(description = "所属分组名称，未分组时为 null")
+    private String groupName;
+
+    @Schema(description = "所属分组排序权重，未分组时为 null")
+    private Integer groupPriority;
+
     @Schema(description = "站点名称")
     private String name;
 
     @Schema(description = "跳转地址")
     private String url;
-
-    @Schema(description = "分组名称")
-    private String groupName;
 
     @Schema(description = "Lucide 图标组件名")
     private String icon;
@@ -43,10 +50,7 @@ public class OrganizationSiteAdminVO {
     @Schema(description = "站点说明")
     private String description;
 
-    @Schema(description = "是否常驻")
-    private Boolean resident;
-
-    @Schema(description = "排序权重")
+    @Schema(description = "组内排序权重，值越大越靠前")
     private Integer priority;
 
     @Schema(description = "状态：ENABLED-启用，DISABLED-禁用")
