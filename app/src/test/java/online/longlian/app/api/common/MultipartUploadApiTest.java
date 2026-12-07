@@ -2,20 +2,29 @@ package online.longlian.app.api.common;
 
 import online.longlian.app.api.BaseApiTest;
 import online.longlian.app.common.result.ResultCode;
+import online.longlian.app.mapper.ResourceMapper;
 import online.longlian.app.pojo.dto.common.CreateFileReqDTO;
 import online.longlian.app.pojo.dto.common.MultipartAbortReqDTO;
 import online.longlian.app.pojo.dto.common.MultipartCompleteReqDTO;
 import online.longlian.app.pojo.dto.common.MultipartPartUrlsReqDTO;
+import online.longlian.app.pojo.entity.Resource;
+import online.longlian.common.enumeration.FileProcessStatus;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 
 /** 分块上传接口参数校验、LOCAL 自动回退与权限边界 API 测试。 */
 class MultipartUploadApiTest extends BaseApiTest {
+
+    @Autowired
+    private ResourceMapper resourceMapper;
 
     @Test
     void shouldFallbackToSingleModeUnderLocalStorage() {
@@ -65,5 +74,33 @@ class MultipartUploadApiTest extends BaseApiTest {
                 .post("/common/file/multipart/abort")
                 .then()
                 .body("code", equalTo(ResultCode.UNAUTHORIZED_OPERATION.getCode()));
+    }
+
+    @Test
+    void shouldTransitionPendingResourceViaMapperForMultipartCompleteAndAbort() {
+        createUserWithOrganization(1L, "user", "123456", "user@example.com", 1L, 1L, "ORG_USER");
+        String token = loginAs("user", "123456");
+        CreateFileReqDTO request = new CreateFileReqDTO(
+                "archive.zip", "zip", 20L * 1024 * 1024, "application/zip", "task_submit");
+
+        String uploadedIdStr = authRequest(token).body(request).post("/common/file/multipart/init").then()
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .extract().path("data.fileId");
+        String abortedIdStr = authRequest(token).body(request).post("/common/file/multipart/init").then()
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .extract().path("data.fileId");
+
+        LocalDateTime now = testNow();
+        long uploadedId = Long.parseLong(uploadedIdStr);
+        long abortedId = Long.parseLong(abortedIdStr);
+
+        assertThat(resourceMapper.markUploadedIfPending(uploadedId, 1L, 1L, now)).isEqualTo(1);
+        Resource uploaded = resourceMapper.selectById(uploadedId);
+        assertThat(uploaded.getProcessStatus()).isEqualTo(FileProcessStatus.Uploaded);
+
+        assertThat(resourceMapper.markAbortedIfPending(abortedId, 1L, 1L, now)).isEqualTo(1);
+        Resource aborted = resourceMapper.selectById(abortedId);
+        assertThat(aborted.getProcessStatus()).isEqualTo(FileProcessStatus.Deprecated);
+        assertThat(aborted.getStorageCleanedAt()).isNotNull();
     }
 }

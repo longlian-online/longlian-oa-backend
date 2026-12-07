@@ -115,6 +115,9 @@ class CosStorageServiceTest {
                         org.assertj.core.groups.Tuple.tuple(1, "\"e1\""),
                         org.assertj.core.groups.Tuple.tuple(2, "\"e2\""));
 
+        // 正常中止
+        storage.abortMultipartUpload("task_submit/1.zip", "upload-123");
+
         CosServiceException notFound = new CosServiceException("NoSuchUpload");
         notFound.setStatusCode(404);
         doThrow(notFound).when(client).abortMultipartUpload(any(AbortMultipartUploadRequest.class));

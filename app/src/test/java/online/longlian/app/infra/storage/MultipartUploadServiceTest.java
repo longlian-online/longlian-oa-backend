@@ -317,11 +317,28 @@ class MultipartUploadServiceTest {
                 .extracting(e -> ((AppException) e).getCode())
                 .isEqualTo(ResultCode.UNAUTHORIZED_OPERATION.getCode());
 
-        // 非法分块大小配置
+        // 非法分块大小配置与超出 COS 分块数上限
         storageProperties.getMultipart().setPartSizeBytes(0L);
         when(storageService.supportsMultipart()).thenReturn(true);
         assertThatThrownBy(() -> service.init(new ResourceCreateParamsBO(
                 10L, 20L, "pack.zip", "zip", 10L * 1024 * 1024, "application/zip", "task_submit")))
+                .isInstanceOf(IllegalStateException.class);
+
+        storageProperties.getMultipart().setPartSizeBytes(100L);
+        assertThatThrownBy(() -> service.init(new ResourceCreateParamsBO(
+                10L, 20L, "pack.zip", "zip", 2_000_000L, "application/zip", "task_submit")))
+                .isInstanceOf(AppException.class)
+                .hasMessageContaining("上限");
+
+        // 初始化持久化失败且远端补偿 abort 也抛异常时应吞掉补偿异常并抛出原异常
+        storageProperties.getMultipart().setPartSizeBytes(5L * 1024 * 1024);
+        when(storageService.initiateMultipartUpload(anyString(), any())).thenReturn("cos-up-err");
+        doThrow(new RuntimeException("redis down"))
+                .when(valueOps).set(anyString(), anyString(), any(Duration.class));
+        doThrow(new RuntimeException("cos abort down"))
+                .when(storageService).abortMultipartUpload(anyString(), eq("cos-up-err"));
+        assertThatThrownBy(() -> service.init(new ResourceCreateParamsBO(
+                10L, 20L, "pack.zip", "zip", 12L * 1024 * 1024, "application/zip", "task_submit")))
                 .isInstanceOf(IllegalStateException.class);
     }
 
