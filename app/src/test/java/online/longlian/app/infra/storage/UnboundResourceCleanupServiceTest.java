@@ -153,6 +153,11 @@ class UnboundResourceCleanupServiceTest {
         cleanupService.cleanup(EXECUTE_TIME);
 
         verify(storageService, never()).delete(any());
+        ArgumentCaptor<LambdaQueryWrapper<Resource>> queries = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+        verify(resourceMapper, times(3)).selectList(queries.capture());
+        assertThat(queries.getAllValues().get(2).getSqlSegment()).contains("created_at");
+        assertThat(queries.getAllValues().get(2).getParamNameValuePairs().values())
+                .contains(EXECUTE_TIME.minusHours(24));
         ArgumentCaptor<LambdaUpdateWrapper<Resource>> sizeUpdates = ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
         verify(resourceMapper).update(isNull(), sizeUpdates.capture());
         assertThat(sizeUpdates.getValue().getParamNameValuePairs().values()).contains(25L);
@@ -203,36 +208,69 @@ class UnboundResourceCleanupServiceTest {
     }
 
     @Test
-    void shouldReconcileSizeAcrossPendingErrorMissingAndRecoveredBranches() {
-        com.baomidou.mybatisplus.core.metadata.TableInfoHelper.initTableInfo(
-                new org.apache.ibatis.builder.MapperBuilderAssistant(new com.baomidou.mybatisplus.core.MybatisConfiguration(), ""),
-                Resource.class);
-        online.longlian.app.common.properties.StorageProperties props = new online.longlian.app.common.properties.StorageProperties();
-        props.setPresignedUrlTtlSeconds(600);
-        ResourceMapper localMapper = org.mockito.Mockito.mock(ResourceMapper.class);
-        StorageServiceFactory localFactory = org.mockito.Mockito.mock(StorageServiceFactory.class);
-        StorageService localStorage = org.mockito.Mockito.mock(StorageService.class);
-        UnboundResourceCleanupService localCleanup = new UnboundResourceCleanupService(localMapper, localFactory, props);
+    void shouldReconcileSizeAcrossErrorMissingAndRecoveredBranches() {
+        Resource failing = Resource.builder()
+                .id(2L)
+                .storageType(StorageType.COS)
+                .storageKey("k2")
+                .createdAt(EXECUTE_TIME.minusDays(2))
+                .build();
+        Resource missingNullBiz = Resource.builder()
+                .id(3L)
+                .bizId(null)
+                .storageType(StorageType.COS)
+                .storageKey("k3")
+                .processStatus(FileProcessStatus.Activated)
+                .createdAt(EXECUTE_TIME.minusDays(2))
+                .build();
+        Resource missingPendingBound = Resource.builder()
+                .id(4L)
+                .bizId(9L)
+                .storageType(StorageType.COS)
+                .storageKey("k4")
+                .processStatus(FileProcessStatus.Pending)
+                .createdAt(EXECUTE_TIME.minusDays(2))
+                .build();
+        Resource missingUploadedBound = Resource.builder()
+                .id(5L)
+                .bizId(9L)
+                .storageType(StorageType.COS)
+                .storageKey("k5")
+                .processStatus(FileProcessStatus.Uploaded)
+                .createdAt(EXECUTE_TIME.minusDays(2))
+                .build();
+        Resource recovered = Resource.builder()
+                .id(6L)
+                .bizId(9L)
+                .storageType(StorageType.COS)
+                .storageKey("k6")
+                .fileSize(20L)
+                .cleanupError("对象不存在")
+                .createdAt(EXECUTE_TIME.minusDays(2))
+                .build();
+        Resource nullInitialSize = Resource.builder()
+                .id(7L)
+                .bizId(9L)
+                .storageType(StorageType.COS)
+                .storageKey("k7")
+                .fileSize(null)
+                .createdAt(EXECUTE_TIME.minusDays(2))
+                .build();
 
-        java.time.LocalDateTime now = java.time.LocalDateTime.of(2026, 11, 29, 12, 0);
-        Resource fresh = Resource.builder().id(1L).storageType(StorageType.COS).storageKey("k1")
-                .processStatus(FileProcessStatus.Pending).createdAt(now.minusSeconds(100)).build();
-        Resource failing = Resource.builder().id(2L).storageType(StorageType.COS).storageKey("k2")
-                .createdAt(now.minusHours(2)).build();
-        Resource missingUnbound = Resource.builder().id(3L).storageType(StorageType.COS).storageKey("k3")
-                .bizId(null).processStatus(FileProcessStatus.Activated).createdAt(now.minusHours(2)).build();
-        Resource recovered = Resource.builder().id(4L).storageType(StorageType.COS).storageKey("k4")
-                .fileSize(10L).cleanupError("对象不存在").createdAt(now.minusHours(2)).build();
+        when(storageFactory.get(StorageType.COS)).thenReturn(storageService);
+        when(storageService.findContentLength("k2")).thenThrow(new RuntimeException("network"));
+        when(storageService.findContentLength("k3")).thenReturn(OptionalLong.empty());
+        when(storageService.findContentLength("k4")).thenReturn(OptionalLong.empty());
+        when(storageService.findContentLength("k5")).thenReturn(OptionalLong.empty());
+        when(storageService.findContentLength("k6")).thenReturn(OptionalLong.of(20L));
+        when(storageService.findContentLength("k7")).thenReturn(OptionalLong.of(64L));
+        when(resourceMapper.selectList(any())).thenReturn(
+                List.of(),
+                List.of(),
+                List.of(failing, missingNullBiz, missingPendingBound, missingUploadedBound, recovered, nullInitialSize));
 
-        org.mockito.Mockito.when(localFactory.get(StorageType.COS)).thenReturn(localStorage);
-        org.mockito.Mockito.when(localStorage.findContentLength("k2")).thenThrow(new RuntimeException("network"));
-        org.mockito.Mockito.when(localStorage.findContentLength("k3")).thenReturn(java.util.OptionalLong.empty());
-        org.mockito.Mockito.when(localStorage.findContentLength("k4")).thenReturn(java.util.OptionalLong.of(20L));
-        org.mockito.Mockito.when(localMapper.selectList(org.mockito.ArgumentMatchers.any()))
-                .thenReturn(List.of(), List.of(), List.of(fresh, failing, missingUnbound, recovered));
+        cleanupService.cleanup(EXECUTE_TIME);
 
-        localCleanup.cleanup(now);
-        org.mockito.Mockito.verify(localMapper, org.mockito.Mockito.atLeast(4))
-                .update(org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.any());
+        verify(resourceMapper, times(6)).update(isNull(), any());
     }
 }
