@@ -3,8 +3,10 @@ package online.longlian.app.api.orgadmin;
 import io.restassured.response.Response;
 import online.longlian.app.api.BaseApiTest;
 import online.longlian.app.common.result.ResultCode;
+import online.longlian.app.mapper.OrganizationMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import java.util.List;
 import java.util.Map;
@@ -18,10 +20,14 @@ import static org.hamcrest.Matchers.nullValue;
 @DisplayName("组织站点导航管理与广场查询 API 测试")
 class OrgAdminSiteApiTest extends BaseApiTest {
 
+    @Autowired
+    private OrganizationMapper organizationMapper;
+
     @Test
     @DisplayName("按分组权重降序与组内站点权重降序排列，未分组归入末尾，过滤停用与跨组织记录")
     void shouldSortPlazaAndAdminSitesByGroupWeightThenSiteWeight() {
         createUserWithOrganization(1L, "owner", "123456", "owner@example.com", 1L, 10L, "ORG_OWNER");
+        jdbcTemplate.update("UPDATE organization SET site_navigation_enabled = 1 WHERE id = 10");
         createTestUser(2L, "member", "123456", "member@example.com");
         createOrganizationMember(2L, 10L, 2L, "ORG_USER");
         createOrganization(20L, "其他组织");
@@ -82,6 +88,7 @@ class OrgAdminSiteApiTest extends BaseApiTest {
     @DisplayName("站点分组与站点完整增删改链路：删除分组时站点自动转为未分组，更新省略权重时保留原值")
     void shouldManageGroupsAndSitesEndToEnd() {
         createUserWithOrganization(1L, "owner", "123456", "owner@example.com", 1L, 10L, "ORG_OWNER");
+        jdbcTemplate.update("UPDATE organization SET site_navigation_enabled = 1 WHERE id = 10");
         String token = loginAs("owner", "123456");
 
         // 1. 新增站点分组
@@ -266,6 +273,7 @@ class OrgAdminSiteApiTest extends BaseApiTest {
     @DisplayName("支持通过 site_icon 上传并绑定自定义站点图标，返回缩放后的 iconUrl 并支持切换回内置图标")
     void shouldUploadBindAndSwitchCustomSiteIcon() {
         createUserWithOrganization(1L, "owner", "123456", "owner@example.com", 1L, 10L, "ORG_OWNER");
+        jdbcTemplate.update("UPDATE organization SET site_navigation_enabled = 1 WHERE id = 10");
         String token = loginAs("owner", "123456");
 
         assertError(authRequest(token, 10L)
@@ -337,7 +345,7 @@ class OrgAdminSiteApiTest extends BaseApiTest {
     }
 
     @Test
-    @DisplayName("站点导航展示开关关闭后，广场接口返回空列表且组织列表透出关闭状态")
+    @DisplayName("站点导航展示开关默认关闭，开启后广场接口返回启用站点，再次关闭后返回空列表")
     void shouldToggleSiteNavigationVisibilityForOrganization() {
         createUserWithOrganization(1L, "owner", "123456", "owner@example.com", 1L, 10L, "ORG_OWNER");
         String token = loginAs("owner", "123456");
@@ -346,16 +354,8 @@ class OrgAdminSiteApiTest extends BaseApiTest {
                 .body(Map.of("name", "Wiki", "url", "https://wiki.example.org"))
                 .post("/orgadmin/sites"));
 
-        assertSuccess(authRequest(token, 10L).get("/orgadmin/sites/settings"))
-                .body("data.enabled", equalTo(true));
-        assertSuccess(authRequest(token, 10L).get("/app/sites"))
-                .body("data", hasSize(1));
-        assertSuccess(authRequest(token, 10L).get("/app/user/organizations"))
-                .body("data[0].siteNavigationEnabled", equalTo(true));
-
-        assertSuccess(authRequest(token, 10L)
-                .body(Map.of("enabled", false))
-                .put("/orgadmin/sites/settings"));
+        // 默认关闭（且不存在组织也按关闭返回）
+        assertThat(organizationMapper.isSiteNavigationEnabled(999999L)).isFalse();
         assertSuccess(authRequest(token, 10L).get("/orgadmin/sites/settings"))
                 .body("data.enabled", equalTo(false));
         assertSuccess(authRequest(token, 10L).get("/app/sites"))
@@ -363,10 +363,22 @@ class OrgAdminSiteApiTest extends BaseApiTest {
         assertSuccess(authRequest(token, 10L).get("/app/user/organizations"))
                 .body("data[0].siteNavigationEnabled", equalTo(false));
 
+        // 开启开关
         assertSuccess(authRequest(token, 10L)
                 .body(Map.of("enabled", true))
                 .put("/orgadmin/sites/settings"));
+        assertSuccess(authRequest(token, 10L).get("/orgadmin/sites/settings"))
+                .body("data.enabled", equalTo(true));
         assertSuccess(authRequest(token, 10L).get("/app/sites"))
                 .body("data", hasSize(1));
+        assertSuccess(authRequest(token, 10L).get("/app/user/organizations"))
+                .body("data[0].siteNavigationEnabled", equalTo(true));
+
+        // 再次关闭
+        assertSuccess(authRequest(token, 10L)
+                .body(Map.of("enabled", false))
+                .put("/orgadmin/sites/settings"));
+        assertSuccess(authRequest(token, 10L).get("/app/sites"))
+                .body("data", hasSize(0));
     }
 }
