@@ -119,5 +119,26 @@ class CosStorageServiceTest {
         notFound.setStatusCode(404);
         doThrow(notFound).when(client).abortMultipartUpload(any(AbortMultipartUploadRequest.class));
         storage.abortMultipartUpload("task_submit/1.zip", "upload-123");
+
+        CosServiceException serverErr = new CosServiceException("500");
+        serverErr.setStatusCode(500);
+        doThrow(serverErr).when(client).abortMultipartUpload(any(AbortMultipartUploadRequest.class));
+        assertThatThrownBy(() -> storage.abortMultipartUpload("task_submit/1.zip", "upload-123"))
+                .isSameAs(serverErr);
+
+        // 无 Content-Disposition 时也应正常初始化
+        assertThat(storage.initiateMultipartUpload("cover/1.png", null)).isEqualTo("upload-123");
+
+        // 默认 StorageService 实现应拒绝分块调用
+        NullStorageService nullStorage = new NullStorageService();
+        assertThat(nullStorage.supportsMultipart()).isFalse();
+        assertThatThrownBy(() -> nullStorage.initiateMultipartUpload("k", null))
+                .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> nullStorage.generatePresignedPartUploadUrl("k", "u", 1, 60L))
+                .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> nullStorage.completeMultipartUpload("k", "u", List.of()))
+                .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> nullStorage.abortMultipartUpload("k", "u"))
+                .isInstanceOf(UnsupportedOperationException.class);
     }
 }

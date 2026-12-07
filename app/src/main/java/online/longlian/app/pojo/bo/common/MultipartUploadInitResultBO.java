@@ -13,6 +13,4 @@ public record MultipartUploadInitResultBO(
         String uploadUrl,
         String contentDisposition
 ) {
-    public static final String MODE_MULTIPART = "MULTIPART";
-    public static final String MODE_SINGLE = "SINGLE";
 }

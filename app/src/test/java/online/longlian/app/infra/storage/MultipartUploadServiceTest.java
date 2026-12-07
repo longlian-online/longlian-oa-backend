@@ -106,7 +106,7 @@ class MultipartUploadServiceTest {
                 10L, 20L, "pack.zip", "zip", 20L * 1024 * 1024, "application/zip", "task_submit");
         MultipartUploadInitResultBO result = service.init(params);
 
-        assertThat(result.mode()).isEqualTo(MultipartUploadInitResultBO.MODE_SINGLE);
+        assertThat(result.mode()).isEqualTo(MultipartUploadService.MODE_SINGLE);
         assertThat(result.storageType()).isEqualTo(StorageType.LOCAL);
         assertThat(result.uploadUrl()).isEqualTo("http://local/upload");
         assertThat(result.uploadId()).isNull();
@@ -123,7 +123,7 @@ class MultipartUploadServiceTest {
                 10L, 20L, "pack.zip", "zip", 12L * 1024 * 1024, "application/zip", "task_submit");
         MultipartUploadInitResultBO result = service.init(params);
 
-        assertThat(result.mode()).isEqualTo(MultipartUploadInitResultBO.MODE_MULTIPART);
+        assertThat(result.mode()).isEqualTo(MultipartUploadService.MODE_MULTIPART);
         assertThat(result.uploadId()).isEqualTo("cos-up-1");
         assertThat(result.partSize()).isEqualTo(5L * 1024 * 1024);
         assertThat(result.partCount()).isEqualTo(3);
@@ -256,6 +256,73 @@ class MultipartUploadServiceTest {
         deprecated.setProcessStatus(FileProcessStatus.Deprecated);
         when(resourceMapper.selectById(fileId)).thenReturn(deprecated);
         service.abort(new MultipartAbortParamsBO(10L, 20L, fileId, "up-101"));
+    }
+
+    @Test
+    void shouldCoverBatchLimitExpiredCorruptSessionAndAbortGuards() throws Exception {
+        // 超过批量签发上限
+        storageProperties.getMultipart().setMaxBatchParts(2);
+        assertThatThrownBy(() -> service.signPartUrls(
+                new MultipartPartUrlsParamsBO(10L, 20L, 1L, "up", List.of(1, 2, 3))))
+                .isInstanceOf(AppException.class)
+                .hasMessageContaining("单次最多签发");
+
+        // 会话不存在或 JSON 损坏
+        when(valueOps.get(RedisConstants.MULTIPART_UPLOAD_SESSION + 2L)).thenReturn("not-json");
+        assertThatThrownBy(() -> service.signPartUrls(
+                new MultipartPartUrlsParamsBO(10L, 20L, 2L, "up", List.of(1))))
+                .isInstanceOf(AppException.class)
+                .hasMessageContaining("已过期");
+
+        // 资源状态非 Pending 时无法完成或取消
+        long fileId = 102L;
+        MultipartUploadService.MultipartUploadSession session = new MultipartUploadService.MultipartUploadSession(
+                fileId, 20L, 10L, "task_submit/102.zip", "up-102", 5L * 1024 * 1024, 1);
+        when(valueOps.get(RedisConstants.MULTIPART_UPLOAD_SESSION + fileId))
+                .thenReturn(objectMapper.writeValueAsString(session));
+        Resource uploaded = pendingResource(fileId, 10L, 20L, 5L * 1024 * 1024);
+        uploaded.setProcessStatus(FileProcessStatus.Uploaded);
+        when(resourceMapper.selectById(fileId)).thenReturn(uploaded);
+
+        assertThatThrownBy(() -> service.complete(new MultipartCompleteParamsBO(
+                10L, 20L, fileId, "up-102", List.of(new MultipartCompletedPartBO(1, "\"e1\"")))))
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getCode())
+                .isEqualTo(ResultCode.UNAUTHORIZED_OPERATION.getCode());
+
+        assertThatThrownBy(() -> service.abort(new MultipartAbortParamsBO(10L, 20L, fileId, "up-102")))
+                .isInstanceOf(AppException.class)
+                .hasMessageContaining("不可取消");
+
+        // Redis 中 uploadId 不匹配时拒绝 abort
+        Resource pending = pendingResource(fileId, 10L, 20L, 5L * 1024 * 1024);
+        when(resourceMapper.selectById(fileId)).thenReturn(pending);
+        assertThatThrownBy(() -> service.abort(new MultipartAbortParamsBO(10L, 20L, fileId, "wrong-up")))
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getCode())
+                .isEqualTo(ResultCode.UNAUTHORIZED_OPERATION.getCode());
+
+        // 并发更新冲突（markUploadedIfPending 返回 0）
+        when(resourceMapper.markUploadedIfPending(eq(fileId), eq(20L), eq(10L), any(LocalDateTime.class)))
+                .thenReturn(0);
+        assertThatThrownBy(() -> service.complete(new MultipartCompleteParamsBO(
+                10L, 20L, fileId, "up-102", List.of(new MultipartCompletedPartBO(1, "\"e1\"")))))
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getCode())
+                .isEqualTo(ResultCode.UNAUTHORIZED_OPERATION.getCode());
+
+        // 跨用户 abort 被拒
+        assertThatThrownBy(() -> service.abort(new MultipartAbortParamsBO(999L, 20L, fileId, "up-102")))
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getCode())
+                .isEqualTo(ResultCode.UNAUTHORIZED_OPERATION.getCode());
+
+        // 非法分块大小配置
+        storageProperties.getMultipart().setPartSizeBytes(0L);
+        when(storageService.supportsMultipart()).thenReturn(true);
+        assertThatThrownBy(() -> service.init(new ResourceCreateParamsBO(
+                10L, 20L, "pack.zip", "zip", 10L * 1024 * 1024, "application/zip", "task_submit")))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     private Resource pendingResource(long id, long creatorId, long orgId, long size) {

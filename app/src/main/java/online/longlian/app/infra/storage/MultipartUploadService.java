@@ -44,6 +44,9 @@ import java.util.TreeSet;
 @RequiredArgsConstructor
 public class MultipartUploadService {
 
+    public static final String MODE_MULTIPART = "MULTIPART";
+    public static final String MODE_SINGLE = "SINGLE";
+
     private static final int COS_MAX_PARTS = 10_000;
 
     private final ResourceService resourceService;
@@ -64,7 +67,7 @@ public class MultipartUploadService {
                     new PresignedUploadUrlParamsBO(file.getStorageKey(), contentDisposition));
             resourceMapper.insert(file);
             return new MultipartUploadInitResultBO(
-                    MultipartUploadInitResultBO.MODE_SINGLE,
+                    MODE_SINGLE,
                     file.getId(),
                     uploadBO.getKey(),
                     file.getStorageType(),
@@ -97,7 +100,7 @@ public class MultipartUploadService {
         }
 
         return new MultipartUploadInitResultBO(
-                MultipartUploadInitResultBO.MODE_MULTIPART,
+                MODE_MULTIPART,
                 file.getId(),
                 file.getStorageKey(),
                 file.getStorageType(),
