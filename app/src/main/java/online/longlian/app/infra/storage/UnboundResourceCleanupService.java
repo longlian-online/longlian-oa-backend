@@ -138,6 +138,7 @@ public class UnboundResourceCleanupService {
         LocalDateTime due = executeTime.minus(interval);
         List<Resource> candidates = resourceMapper.selectList(new LambdaQueryWrapper<Resource>()
                 .isNull(Resource::getStorageCleanedAt)
+                .le(Resource::getCreatedAt, due)
                 .and(wrapper -> wrapper.isNull(Resource::getSizeCheckedAt)
                         .or()
                         .le(Resource::getSizeCheckedAt, due))
@@ -145,16 +146,11 @@ public class UnboundResourceCleanupService {
                 .orderByAsc(Resource::getId)
                 .last("LIMIT " + BATCH_SIZE));
         for (Resource candidate : candidates) {
-            reconcileSize(candidate, executeTime, due);
+            reconcileSize(candidate, executeTime);
         }
     }
 
-    private void reconcileSize(Resource resource, LocalDateTime executeTime, LocalDateTime due) {
-        if (uploadStillOpen(resource, executeTime)) {
-            // 签名仍有效时对象可能还没传完。把核对时间推到签名过期后，避免占住本批名额。
-            touchSizeChecked(resource.getId(), due.plusSeconds(storageProperties.getPresignedUrlTtlSeconds()), executeTime);
-            return;
-        }
+    private void reconcileSize(Resource resource, LocalDateTime executeTime) {
         try {
             OptionalLong length = storageFactory.get(resource.getStorageType()).findContentLength(resource.getStorageKey());
             if (length.isEmpty()) {
@@ -164,24 +160,8 @@ public class UnboundResourceCleanupService {
             recordObservedSize(resource, length.getAsLong(), executeTime);
         } catch (RuntimeException exception) {
             log.warn("资源大小核对失败: resourceId={}", resource.getId(), exception);
-            touchSizeChecked(resource.getId(), executeTime, executeTime);
+            touchSizeChecked(resource.getId(), executeTime);
         }
-    }
-
-    private boolean uploadStillOpen(Resource resource, LocalDateTime executeTime) {
-        if (resource.getProcessStatus() != FileProcessStatus.Pending
-                && resource.getProcessStatus() != FileProcessStatus.Uploaded) {
-            return false;
-        }
-        long openWindowSeconds = storageProperties.getPresignedUrlTtlSeconds();
-        if (resource.getProcessStatus() == FileProcessStatus.Pending
-                && storageProperties.getMultipart() != null
-                && storageProperties.getMultipart().getSessionTtl() != null) {
-            openWindowSeconds = Math.max(openWindowSeconds,
-                    storageProperties.getMultipart().getSessionTtl().getSeconds());
-        }
-        return resource.getCreatedAt() != null
-                && resource.getCreatedAt().isAfter(executeTime.minusSeconds(openWindowSeconds));
     }
 
     private void recordMissingObject(Resource resource, LocalDateTime executeTime) {
@@ -220,11 +200,11 @@ public class UnboundResourceCleanupService {
         resourceMapper.update(null, update);
     }
 
-    private void touchSizeChecked(Long resourceId, LocalDateTime checkedAt, LocalDateTime executeTime) {
+    private void touchSizeChecked(Long resourceId, LocalDateTime executeTime) {
         resourceMapper.update(null, new LambdaUpdateWrapper<Resource>()
                 .eq(Resource::getId, resourceId)
                 .isNull(Resource::getStorageCleanedAt)
-                .set(Resource::getSizeCheckedAt, checkedAt)
+                .set(Resource::getSizeCheckedAt, executeTime)
                 .set(Resource::getUpdatedAt, executeTime));
     }
 

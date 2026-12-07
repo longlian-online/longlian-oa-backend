@@ -159,7 +159,6 @@ classDiagram
 
     class UnboundResourceCleanupService {
         +cleanup(LocalDateTime) void
-        -uploadStillOpen(Resource, LocalDateTime) boolean
     }
 
     FileStorageController --> ResourceService
@@ -202,7 +201,7 @@ stateDiagram-v2
 
 ### 清理任务与碎片兜底
 
-1. **`UnboundResourceCleanupService#uploadStillOpen`**：对 `Pending` 状态的资源，核对大小前的开放窗口取 `max(presignedUrlTtlSeconds, multipart.sessionTtl)`，防止大文件分块上传持续超过 5 分钟时被定时核对任务误标为对象缺失。
+1. **`UnboundResourceCleanupService#reconcileSizes`**：存储体积对账查询直接过滤 `created_at <= executeTime - sizeReconcileInterval`（默认满 24 小时才纳入首次对账），在 SQL 层天然避开单次预签名（5 分钟）与分块上传会话（2 小时）的在途上传窗口，无需额外判断上传状态。
 2. **未合并孤儿分片**：若用户直接关闭浏览器标签页未触发 `abort`，COS `deleteObject` 无法删除未合并分片，依赖 COS 存储桶生命周期规则（`AbortIncompleteMultipartUpload`）自动清理。
 
 ---
