@@ -58,18 +58,29 @@ public class ResourceService {
     private final ResourceReadMetadataCache resourceReadMetadataCache;
 
     public ResourceCreateResultBO create(ResourceCreateParamsBO params) {
+        Resource file = buildPendingResource(params);
+
+        // 4. 获取上传链接；附件类业务把原文件名写进对象头，下载时由存储/CDN 透传还原名称。
+        StorageService storageService = storageFactory.get(file.getStorageType());
+        String contentDisposition = contentDispositionFor(params);
+        PresignedUploadUrlResultBO uploadBO = storageService.generatePresignedUploadUrl(
+                new PresignedUploadUrlParamsBO(file.getStorageKey(), contentDisposition));
+
+        resourceMapper.insert(file);
+
+        return new ResourceCreateResultBO(file.getId(), uploadBO.getUploadUrl(), uploadBO.getKey(),
+                file.getStorageType(), uploadBO.getContentDisposition());
+    }
+
+    Resource buildPendingResource(ResourceCreateParamsBO params) {
         rejectOversized(params);
         if (isImageBusiness(params.getBizType()) && !params.getFileMime().startsWith("image/")) {
             throw new AppException(ResultCode.PARAM_ERROR, "头像、封面和缩略图只能上传图片");
         }
-        // 1. 生成文件ID
         long fileId = IdWorker.getId();
-
-        // 2. 生成存储KEY
         String storageKey = buildStorageKey(params.getBizType(), fileId, params.getFileExt());
-
-        // 3. 构建实体
-        Resource file = Resource.builder()
+        LocalDateTime now = LocalDateTime.now(clock);
+        return Resource.builder()
                 .id(fileId)
                 .orgId(params.getOrgId())
                 .storageType(storageProperties.getType())
@@ -82,22 +93,15 @@ public class ResourceService {
                 .bizId(0L)
                 .processStatus(FileProcessStatus.Pending)
                 .creatorId(params.getCreatorId())
-                .createdAt(LocalDateTime.now(clock))
-                .updatedAt(LocalDateTime.now(clock))
+                .createdAt(now)
+                .updatedAt(now)
                 .build();
+    }
 
-        // 4. 获取上传链接；附件类业务把原文件名写进对象头，下载时由存储/CDN 透传还原名称。
-        StorageService storageService = storageFactory.get(file.getStorageType());
-        String contentDisposition = isAttachmentBusiness(params.getBizType())
+    String contentDispositionFor(ResourceCreateParamsBO params) {
+        return isAttachmentBusiness(params.getBizType())
                 ? ContentDispositionUtil.attachment(params.getFileName())
                 : null;
-        PresignedUploadUrlResultBO uploadBO = storageService.generatePresignedUploadUrl(
-                new PresignedUploadUrlParamsBO(storageKey, contentDisposition));
-
-        resourceMapper.insert(file);
-
-        return new ResourceCreateResultBO(fileId, uploadBO.getUploadUrl(), uploadBO.getKey(),
-                file.getStorageType(), uploadBO.getContentDisposition());
     }
 
     public String getResourceReadUrl(Long fileId) {
