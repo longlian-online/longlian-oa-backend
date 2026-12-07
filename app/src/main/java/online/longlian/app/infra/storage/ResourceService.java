@@ -75,7 +75,7 @@ public class ResourceService {
     Resource buildPendingResource(ResourceCreateParamsBO params) {
         rejectOversized(params);
         if (isImageBusiness(params.getBizType()) && !params.getFileMime().startsWith("image/")) {
-            throw new AppException(ResultCode.PARAM_ERROR, "头像、封面和缩略图只能上传图片");
+            throw new AppException(ResultCode.PARAM_ERROR, "头像、封面、缩略图和站点图标只能上传图片");
         }
         long fileId = IdWorker.getId();
         String storageKey = buildStorageKey(params.getBizType(), fileId, params.getFileExt());
@@ -458,6 +458,10 @@ public class ResourceService {
                 && fileSize > CommonConstants.FILE_PROJECT_IMAGE_MAX_SIZE) {
             throw new AppException(ResultCode.PARAM_ERROR, "封面和缩略图不能超过10MB");
         }
+        if ("site_icon".equals(params.getBizType())
+                && fileSize > CommonConstants.FILE_SITE_ICON_MAX_SIZE) {
+            throw new AppException(ResultCode.PARAM_ERROR, "站点图标不能超过2MB");
+        }
         if (isArchive(params.getFileExt())) {
             if (fileSize > CommonConstants.FILE_ARCHIVE_MAX_SIZE) {
                 throw new AppException(ResultCode.PARAM_ERROR, "压缩包不能超过500MB");
@@ -480,7 +484,10 @@ public class ResourceService {
     }
 
     private boolean isImageBusiness(String bizType) {
-        return "avatar".equals(bizType) || "cover".equals(bizType) || "thumbnail".equals(bizType);
+        return "avatar".equals(bizType)
+                || "cover".equals(bizType)
+                || "thumbnail".equals(bizType)
+                || "site_icon".equals(bizType);
     }
 
 }

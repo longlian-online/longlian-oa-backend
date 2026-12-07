@@ -180,5 +180,124 @@ class OrgAdminSiteApiTest extends BaseApiTest {
         assertError(authRequest(siteAdminToken, 10L)
                 .body(Map.of("name", "坏图标", "url", "https://ok.example.org", "icon", "bad-icon"))
                 .post("/orgadmin/sites"), ResultCode.PARAM_ERROR);
+        assertError(authRequest(siteAdminToken, 10L)
+                .body(Map.of("name", "冲突图标", "url", "https://ok.example.org", "icon", "Globe", "iconFileId", "123"))
+                .post("/orgadmin/sites"), ResultCode.PARAM_ERROR);
+    }
+
+    @Test
+    @DisplayName("支持通过 site_icon 上传并绑定自定义站点图标，返回缩放后的 iconUrl 并支持切换回内置图标")
+    void shouldUploadBindAndSwitchCustomSiteIcon() {
+        createUserWithOrganization(1L, "owner", "123456", "owner@example.com", 1L, 10L, "ORG_OWNER");
+        String token = loginAs("owner", "123456");
+
+        // 1. 超过 2MB 或非图片的 site_icon 上传被拒绝
+        assertError(authRequest(token, 10L)
+                .body(Map.of(
+                        "fileName", "huge.png",
+                        "fileExt", "png",
+                        "fileSize", 3 * 1024 * 1024,
+                        "fileMime", "image/png",
+                        "bizType", "site_icon"))
+                .post("/common/file/upload"), ResultCode.PARAM_ERROR);
+        assertError(authRequest(token, 10L)
+                .body(Map.of(
+                        "fileName", "doc.pdf",
+                        "fileExt", "pdf",
+                        "fileSize", 1024,
+                        "fileMime", "application/pdf",
+                        "bizType", "site_icon"))
+                .post("/common/file/upload"), ResultCode.PARAM_ERROR);
+
+        // 2. 合法申请 site_icon 上传并标记为已上传待绑定
+        Response uploadRes = authRequest(token, 10L)
+                .body(Map.of(
+                        "fileName", "bilibili.png",
+                        "fileExt", "png",
+                        "fileSize", 2048,
+                        "fileMime", "image/png",
+                        "bizType", "site_icon"))
+                .post("/common/file/upload");
+        assertSuccess(uploadRes);
+        String iconFileId = uploadRes.jsonPath().getString("data.fileId");
+        jdbcTemplate.update("UPDATE resource SET process_status = 3 WHERE id = ?", Long.parseLong(iconFileId));
+
+        // 3. 创建站点并绑定自定义图标
+        assertSuccess(authRequest(token, 10L)
+                .body(Map.of(
+                        "name", "哔哩哔哩",
+                        "url", "https://www.bilibili.com",
+                        "iconFileId", iconFileId))
+                .post("/orgadmin/sites"));
+
+        Long siteId = jdbcTemplate.queryForObject(
+                "SELECT id FROM organization_site WHERE org_id = 10 AND deleted_at IS NULL", Long.class);
+        assertThat(siteId).isNotNull();
+        Integer resourceStatus = jdbcTemplate.queryForObject(
+                "SELECT process_status FROM resource WHERE id = ?", Integer.class, Long.parseLong(iconFileId));
+        assertThat(resourceStatus).isEqualTo(1);
+
+        // 4. 广场端与管理端均返回 iconFileId 与带 SITE_ICON 缩放参数的 iconUrl
+        Response plazaRes = authRequest(token, 10L).get("/app/sites");
+        assertSuccess(plazaRes)
+                .body("data[0].iconFileId", equalTo(iconFileId));
+        assertThat(plazaRes.jsonPath().getString("data[0].iconUrl"))
+                .contains("eo-img.resize=w/128/h/128");
+
+        Response adminRes = authRequest(token, 10L).get("/orgadmin/sites");
+        assertSuccess(adminRes)
+                .body("data.list[0].iconFileId", equalTo(iconFileId));
+        assertThat(adminRes.jsonPath().getString("data.list[0].iconUrl"))
+                .contains("eo-img.resize=w/128/h/128");
+
+        // 5. 切换回内置 Lucide 图标时清空 icon_file_id
+        assertSuccess(authRequest(token, 10L)
+                .body(Map.of(
+                        "name", "哔哩哔哩",
+                        "url", "https://www.bilibili.com",
+                        "icon", "Tv"))
+                .put("/orgadmin/sites/" + siteId));
+
+        Map<String, Object> switched = jdbcTemplate.queryForMap(
+                "SELECT icon, icon_file_id FROM organization_site WHERE id = ?", siteId);
+        assertThat(switched.get("icon")).isEqualTo("Tv");
+        assertThat(switched.get("icon_file_id")).isNull();
+    }
+
+    @Test
+    @DisplayName("站点导航展示开关关闭后，广场接口返回空列表且组织列表透出关闭状态")
+    void shouldToggleSiteNavigationVisibilityForOrganization() {
+        createUserWithOrganization(1L, "owner", "123456", "owner@example.com", 1L, 10L, "ORG_OWNER");
+        String token = loginAs("owner", "123456");
+
+        assertSuccess(authRequest(token, 10L)
+                .body(Map.of("name", "Wiki", "url", "https://wiki.example.org"))
+                .post("/orgadmin/sites"));
+
+        // 默认开启
+        assertSuccess(authRequest(token, 10L).get("/orgadmin/sites/settings"))
+                .body("data.enabled", equalTo(true));
+        assertSuccess(authRequest(token, 10L).get("/app/sites"))
+                .body("data", hasSize(1));
+        assertSuccess(authRequest(token, 10L).get("/app/user/organizations"))
+                .body("data[0].siteNavigationEnabled", equalTo(true));
+
+        // 关闭开关
+        assertSuccess(authRequest(token, 10L)
+                .body(Map.of("enabled", false))
+                .put("/orgadmin/sites/settings"));
+        assertSuccess(authRequest(token, 10L).get("/orgadmin/sites/settings"))
+                .body("data.enabled", equalTo(false));
+        assertSuccess(authRequest(token, 10L).get("/app/sites"))
+                .body("data", hasSize(0));
+        assertSuccess(authRequest(token, 10L).get("/app/user/organizations"))
+                .body("data[0].siteNavigationEnabled", equalTo(false));
+
+        // 重新开启
+        assertSuccess(authRequest(token, 10L)
+                .body(Map.of("enabled", true))
+                .put("/orgadmin/sites/settings"));
+        assertSuccess(authRequest(token, 10L).get("/app/sites"))
+                .body("data", hasSize(1));
     }
 }

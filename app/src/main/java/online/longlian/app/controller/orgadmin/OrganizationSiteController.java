@@ -21,8 +21,10 @@ import online.longlian.app.pojo.bo.organization.site.OrganizationSiteUpdateParam
 import online.longlian.app.pojo.dto.common.ChangeStatusDTO;
 import online.longlian.app.pojo.dto.orgadmin.OrganizationSiteListDTO;
 import online.longlian.app.pojo.dto.orgadmin.OrganizationSiteSaveDTO;
+import online.longlian.app.pojo.dto.orgadmin.OrganizationSiteSettingsDTO;
 import online.longlian.app.pojo.vo.common.PageResultVO;
 import online.longlian.app.pojo.vo.orgadmin.OrganizationSiteAdminVO;
+import online.longlian.app.pojo.vo.orgadmin.OrganizationSiteSettingsVO;
 import online.longlian.app.service.organization.site.OrganizationSiteService;
 import org.springframework.beans.BeanUtils;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -76,6 +78,25 @@ public class OrganizationSiteController {
         return organizationSiteService.listGroupNames(sessionContext.orgId());
     }
 
+    @Operation(summary = "查询当前组织站点导航展示开关")
+    @GetMapping("/settings")
+    @ResponseMessage("查询成功")
+    public OrganizationSiteSettingsVO getSiteSettings(
+            @UserSession(OrganizationDeclaration.REQUIRED) SessionContext sessionContext) {
+        return new OrganizationSiteSettingsVO(
+                organizationSiteService.isSiteNavigationEnabled(sessionContext.orgId()));
+    }
+
+    @Operation(summary = "更新当前组织站点导航展示开关")
+    @PutMapping("/settings")
+    @ResponseMessage("设置已更新")
+    public void updateSiteSettings(
+            @UserSession(OrganizationDeclaration.REQUIRED) SessionContext sessionContext,
+            @RequestBody @Valid OrganizationSiteSettingsDTO settingsDTO) {
+        organizationSiteService.updateSiteNavigationEnabled(
+                sessionContext.orgId(), Boolean.TRUE.equals(settingsDTO.getEnabled()));
+    }
+
     @Operation(summary = "新增组织站点")
     @PostMapping("")
     @ResponseMessage("创建成功")
@@ -89,6 +110,7 @@ public class OrganizationSiteController {
                 .url(saveDTO.getUrl())
                 .groupName(saveDTO.getGroupName())
                 .icon(saveDTO.getIcon())
+                .iconFileId(saveDTO.getIconFileId())
                 .description(saveDTO.getDescription())
                 .resident(saveDTO.getResident())
                 .priority(saveDTO.getPriority())
@@ -105,10 +127,12 @@ public class OrganizationSiteController {
         organizationSiteService.updateSite(OrganizationSiteUpdateParamsBO.builder()
                 .siteId(siteId)
                 .orgId(sessionContext.orgId())
+                .operatorId(sessionContext.userId())
                 .name(saveDTO.getName())
                 .url(saveDTO.getUrl())
                 .groupName(saveDTO.getGroupName())
                 .icon(saveDTO.getIcon())
+                .iconFileId(saveDTO.getIconFileId())
                 .description(saveDTO.getDescription())
                 .resident(saveDTO.getResident())
                 .priority(saveDTO.getPriority())

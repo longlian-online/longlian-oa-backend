@@ -2,6 +2,7 @@ package online.longlian.app.pojo.dto.orgadmin;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
@@ -24,8 +25,12 @@ public class OrganizationSiteSaveDTO {
     private String groupName;
 
     @Size(max = 64, message = "Lucide 图标组件名不能超过 64 个字符")
-    @Schema(description = "Lucide 图标组件名（PascalCase，如 Languages、Globe）")
+    @Schema(description = "Lucide 图标组件名（PascalCase，如 Languages、Globe），与 iconFileId 互斥")
     private String icon;
+
+    @Positive(message = "站点图标文件ID不合法")
+    @Schema(type = "string", description = "自定义站点图标文件ID（由 /common/file/upload bizType=site_icon 上传），与 icon 互斥")
+    private Long iconFileId;
 
     @Size(max = 200, message = "站点说明不能超过 200 个字符")
     @Schema(description = "站点说明")

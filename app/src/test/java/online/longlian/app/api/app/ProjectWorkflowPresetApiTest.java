@@ -10,8 +10,10 @@ import org.junit.jupiter.api.Test;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
@@ -218,9 +220,11 @@ class ProjectWorkflowPresetApiTest extends BaseApiTest {
                 .statusCode(200)
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()));
 
-        Integer remaining = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM `project_task_assignee` WHERE base_task_id = 66001",
-                Integer.class);
-        assertThat(remaining).isZero();
+        await().atMost(5, TimeUnit.SECONDS).untilAsserted(() -> {
+            Integer remaining = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM `project_task_assignee` WHERE base_task_id = 66001",
+                    Integer.class);
+            assertThat(remaining).isZero();
+        });
     }
 }

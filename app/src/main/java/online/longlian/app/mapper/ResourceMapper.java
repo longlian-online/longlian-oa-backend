@@ -80,6 +80,10 @@ public interface ResourceMapper extends BaseMapper<Resource> {
                   WHERE deleted_at IS NULL AND file_id = #{resourceId}
               )
               AND NOT EXISTS (
+                  SELECT 1 FROM organization_site
+                  WHERE deleted_at IS NULL AND icon_file_id = #{resourceId}
+              )
+              AND NOT EXISTS (
                   SELECT 1 FROM task_submission submission
                   INNER JOIN task_instance instance
                       ON instance.id = submission.task_instance_id AND instance.deleted_at IS NULL
@@ -129,6 +133,10 @@ public interface ResourceMapper extends BaseMapper<Resource> {
               AND NOT EXISTS (
                   SELECT 1 FROM project_attachment
                   WHERE deleted_at IS NULL AND file_id = #{resourceId}
+              )
+              AND NOT EXISTS (
+                  SELECT 1 FROM organization_site
+                  WHERE deleted_at IS NULL AND icon_file_id = #{resourceId}
               )
             """)
     int deprecateTaskSubmitFile(@Param("resourceId") Long resourceId,

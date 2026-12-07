@@ -39,6 +39,9 @@ public class OrganizationSite implements Serializable {
     @TableField("icon")
     private String icon;
 
+    @TableField("icon_file_id")
+    private Long iconFileId;
+
     @TableField("description")
     private String description;
 

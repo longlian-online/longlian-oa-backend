@@ -173,6 +173,7 @@ CREATE TABLE `organization` (
   `name` varchar(100) NOT NULL COMMENT "组织名称",
   `avatar_file_id` bigint NULL COMMENT "组织头像",
   `description` varchar(500) NULL DEFAULT "" COMMENT "组织简介",
+  `site_navigation_enabled` tinyint NOT NULL DEFAULT 1 COMMENT "是否在广场展示站点导航 1-开启 0-关闭",
   `status` tinyint NOT NULL DEFAULT 1 COMMENT "状态 1-启用 0-禁用",
   `creator_id` bigint NOT NULL COMMENT "创建人ID",
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -769,6 +770,7 @@ CREATE TABLE `organization_site` (
   `url` varchar(500) NOT NULL COMMENT "跳转地址（HTTP/HTTPS）",
   `group_name` varchar(32) NULL COMMENT "分组名称，空表示未分组",
   `icon` varchar(64) NULL COMMENT "Lucide 图标名称（PascalCase）",
+  `icon_file_id` bigint NULL COMMENT "自定义站点图标文件ID（关联 resource.id，与 icon 互斥）",
   `description` varchar(200) NULL COMMENT "站点说明",
   `resident` tinyint NOT NULL DEFAULT 0 COMMENT "是否常驻 1-常驻 0-普通",
   `priority` int NOT NULL DEFAULT 0 COMMENT "排序权重，值越大越靠前",
@@ -778,5 +780,6 @@ CREATE TABLE `organization_site` (
   `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   `deleted_at` datetime NULL COMMENT "软删除时间",
   PRIMARY KEY (`id`),
-  INDEX `idx_org_site_org` (`org_id`, `deleted_at`)
+  INDEX `idx_org_site_org` (`org_id`, `deleted_at`),
+  INDEX `idx_org_site_icon_file` (`icon_file_id`)
 ) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "组织关联站点导航表";
