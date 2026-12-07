@@ -1,9 +1,12 @@
 package online.longlian.app.mapper;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import online.longlian.app.pojo.entity.BaseTask;
+import online.longlian.common.enumeration.Status;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import java.util.Collection;
 import java.util.List;
 import online.longlian.app.pojo.bo.workflow.basetask.PlazaTaskTypeOptionResultBO;
 
@@ -17,6 +20,13 @@ import online.longlian.app.pojo.bo.workflow.basetask.PlazaTaskTypeOptionResultBO
  */
 @Mapper
 public interface BaseTaskMapper extends BaseMapper<BaseTask> {
+
+    default List<BaseTask> listEnabledByOrgAndIds(Long orgId, Collection<Long> taskIds) {
+        return selectList(new LambdaQueryWrapper<BaseTask>()
+                .eq(BaseTask::getOrgId, orgId)
+                .eq(BaseTask::getStatus, Status.ENABLED)
+                .in(BaseTask::getId, taskIds));
+    }
 
     /**
      * 相关 EXISTS 跨 base_task / item_task_node / project / item，LambdaQueryWrapper 表达不清，
