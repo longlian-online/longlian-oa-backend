@@ -5,7 +5,6 @@ import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.mapper.ResourceMapper;
 import online.longlian.app.pojo.dto.common.CreateFileReqDTO;
 import online.longlian.app.pojo.dto.common.MultipartAbortReqDTO;
-import online.longlian.app.pojo.dto.common.MultipartCompleteReqDTO;
 import online.longlian.app.pojo.dto.common.MultipartPartUrlsReqDTO;
 import online.longlian.app.pojo.entity.Resource;
 import online.longlian.common.enumeration.FileProcessStatus;
@@ -60,10 +59,15 @@ class MultipartUploadApiTest extends BaseApiTest {
                 .then()
                 .body("code", equalTo(ResultCode.OPERATION_FAIL.getCode()));
 
-        // 会话不存在时完成分块应返回操作失败
+        // 空白 eTag 应被 Bean Validation 拦截并返回分块 ETag 不能为空；原始前端 JSON 报文（parts[].eTag）应正常通过校验
         authRequest(token)
-                .body(new MultipartCompleteReqDTO(
-                        999999L, "up-missing", List.of(new MultipartCompleteReqDTO.CompletedPartDTO(1, "\"e1\""))))
+                .body("{\"fileId\":\"999999\",\"uploadId\":\"up-missing\",\"parts\":[{\"partNumber\":1,\"eTag\":\"\"}]}")
+                .post("/common/file/multipart/complete")
+                .then()
+                .body("code", equalTo(ResultCode.PARAM_ERROR.getCode()))
+                .body("msg", equalTo("分块 ETag 不能为空"));
+        authRequest(token)
+                .body("{\"fileId\":\"999999\",\"uploadId\":\"up-missing\",\"parts\":[{\"partNumber\":1,\"eTag\":\"\\\"e1\\\"\"}]}")
                 .post("/common/file/multipart/complete")
                 .then()
                 .body("code", equalTo(ResultCode.OPERATION_FAIL.getCode()));

@@ -2,6 +2,8 @@ package online.longlian.app.arch;
 
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
@@ -190,6 +192,41 @@ class ArchitectureRulesTest {
                 }
                 violations.add(javaClass.getSimpleName() + "." + name + " (" + rawType
                         + ") 必须使用 String 或标注 @JsonLongIdString 以字符串形式返回");
+            }
+        }
+        org.assertj.core.api.Assertions.assertThat(violations).isEmpty();
+    }
+
+    /**
+     * Lombok 为单小写字母前缀驼峰字段（如 eTag、xAxis）生成 getETag()/setETag()，
+     * Jackson 默认会推导为全小写前缀（etag）导致前后端字段失配，必须显式标注 @JsonProperty。
+     */
+    @Test
+    void singleLetterCamelCaseDtoAndVoFieldsShouldDeclareJsonProperty() {
+        java.util.List<String> violations = new java.util.ArrayList<>();
+        for (JavaClass javaClass : productionClasses) {
+            String pkg = javaClass.getPackageName();
+            if (!pkg.startsWith("online.longlian.app.pojo.dto") && !pkg.startsWith("online.longlian.app.pojo.vo")) {
+                continue;
+            }
+            if (javaClass.getSimpleName().endsWith("Builder") || javaClass.isRecord()) {
+                continue;
+            }
+            for (var field : javaClass.getFields()) {
+                if (field.getModifiers().contains(com.tngtech.archunit.core.domain.JavaModifier.STATIC)) {
+                    continue;
+                }
+                String name = field.getName();
+                if (name.length() < 2
+                        || !Character.isLowerCase(name.charAt(0))
+                        || !Character.isUpperCase(name.charAt(1))) {
+                    continue;
+                }
+                if (field.isAnnotatedWith(JsonProperty.class) || field.isAnnotatedWith(JsonIgnore.class)) {
+                    continue;
+                }
+                violations.add(javaClass.getSimpleName() + "." + name
+                        + " 为单字母前缀驼峰字段，必须显式标注 @JsonProperty(\"" + name + "\") 以免 Lombok/Jackson 属性名退化");
             }
         }
         org.assertj.core.api.Assertions.assertThat(violations).isEmpty();

@@ -1,7 +1,11 @@
 package online.longlian.app.pojo.dto.common;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -45,9 +49,18 @@ public class MultipartCompleteReqDTO {
         @Schema(description = "分块编号（从 1 开始）", requiredMode = Schema.RequiredMode.REQUIRED)
         private Integer partNumber;
 
-        @NotBlank(message = "分块 ETag 不能为空")
+        @JsonProperty("eTag")
+        @JsonAlias("etag")
         @Size(max = 256, message = "分块 ETag 长度不能超过256")
-        @Schema(description = "COS 上传分块响应头返回的 ETag", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(name = "eTag", description = "COS 上传分块响应头返回的 ETag（必填，兼容历史别名 etag）")
         private String eTag;
+
+        /** 请求报文允许使用 eTag 或历史别名 etag 传参，在反序列化后统一校验非空。 */
+        @JsonIgnore
+        @Schema(hidden = true)
+        @AssertTrue(message = "分块 ETag 不能为空")
+        public boolean isETagPresent() {
+            return eTag != null && !eTag.isBlank();
+        }
     }
 }
