@@ -23,7 +23,7 @@ public interface OrganizationMapper extends BaseMapper<Organization> {
         Organization organization = selectOne(new LambdaQueryWrapper<Organization>()
                 .select(Organization::getId, Organization::getSiteNavigationEnabled)
                 .eq(Organization::getId, orgId));
-        return organization == null || !Boolean.FALSE.equals(organization.getSiteNavigationEnabled());
+        return organization != null && Boolean.TRUE.equals(organization.getSiteNavigationEnabled());
     }
 
     default void updateSiteNavigationEnabled(Long orgId, boolean enabled, LocalDateTime updatedAt) {
