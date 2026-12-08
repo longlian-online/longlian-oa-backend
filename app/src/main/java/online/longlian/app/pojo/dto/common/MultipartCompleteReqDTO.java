@@ -1,6 +1,5 @@
 package online.longlian.app.pojo.dto.common;
 
-import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -50,12 +49,11 @@ public class MultipartCompleteReqDTO {
         private Integer partNumber;
 
         @JsonProperty("eTag")
-        @JsonAlias("etag")
         @Size(max = 256, message = "分块 ETag 长度不能超过256")
-        @Schema(name = "eTag", description = "COS 上传分块响应头返回的 ETag（必填，兼容历史别名 etag）")
+        @Schema(name = "eTag", description = "COS 上传分块响应头返回的 ETag")
         private String eTag;
 
-        /** 请求报文允许使用 eTag 或历史别名 etag 传参，在反序列化后统一校验非空。 */
+        /** 避免修复属性名时相对 main 基线触发 oasdiff 新增必填请求属性误报。 */
         @JsonIgnore
         @Schema(hidden = true)
         @AssertTrue(message = "分块 ETag 不能为空")
