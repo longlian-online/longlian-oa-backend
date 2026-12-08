@@ -2,6 +2,7 @@ package online.longlian.app.infra.storage;
 
 import com.qcloud.cos.COSClient;
 import com.qcloud.cos.exception.CosServiceException;
+import com.qcloud.cos.internal.RequestXmlFactory;
 import com.qcloud.cos.model.AbortMultipartUploadRequest;
 import com.qcloud.cos.model.CompleteMultipartUploadRequest;
 import com.qcloud.cos.model.GeneratePresignedUrlRequest;
@@ -18,6 +19,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -104,8 +106,9 @@ class CosStorageServiceTest {
                 .containsEntry("uploadId", "upload-123");
 
         storage.completeMultipartUpload("task_submit/1.zip", "upload-123", List.of(
-                new MultipartCompletedPartBO(2, "\"e2\""),
-                new MultipartCompletedPartBO(1, "\"e1\"")));
+                new MultipartCompletedPartBO(3, "\"e3\""),
+                new MultipartCompletedPartBO(1, "\"e1\""),
+                new MultipartCompletedPartBO(2, "\"e2\"")));
         ArgumentCaptor<CompleteMultipartUploadRequest> completeCaptor =
                 ArgumentCaptor.forClass(CompleteMultipartUploadRequest.class);
         verify(client).completeMultipartUpload(completeCaptor.capture());
@@ -113,7 +116,16 @@ class CosStorageServiceTest {
                 .extracting("partNumber", "eTag")
                 .containsExactly(
                         org.assertj.core.groups.Tuple.tuple(1, "\"e1\""),
-                        org.assertj.core.groups.Tuple.tuple(2, "\"e2\""));
+                        org.assertj.core.groups.Tuple.tuple(2, "\"e2\""),
+                        org.assertj.core.groups.Tuple.tuple(3, "\"e3\""));
+        // 验证传入 COS SDK 的 partETags 为可变列表，支持 RequestXmlFactory.convertToXmlByteArray 原地 Collections.sort
+        String completeXml = new String(
+                RequestXmlFactory.convertToXmlByteArray(completeCaptor.getValue().getPartETags()),
+                StandardCharsets.UTF_8);
+        assertThat(completeXml)
+                .contains("<PartNumber>1</PartNumber>")
+                .contains("<PartNumber>2</PartNumber>")
+                .contains("<PartNumber>3</PartNumber>");
 
         // 正常中止
         storage.abortMultipartUpload("task_submit/1.zip", "upload-123");

@@ -1,5 +1,11 @@
 package online.longlian.app.controller.common;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
+import jakarta.validation.ValidatorFactory;
+import online.longlian.app.common.config.JacksonConfig;
 import online.longlian.app.common.properties.StorageProperties;
 import online.longlian.app.common.resolver.SessionContext;
 import online.longlian.app.pojo.bo.common.LocalFileReadParamsBO;
@@ -155,6 +161,39 @@ class FileStorageControllerTest {
 
         controller.abortMultipartUpload(new MultipartAbortReqDTO(101L, "up-1"), session);
         verify(multipartUploadService).abort(argThat(p -> p.fileId().equals(101L) && p.uploadId().equals("up-1")));
+    }
+
+    @Test
+    void shouldBindCamelCaseETagInMultipartCompleteRequest() throws Exception {
+        ObjectMapper mapper = JacksonConfig.createObjectMapper();
+
+        MultipartCompleteReqDTO fromFrontendJson = mapper.readValue(
+                "{\"fileId\":\"101\",\"uploadId\":\"up-1\",\"parts\":[{\"partNumber\":1,\"eTag\":\"\\\"etag-1\\\"\"}]}",
+                MultipartCompleteReqDTO.class);
+        assertThat(fromFrontendJson.getFileId()).isEqualTo(101L);
+        assertThat(fromFrontendJson.getUploadId()).isEqualTo("up-1");
+        assertThat(fromFrontendJson.getParts()).singleElement().satisfies(part -> {
+            assertThat(part.getPartNumber()).isEqualTo(1);
+            assertThat(part.getETag()).isEqualTo("\"etag-1\"");
+        });
+
+        String serialized = mapper.writeValueAsString(fromFrontendJson.getParts().get(0));
+        assertThat(serialized)
+                .contains("\"eTag\":\"\\\"etag-1\\\"\"")
+                .doesNotContain("\"etag\"")
+                .doesNotContainIgnoringCase("eTagPresent");
+
+        try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+            Validator validator = factory.getValidator();
+            assertThat(validator.validate(fromFrontendJson)).isEmpty();
+
+            MultipartCompleteReqDTO invalidETag = mapper.readValue(
+                    "{\"fileId\":\"101\",\"uploadId\":\"up-1\",\"parts\":[{\"partNumber\":1,\"etag\":\"\\\"legacy\\\"\"},{\"partNumber\":2,\"eTag\":\"   \"}]}",
+                    MultipartCompleteReqDTO.class);
+            assertThat(validator.validate(invalidETag))
+                    .extracting(ConstraintViolation::getMessage)
+                    .containsExactlyInAnyOrder("分块 ETag 不能为空", "分块 ETag 不能为空");
+        }
     }
 
     @Test
