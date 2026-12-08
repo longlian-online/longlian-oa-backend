@@ -144,9 +144,10 @@ class WorkshopBlockerAssembler {
 
         counter.record(baseSlots);
 
-        List<WorkshopBlockerSlotResultBO> finalSlots = criteria.filterType() == WorkshopBlockerType.ALL
-                ? baseSlots
-                : baseSlots.stream().filter(s -> s.kind() == criteria.filterType()).toList();
+        List<WorkshopBlockerSlotResultBO> finalSlots = baseSlots.stream()
+                .filter(s -> criteria.filterType() == WorkshopBlockerType.ALL || s.kind() == criteria.filterType())
+                .filter(s -> criteria.assigneeId() == null || Objects.equals(s.assigneeId(), criteria.assigneeId()))
+                .toList();
         if (finalSlots.isEmpty()) {
             return null;
         }
@@ -437,13 +438,14 @@ class WorkshopBlockerAssembler {
         WorkshopBlockerType filterType = Objects.requireNonNullElse(params.getBlockerType(), WorkshopBlockerType.ALL);
         WorkshopBlockerSortBy sortBy = Objects.requireNonNullElse(params.getSortBy(), WorkshopBlockerSortBy.STALE_DESC);
         return new FilterCriteria(minDays * 24L, Boolean.TRUE.equals(params.getOnlyRejected()),
-                keyword, filterType, sortBy);
+                keyword, params.getAssigneeId(), filterType, sortBy);
     }
 
     private record FilterCriteria(
             long minStaleHours,
             boolean onlyRejected,
             String keyword,
+            Long assigneeId,
             WorkshopBlockerType filterType,
             WorkshopBlockerSortBy sortBy
     ) {

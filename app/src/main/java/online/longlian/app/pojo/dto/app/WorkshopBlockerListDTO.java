@@ -3,6 +3,7 @@ package online.longlian.app.pojo.dto.app;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -34,6 +35,10 @@ public class WorkshopBlockerListDTO extends PageRequestDTO {
     @Size(max = 20, message = "企划类型名称长度不能超过20")
     @Schema(description = "企划类型名称，为空表示全部类型")
     private String projectType;
+
+    @Positive(message = "组员ID必须为正整数")
+    @Schema(type = "string", description = "接取组员用户ID，为空表示全部组员；仅筛选已接取未提交槽位的接取者，不筛选企划负责人")
+    private Long assigneeId;
 
     @Size(max = 50, message = "搜索关键词长度不能超过50")
     @Schema(description = "关键词（企划名、项目名、槽位名、接取人或负责人昵称）")
