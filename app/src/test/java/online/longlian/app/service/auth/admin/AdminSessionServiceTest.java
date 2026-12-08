@@ -6,6 +6,7 @@ import online.longlian.app.common.util.JwtUtil;
 import online.longlian.app.mapper.AdminMapper;
 import online.longlian.app.pojo.bo.admin.AdminLogoutParamsBO;
 import online.longlian.app.service.auth.TokenBlacklistService;
+import online.longlian.app.service.auth.mfa.MfaService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -29,13 +30,15 @@ class AdminSessionServiceTest {
     private JwtUtil jwtUtil;
     @Mock
     private TokenBlacklistService tokenBlacklistService;
+    @Mock
+    private MfaService mfaService;
 
     private final Clock fixedClock = Clock.fixed(Instant.parse("2026-11-29T10:00:00Z"), ZoneOffset.UTC);
 
     @Test
     void shouldRejectNullTokenOnLogout() {
         AdminSessionService sessionService = new AdminSessionService(
-                adminMapper, passwordEncoder, jwtUtil, tokenBlacklistService, fixedClock);
+                adminMapper, passwordEncoder, jwtUtil, tokenBlacklistService, mfaService, fixedClock);
         assertThatThrownBy(() -> sessionService.logout(AdminLogoutParamsBO.builder().token(null).build()))
                 .isInstanceOf(AppException.class)
                 .extracting("code").isEqualTo(ResultCode.UNAUTHORIZED.getCode());

@@ -6,6 +6,7 @@ import online.longlian.app.mapper.AdminMapper;
 import online.longlian.app.pojo.bo.admin.AdminCreateParamsBO;
 import online.longlian.app.pojo.entity.Admin;
 import online.longlian.app.service.auth.TokenBlacklistService;
+import online.longlian.app.service.auth.mfa.MfaService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -28,11 +29,12 @@ class AdminManagementServiceTest {
     @Mock private AdminMapper mapper;
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private TokenBlacklistService tokenBlacklistService;
+    @Mock private MfaService mfaService;
     private AdminManagementService service;
 
     @BeforeEach
     void setUp() {
-        service = new AdminManagementService(mapper, passwordEncoder, tokenBlacklistService,
+        service = new AdminManagementService(mapper, passwordEncoder, tokenBlacklistService, mfaService,
                 Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC));
     }
 

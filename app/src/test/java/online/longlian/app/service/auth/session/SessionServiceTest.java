@@ -24,6 +24,7 @@ import online.longlian.app.service.auth.RefreshSessionStore.AccountUnavailableEx
 import online.longlian.app.service.auth.RefreshSessionStore.CreatedRefresh;
 import online.longlian.app.service.auth.RefreshSessionStore.RefreshStatus;
 import online.longlian.app.service.auth.TokenBlacklistService;
+import online.longlian.app.service.auth.mfa.MfaService;
 import online.longlian.app.service.organization.OrganizationMembershipService;
 import online.longlian.common.enumeration.EmailVerifyBusinessType;
 import online.longlian.common.enumeration.OTPType;
@@ -72,6 +73,7 @@ class SessionServiceTest {
     @Mock private OrganizationMembershipService organizationMembershipService;
     @Mock private RefreshSessionStore refreshSessionStore;
     @Mock private UserDetailsServiceImpl userDetailsService;
+    @Mock private MfaService mfaService;
     @Mock private Clock clock;
     @Mock private Claims claims;
 
@@ -80,7 +82,7 @@ class SessionServiceTest {
     @BeforeEach
     void setUp() {
         service = new SessionService(tokenBlacklistService, passwordEncoder, otpServiceFactory, redisTemplate,
-                jwtUtil, organizationMembershipService, refreshSessionStore, userDetailsService, clock);
+                jwtUtil, organizationMembershipService, refreshSessionStore, userDetailsService, mfaService, clock);
     }
 
     @Test
