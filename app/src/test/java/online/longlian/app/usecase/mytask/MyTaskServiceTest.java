@@ -207,4 +207,35 @@ class MyTaskServiceTest {
                         org.assertj.core.groups.Tuple.tuple(14L, false),
                         org.assertj.core.groups.Tuple.tuple(15L, false));
     }
+
+    @Test
+    void submittableBucket_handlesNullClaimedAtAndFallbackRejectionTimestamps() {
+        MyTaskRowBO nullClaimedAt = row(21, 1, "翻译", 1, 10);
+        nullClaimedAt.setClaimedAt(null);
+        MyTaskRowBO fallbackUpdatedAt = row(22, 1, "校对", 1, 10);
+        MyTaskRowBO fallbackCreatedAt = row(23, 1, "嵌字", 1, 10);
+        when(taskInstanceMapper.selectMyClaimedTasks(7L, 9L, false)).thenReturn(List.of(
+                nullClaimedAt, fallbackUpdatedAt, fallbackCreatedAt));
+        when(taskInstanceMapper.selectItemStageNodeStatuses(anyList())).thenReturn(List.of(
+                node(1, 1, "翻译", 1, false),
+                node(1, 2, "校对", 1, false),
+                node(1, 3, "嵌字", 1, false)));
+        when(taskSubmissionMapper.selectLatestStatusByInstanceIds(List.of(21L, 22L, 23L))).thenReturn(List.of(
+                TaskSubmission.builder().taskInstanceId(21L).submitterId(7L).versionNo(1)
+                        .status(TaskSubmissionStatus.REJECTED).build(),
+                TaskSubmission.builder().taskInstanceId(22L).submitterId(7L).versionNo(1)
+                        .status(TaskSubmissionStatus.REJECTED)
+                        .updatedAt(LocalDateTime.of(2026, 10, 14, 10, 12)).build(),
+                TaskSubmission.builder().taskInstanceId(23L).submitterId(7L).versionNo(1)
+                        .status(TaskSubmissionStatus.REJECTED)
+                        .createdAt(LocalDateTime.of(2026, 10, 14, 10, 12)).build()));
+
+        PageResultBO<MyTaskResultBO> result = service.listMyTasks(params(MyTaskBucket.SUBMITTABLE, 1, 5));
+
+        assertThat(result.getList()).extracting(MyTaskResultBO::getInstanceId, MyTaskResultBO::isRejected)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(21L, true),
+                        org.assertj.core.groups.Tuple.tuple(22L, true),
+                        org.assertj.core.groups.Tuple.tuple(23L, true));
+    }
 }
