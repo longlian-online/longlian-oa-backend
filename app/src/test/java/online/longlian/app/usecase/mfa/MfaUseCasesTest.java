@@ -52,6 +52,12 @@ class MfaUseCasesTest {
         assertThatThrownBy(() -> useCase.initTotpSetup(10L, "PASSWORD", "wrong", null))
                 .isInstanceOf(AppException.class)
                 .extracting("code").isEqualTo(ResultCode.OPERATION_FAIL.getCode());
+        assertThatThrownBy(() -> useCase.initTotpSetup(10L, "EMAIL_CODE", null, "   "))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(ResultCode.PARAM_ERROR.getCode());
+        assertThatThrownBy(() -> useCase.disableMfa(10L, "wrong", MfaVerifyMethod.TOTP, "123456"))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(ResultCode.OPERATION_FAIL.getCode());
 
         when(otpServiceFactory.get(OTPType.EmailVerify)).thenReturn(otpStrategyService);
         when(otpStrategyService.getValid(any())).thenReturn(OneTimePassword.builder().id(99L).build());

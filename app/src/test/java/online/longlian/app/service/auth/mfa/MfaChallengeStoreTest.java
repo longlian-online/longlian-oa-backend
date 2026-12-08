@@ -1,5 +1,6 @@
 package online.longlian.app.service.auth.mfa;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import online.longlian.app.common.enumeration.MfaSubjectType;
 import online.longlian.app.common.exception.AppException;
@@ -72,10 +73,26 @@ class MfaChallengeStoreTest {
         store.recordChallengeFailure(token, loaded);
         verify(redisTemplate).delete("mfa:challenge:" + token);
 
+        // Missing key returns null
+        when(valueOps.get("mfa:challenge:missing")).thenReturn(null);
+        assertThat(store.getChallenge("missing")).isNull();
+
         // Corrupted JSON deletes key and returns null
         when(valueOps.get("mfa:challenge:bad")).thenReturn("{invalid");
         assertThat(store.getChallenge("bad")).isNull();
         verify(redisTemplate).delete("mfa:challenge:bad");
+
+        // Serialization failure throws IllegalStateException
+        ObjectMapper failingMapper = mock(ObjectMapper.class);
+        when(failingMapper.writeValueAsString(any())).thenThrow(new JsonProcessingException("boom") {});
+        MfaChallengeStore failingStore = new MfaChallengeStore(
+                redisTemplate,
+                failingMapper,
+                properties,
+                Clock.fixed(Instant.ofEpochSecond(1_700_000_000L), ZoneOffset.UTC)
+        );
+        assertThatThrownBy(() -> failingStore.createChallenge(MfaSubjectType.USER, 10L, List.of("TOTP")))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test

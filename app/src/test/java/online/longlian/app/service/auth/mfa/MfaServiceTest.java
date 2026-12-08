@@ -247,4 +247,73 @@ class MfaServiceTest {
         assertThatThrownBy(() -> mfaService.resetByAdmin(MfaSubjectType.USER, 22L, 1L, "原因", null, "u"))
                 .isInstanceOf(AppException.class);
     }
+
+    @Test
+    void shouldRejectUnsupportedMethodsSetupErrorsAndMissingTotpCredential() {
+        // Unsupported method on verifyLoginChallenge
+        when(challengeStore.getChallenge("tok-null-method")).thenReturn(
+                MfaChallengeStore.ChallengeState.builder()
+                        .subjectType(MfaSubjectType.USER.name())
+                        .subjectId(30L)
+                        .failCount(0)
+                        .build()
+        );
+        assertThatThrownBy(() -> mfaService.verifyLoginChallenge(MfaSubjectType.USER, "tok-null-method", null, "123456"))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(ResultCode.PARAM_ERROR.getCode());
+
+        // Missing TOTP credential during verifyLoginChallenge
+        when(credentialMapper.findTotpBySubject(MfaSubjectType.USER, 30L)).thenReturn(null);
+        assertThatThrownBy(() -> mfaService.verifyLoginChallenge(MfaSubjectType.USER, "tok-null-method", MfaVerifyMethod.TOTP, "123456"))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(ResultCode.OPERATION_FAIL.getCode());
+
+        // Unsupported method on disableMfa
+        when(credentialMapper.findBySubject(MfaSubjectType.USER, 30L)).thenReturn(List.of(
+                MfaCredential.builder().id(1L).factorType("TOTP").build()
+        ));
+        assertThatThrownBy(() -> mfaService.disableMfa(MfaSubjectType.USER, 30L, null, "123456"))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(ResultCode.PARAM_ERROR.getCode());
+
+        // initTotpSetup & confirmTotpSetup when already enabled
+        when(credentialMapper.findTotpBySubject(MfaSubjectType.USER, 31L))
+                .thenReturn(MfaCredential.builder().id(2L).factorType("TOTP").build());
+        assertThatThrownBy(() -> mfaService.initTotpSetup(MfaSubjectType.USER, 31L, "alice"))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(ResultCode.OPERATION_FAIL.getCode());
+        assertThatThrownBy(() -> mfaService.confirmTotpSetup(MfaSubjectType.USER, 31L, "tok", "123456"))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(ResultCode.OPERATION_FAIL.getCode());
+
+        // confirmTotpSetup with expired / mismatched setup token
+        when(credentialMapper.findTotpBySubject(MfaSubjectType.USER, 32L)).thenReturn(null);
+        when(challengeStore.getPendingTotpSetup(MfaSubjectType.USER, 32L)).thenReturn(null);
+        assertThatThrownBy(() -> mfaService.confirmTotpSetup(MfaSubjectType.USER, 32L, "tok", "123456"))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(ResultCode.OPERATION_FAIL.getCode());
+
+        String secret = totpVerifier.generateSecret();
+        String encrypted = encryptor.encrypt(secret);
+        when(challengeStore.getPendingTotpSetup(MfaSubjectType.USER, 32L))
+                .thenReturn(MfaChallengeStore.SetupState.builder()
+                        .setupToken("expected-tok")
+                        .secretCiphertext(encrypted)
+                        .build());
+        assertThatThrownBy(() -> mfaService.confirmTotpSetup(MfaSubjectType.USER, 32L, "wrong-tok", "123456"))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(ResultCode.OPERATION_FAIL.getCode());
+
+        // confirmTotpSetup with invalid TOTP code
+        assertThatThrownBy(() -> mfaService.confirmTotpSetup(MfaSubjectType.USER, 32L, "expected-tok", "000000"))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(ResultCode.OPERATION_FAIL.getCode());
+
+        // confirmTotpSetup with replayed TOTP step
+        String validCode = totpVerifier.generateCode(secret, fixedClock.instant().getEpochSecond());
+        when(challengeStore.markTotpStepUsed(eq(MfaSubjectType.USER), eq(32L), anyLong())).thenReturn(false);
+        assertThatThrownBy(() -> mfaService.confirmTotpSetup(MfaSubjectType.USER, 32L, "expected-tok", validCode))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(ResultCode.OPERATION_FAIL.getCode());
+    }
 }

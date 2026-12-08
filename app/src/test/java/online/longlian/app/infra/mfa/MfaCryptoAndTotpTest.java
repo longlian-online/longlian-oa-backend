@@ -29,6 +29,8 @@ class MfaCryptoAndTotpTest {
         assertThat(verifier.verify(base32Secret, "287082", 120L)).isEmpty();
         assertThat(verifier.verify(base32Secret, "abcdef", 59L)).isEmpty();
         assertThat(verifier.verify(base32Secret, "12345", 59L)).isEmpty();
+        assertThat(verifier.verify(null, "287082", 59L)).isEmpty();
+        assertThat(verifier.verify(base32Secret, null, 59L)).isEmpty();
     }
 
     @Test
@@ -81,6 +83,11 @@ class MfaCryptoAndTotpTest {
         assertThat(generator.matches(sample, hash)).isTrue();
         assertThat(generator.matches("  " + sample.toLowerCase().replace("-", " ") + " ", hash)).isTrue();
         assertThat(generator.matches("AAAA-BBBB", hash)).isFalse();
+        assertThat(generator.matches("ABCD", hash)).isFalse();
         assertThat(generator.matches(sample, "invalid-hash")).isFalse();
+        assertThat(generator.matches(sample, "v1:nocolon")).isFalse();
+        assertThat(generator.matches(sample, "v1::digest")).isFalse();
+        assertThat(generator.matches(sample, "v1:salt:")).isFalse();
+        assertThat(generator.normalize(null)).isEmpty();
     }
 }

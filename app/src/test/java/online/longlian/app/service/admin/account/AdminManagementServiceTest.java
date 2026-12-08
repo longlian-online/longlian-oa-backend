@@ -93,6 +93,25 @@ class AdminManagementServiceTest {
                 .hasMessageContaining("不能删除自己");
     }
 
+    @org.junit.jupiter.api.Test
+    void shouldEnforceResetMfaGuards() {
+        when(mapper.selectById(1L)).thenReturn(null);
+        assertThatThrownBy(() -> service.resetMfa(9L, 1L, "手机丢失"))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(ResultCode.DATA_NOT_EXIT.getCode());
+
+        when(mapper.selectById(2L)).thenReturn(Admin.builder().id(2L).role("normal").build());
+        assertThatThrownBy(() -> service.resetMfa(9L, 2L, "手机丢失"))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(ResultCode.UNAUTHORIZED_OPERATION.getCode());
+
+        when(mapper.selectById(3L)).thenReturn(Admin.builder().id(3L).role("root").build());
+        when(mapper.selectById(99L)).thenReturn(null);
+        assertThatThrownBy(() -> service.resetMfa(99L, 3L, "手机丢失"))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(ResultCode.DATA_NOT_EXIT.getCode());
+    }
+
     private AdminCreateParamsBO params() {
         return AdminCreateParamsBO.builder().username("admin").password("123456").build();
     }
