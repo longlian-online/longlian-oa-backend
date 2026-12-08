@@ -164,7 +164,7 @@ class FileStorageControllerTest {
     }
 
     @Test
-    void shouldBindCamelCaseETagAndLowercaseAliasInMultipartCompleteRequest() throws Exception {
+    void shouldBindCamelCaseETagInMultipartCompleteRequest() throws Exception {
         ObjectMapper mapper = JacksonConfig.createObjectMapper();
 
         MultipartCompleteReqDTO fromFrontendJson = mapper.readValue(
@@ -177,13 +177,6 @@ class FileStorageControllerTest {
             assertThat(part.getETag()).isEqualTo("\"etag-1\"");
         });
 
-        MultipartCompleteReqDTO fromAliasJson = mapper.readValue(
-                "{\"fileId\":101,\"uploadId\":\"up-1\",\"parts\":[{\"partNumber\":2,\"etag\":\"\\\"etag-2\\\"\"}]}",
-                MultipartCompleteReqDTO.class);
-        assertThat(fromAliasJson.getParts()).singleElement()
-                .extracting(MultipartCompleteReqDTO.CompletedPartDTO::getETag)
-                .isEqualTo("\"etag-2\"");
-
         String serialized = mapper.writeValueAsString(fromFrontendJson.getParts().get(0));
         assertThat(serialized)
                 .contains("\"eTag\":\"\\\"etag-1\\\"\"")
@@ -193,12 +186,11 @@ class FileStorageControllerTest {
         try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
             Validator validator = factory.getValidator();
             assertThat(validator.validate(fromFrontendJson)).isEmpty();
-            assertThat(validator.validate(fromAliasJson)).isEmpty();
 
-            MultipartCompleteReqDTO missingETag = mapper.readValue(
-                    "{\"fileId\":\"101\",\"uploadId\":\"up-1\",\"parts\":[{\"partNumber\":1},{\"partNumber\":2,\"eTag\":\"   \"}]}",
+            MultipartCompleteReqDTO invalidETag = mapper.readValue(
+                    "{\"fileId\":\"101\",\"uploadId\":\"up-1\",\"parts\":[{\"partNumber\":1,\"etag\":\"\\\"legacy\\\"\"},{\"partNumber\":2,\"eTag\":\"   \"}]}",
                     MultipartCompleteReqDTO.class);
-            assertThat(validator.validate(missingETag))
+            assertThat(validator.validate(invalidETag))
                     .extracting(ConstraintViolation::getMessage)
                     .containsExactlyInAnyOrder("分块 ETag 不能为空", "分块 ETag 不能为空");
         }
