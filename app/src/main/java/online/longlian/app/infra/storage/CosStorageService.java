@@ -26,6 +26,7 @@ import online.longlian.common.enumeration.StorageType;
 import org.springframework.beans.factory.DisposableBean;
 
 import java.net.URL;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
@@ -174,10 +175,11 @@ class CosStorageService implements StorageService, DisposableBean {
 
     @Override
     public void completeMultipartUpload(String key, String uploadId, List<MultipartCompletedPartBO> parts) {
+        // COS SDK RequestXmlFactory.convertToXmlByteArray 会对 partETags 原地执行 Collections.sort，必须传入可变列表。
         List<PartETag> partETags = parts.stream()
                 .sorted(Comparator.comparingInt(MultipartCompletedPartBO::partNumber))
                 .map(part -> new PartETag(part.partNumber(), part.eTag()))
-                .toList();
+                .collect(Collectors.toCollection(ArrayList::new));
         CompleteMultipartUploadRequest request =
                 new CompleteMultipartUploadRequest(bucket, key, uploadId, partETags);
         cosClient.completeMultipartUpload(request);
