@@ -86,5 +86,41 @@ class MfaUseCasesTest {
         when(adminSessionService.reissueTokenAfterRevocation(eq(1L), any())).thenReturn("new-admin-tok");
         assertThat(useCase.disableMfa(1L, "ok", MfaVerifyMethod.TOTP, "654321")).isEqualTo("new-admin-tok");
         verify(mfaService).disableMfa(MfaSubjectType.ADMIN, 1L, MfaVerifyMethod.TOTP, "654321");
+
+        useCase.getStatus(1L);
+        useCase.confirmTotpSetup(1L, "s2", "123456");
+        useCase.regenerateRecoveryCodes(1L, "123456");
+        verify(mfaService).getStatus(MfaSubjectType.ADMIN, 1L);
+        verify(mfaService).confirmTotpSetup(MfaSubjectType.ADMIN, 1L, "s2", "123456");
+        verify(mfaService).regenerateRecoveryCodes(MfaSubjectType.ADMIN, 1L, "123456");
+
+        when(passwordEncoder.matches("bad", "hash")).thenReturn(false);
+        assertThatThrownBy(() -> useCase.initTotpSetup(1L, "bad")).isInstanceOf(AppException.class);
+        assertThatThrownBy(() -> useCase.disableMfa(1L, "bad", MfaVerifyMethod.TOTP, "123456")).isInstanceOf(AppException.class);
+        when(adminMapper.selectById(99L)).thenReturn(null);
+        assertThatThrownBy(() -> useCase.initTotpSetup(99L, "ok")).isInstanceOf(AppException.class);
+    }
+
+    @Test
+    void shouldCoverUserMfaUseCaseRemainingPaths() {
+        UserMfaUseCase useCase = new UserMfaUseCase(
+                userMapper, passwordEncoder, otpServiceFactory, mfaService, sessionService);
+        User noEmailUser = User.builder().id(11L).username("bob").password("hash").email("").build();
+        when(userMapper.selectById(11L)).thenReturn(noEmailUser);
+        assertThatThrownBy(() -> useCase.initTotpSetup(11L, "EMAIL_CODE", null, "ABC123"))
+                .isInstanceOf(AppException.class);
+        assertThatThrownBy(() -> useCase.initTotpSetup(11L, "UNKNOWN", null, null))
+                .isInstanceOf(AppException.class);
+
+        useCase.getStatus(11L);
+        useCase.confirmTotpSetup(11L, "s1", "123456");
+        useCase.regenerateRecoveryCodes(11L, "123456");
+        verify(mfaService).getStatus(MfaSubjectType.USER, 11L);
+        verify(mfaService).confirmTotpSetup(MfaSubjectType.USER, 11L, "s1", "123456");
+        verify(mfaService).regenerateRecoveryCodes(MfaSubjectType.USER, 11L, "123456");
+
+        when(userMapper.selectById(99L)).thenReturn(null);
+        assertThatThrownBy(() -> useCase.confirmTotpSetup(99L, "s1", "123456"))
+                .isInstanceOf(AppException.class);
     }
 }

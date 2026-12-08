@@ -201,5 +201,50 @@ class MfaServiceTest {
         assertThat(challenge).isNotNull();
         assertThat(challenge.getChallengeToken()).isEqualTo("ch-1");
         assertThat(challenge.getMethods()).containsExactly("TOTP", "RECOVERY_CODE");
+
+        when(credentialMapper.findBySubject(MfaSubjectType.USER, 4L)).thenReturn(List.of());
+        assertThat(mfaService.createLoginChallenge(MfaSubjectType.USER, 4L)).isNull();
+    }
+
+    @Test
+    void shouldRegenerateDisableAndGuardErrorPaths() {
+        // Regenerate when not enabled -> error
+        when(credentialMapper.findTotpBySubject(MfaSubjectType.USER, 20L)).thenReturn(null);
+        assertThatThrownBy(() -> mfaService.regenerateRecoveryCodes(MfaSubjectType.USER, 20L, "123456"))
+                .isInstanceOf(AppException.class);
+
+        // Regenerate success & wrong code
+        String secret = totpVerifier.generateSecret();
+        String code = totpVerifier.generateCode(secret, fixedClock.instant().getEpochSecond());
+        when(credentialMapper.findTotpBySubject(MfaSubjectType.USER, 21L))
+                .thenReturn(MfaCredential.builder().id(1L).secretCiphertext(encryptor.encrypt(secret)).build());
+        when(challengeStore.markTotpStepUsed(eq(MfaSubjectType.USER), eq(21L), anyLong())).thenReturn(true);
+
+        List<String> regenerated = mfaService.regenerateRecoveryCodes(MfaSubjectType.USER, 21L, code);
+        assertThat(regenerated).hasSize(8);
+
+        assertThatThrownBy(() -> mfaService.regenerateRecoveryCodes(MfaSubjectType.USER, 21L, "000000"))
+                .isInstanceOf(AppException.class);
+
+        // Disable when not enabled
+        when(credentialMapper.findBySubject(MfaSubjectType.USER, 22L)).thenReturn(List.of());
+        assertThatThrownBy(() -> mfaService.disableMfa(MfaSubjectType.USER, 22L, MfaVerifyMethod.TOTP, "123456"))
+                .isInstanceOf(AppException.class);
+
+        // Disable with TOTP success
+        when(credentialMapper.findBySubject(MfaSubjectType.USER, 21L)).thenReturn(List.of(
+                MfaCredential.builder().id(1L).factorType("TOTP").build()
+        ));
+        mfaService.disableMfa(MfaSubjectType.USER, 21L, MfaVerifyMethod.TOTP, code);
+        verify(credentialMapper).deleteBySubject(MfaSubjectType.USER, 21L);
+
+        // Disable with invalid recovery code
+        when(recoveryCodeMapper.findUnusedBySubject(MfaSubjectType.USER, 21L)).thenReturn(List.of());
+        assertThatThrownBy(() -> mfaService.disableMfa(MfaSubjectType.USER, 21L, MfaVerifyMethod.RECOVERY_CODE, "AAAA-BBBB"))
+                .isInstanceOf(AppException.class);
+
+        // Reset when not enabled
+        assertThatThrownBy(() -> mfaService.resetByAdmin(MfaSubjectType.USER, 22L, 1L, "原因", null, "u"))
+                .isInstanceOf(AppException.class);
     }
 }
