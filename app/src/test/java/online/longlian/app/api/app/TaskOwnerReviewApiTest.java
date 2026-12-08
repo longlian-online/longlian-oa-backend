@@ -176,14 +176,24 @@ public class TaskOwnerReviewApiTest extends BaseApiTest {
     @Test
     void shouldIncrementRevisionForResetAndAllowOwnerRejectWithoutNextStageAssignment() {
         Tokens tokens = createWorkflow();
+        authRequest(tokens.worker()).queryParam("bucket", "SUBMITTABLE").get("/app/task/instance/mine").then()
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.list[0].rejected", equalTo(false));
         assertCode(submit(tokens.worker(), 1), ResultCode.SUCCESS);
         assertCode(authRequest(tokens.worker()).post("/app/task/instance/1/reset"), ResultCode.SUCCESS);
         assertInstance(1, 2, 2L, 2);
+        authRequest(tokens.worker()).queryParam("bucket", "SUBMITTABLE").get("/app/task/instance/mine").then()
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.list[0].rejected", equalTo(false));
         assertCode(submit(tokens.worker(), 1), ResultCode.SUCCESS);
         assertCode(operate(tokens.owner(), "reject", "3", "负责人审核"), ResultCode.SUCCESS);
         assertInstance(1, 2, 2L, 4);
         assertCount(4);
         assertRevision(tokens.owner(), 1, "4");
+        authRequest(tokens.worker()).queryParam("bucket", "SUBMITTABLE").get("/app/task/instance/mine").then()
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.list[0].instanceId", equalTo("1"))
+                .body("data.list[0].rejected", equalTo(true));
     }
 
     @ParameterizedTest

@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.enumeration.MyTaskBucket;
 import online.longlian.app.common.enumeration.SortDirection;
 import online.longlian.app.mapper.TaskInstanceMapper;
+import online.longlian.app.mapper.TaskSubmissionMapper;
 import online.longlian.app.pojo.bo.workflow.task.ItemStageNodeStatusBO;
 import online.longlian.app.pojo.bo.workflow.mytask.MyTaskKeysetItemBO;
 import online.longlian.app.pojo.bo.workflow.mytask.MyTaskKeysetParamsBO;
@@ -15,11 +16,15 @@ import online.longlian.app.pojo.bo.workflow.mytask.MyTaskParamsBO;
 import online.longlian.app.pojo.bo.workflow.mytask.MyTaskResultBO;
 import online.longlian.app.pojo.bo.workflow.mytask.MyTaskRowBO;
 import online.longlian.app.pojo.bo.common.PageResultBO;
+import online.longlian.app.pojo.entity.TaskSubmission;
 import online.longlian.common.enumeration.TaskInstanceStatus;
+import online.longlian.common.enumeration.TaskSubmissionStatus;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.stream.Stream;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +41,7 @@ import java.util.stream.Collectors;
 public class MyTaskService {
 
     private final TaskInstanceMapper taskInstanceMapper;
+    private final TaskSubmissionMapper taskSubmissionMapper;
 
     public PageResultBO<MyTaskResultBO> listMyTasks(MyTaskParamsBO params) {
         boolean desc = params.getSortDirection() == SortDirection.DESC;
@@ -58,7 +64,11 @@ public class MyTaskService {
         int pageSize = params.getPage().getPageSize();
         int from = Math.min((pageNum - 1) * pageSize, bucket.size());
         int to = Math.min(from + pageSize, bucket.size());
-        return new PageResultBO<>(bucket.subList(from, to), (long) bucket.size());
+        List<MyTaskResultBO> page = bucket.subList(from, to);
+        if (!wantWaiting && !page.isEmpty()) {
+            markRejected(page, params.getUserId());
+        }
+        return new PageResultBO<>(page, (long) bucket.size());
     }
 
     public MyTaskKeysetResultBO listMyTasksKeyset(MyTaskKeysetParamsBO params) {
@@ -138,5 +148,33 @@ public class MyTaskService {
                 .waitingSlotTotal(blocked == null ? null : blocked.slotTotal())
                 .waitingSerialStep(blocked == null ? null : blocked.serialStep())
                 .build();
+    }
+
+    private void markRejected(List<MyTaskResultBO> page, Long userId) {
+        List<Long> instanceIds = page.stream().map(MyTaskResultBO::getInstanceId).distinct().toList();
+        Map<Long, TaskSubmission> latestByInstance = new HashMap<>();
+        for (TaskSubmission submission : taskSubmissionMapper.selectLatestStatusByInstanceIds(instanceIds)) {
+            latestByInstance.putIfAbsent(submission.getTaskInstanceId(), submission);
+        }
+        for (MyTaskResultBO item : page) {
+            item.setRejected(isCurrentClaimRejected(
+                    latestByInstance.get(item.getInstanceId()), userId, item.getClaimedAt()));
+        }
+    }
+
+    private boolean isCurrentClaimRejected(TaskSubmission latest, Long userId, LocalDateTime claimedAt) {
+        if (latest == null || latest.getStatus() != TaskSubmissionStatus.REJECTED) {
+            return false;
+        }
+        if (!userId.equals(latest.getSubmitterId())) {
+            return false;
+        }
+        if (claimedAt == null) {
+            return true;
+        }
+        LocalDateTime rejectedAt = latest.getReviewedAt() != null
+                ? latest.getReviewedAt()
+                : (latest.getUpdatedAt() != null ? latest.getUpdatedAt() : latest.getCreatedAt());
+        return rejectedAt != null && !rejectedAt.isBefore(claimedAt);
     }
 }

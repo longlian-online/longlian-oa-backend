@@ -63,4 +63,7 @@ public class MyTaskVO {
 
     @Schema(description = "等待的前置节点同名跨阶段位次；非等待或名称不跨阶段时为 null")
     private Integer waitingSerialStep;
+
+    @Schema(description = "当前接取是否因被打回待重提；仅 SUBMITTABLE 分组为 true 时成立")
+    private boolean rejected;
 }
