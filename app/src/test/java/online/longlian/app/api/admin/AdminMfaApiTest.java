@@ -74,6 +74,28 @@ public class AdminMfaApiTest extends BaseApiTest {
                 .body("data.mfaRequired", equalTo(false))
                 .body("data.token", notNullValue());
 
+        // 4.5 查询管理员 2FA 状态、列表 mfaEnabled 字段与重新生成恢复码
+        authRequest(token)
+                .get("/admin/profile/mfa/status")
+                .then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.enabled", equalTo(true));
+        authRequest(token)
+                .get("/admin/admins/")
+                .then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.list[0].mfaEnabled", equalTo(true));
+        Response regenResp = authRequest(token)
+                .body(Map.of("code", totpVerifier.generateCode(secret, nowSec + 30)))
+                .post("/admin/profile/mfa/recovery-codes/regenerate");
+        regenResp.then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.recoveryCodes", hasSize(8));
+        recoveryCodes = regenResp.jsonPath().getList("data.recoveryCodes");
+
         // 5. 关闭 2FA 并签发新 token
         Response disableResp = authRequest(token)
                 .body(Map.of("password", "Admin123", "method", "RECOVERY_CODE", "code", recoveryCodes.get(0)))

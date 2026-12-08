@@ -92,7 +92,16 @@ public class UserMfaApiTest extends BaseApiTest {
                 .body("data.token", notNullValue())
                 .body("data.refreshToken", notNullValue());
 
-        // 7. 使用恢复码登录成功，且同一恢复码二次使用被拒绝
+        // 7. 重新生成恢复码，随后使用新恢复码登录成功，且同一恢复码二次使用被拒绝
+        Response regenResp = authRequest(firstToken)
+                .body(Map.of("code", totpVerifier.generateCode(secret, nowSec + 30)))
+                .post("/app/user/mfa/recovery-codes/regenerate");
+        regenResp.then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.recoveryCodes", hasSize(8));
+        recoveryCodes = regenResp.jsonPath().getList("data.recoveryCodes");
+
         Response pwdLogin2 = request()
                 .body(Map.of("username", "mfauser", "password", "Pass1234"))
                 .post("/app/session/pwd");
