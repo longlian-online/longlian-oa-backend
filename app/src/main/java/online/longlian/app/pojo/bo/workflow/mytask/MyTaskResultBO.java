@@ -42,4 +42,6 @@ public class MyTaskResultBO {
     private Integer waitingSlotTotal;
 
     private Integer waitingSerialStep;
+
+    private boolean rejected;
 }

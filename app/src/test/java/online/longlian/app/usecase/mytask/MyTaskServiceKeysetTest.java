@@ -2,6 +2,7 @@ package online.longlian.app.usecase.mytask;
 
 import online.longlian.app.common.enumeration.MyTaskBucket;
 import online.longlian.app.mapper.TaskInstanceMapper;
+import online.longlian.app.mapper.TaskSubmissionMapper;
 import online.longlian.app.pojo.bo.workflow.mytask.MyTaskKeysetItemBO;
 import online.longlian.app.pojo.bo.workflow.mytask.MyTaskKeysetParamsBO;
 import online.longlian.app.pojo.bo.workflow.mytask.MyTaskKeysetResultBO;
@@ -34,7 +35,7 @@ class MyTaskServiceKeysetTest {
     @BeforeEach
     void setUp() {
         taskInstanceMapper = mock(TaskInstanceMapper.class);
-        service = new MyTaskService(taskInstanceMapper);
+        service = new MyTaskService(taskInstanceMapper, mock(TaskSubmissionMapper.class));
         when(taskInstanceMapper.selectItemStageNodeStatuses(anyList())).thenReturn(List.of());
     }
 
