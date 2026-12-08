@@ -137,6 +137,50 @@ class WorkshopBlockerApiTest extends BaseApiTest {
                 .body("data.summary.allItemCount", equalTo(1))
                 .body("data.summary.readyToCompleteItemCount", equalTo(1))
                 .body("data.list[0].items[0].itemId", equalTo("2"));
+
+        // 5. 已接取未提交按组员（接取者）筛选：用户 2 接取了项目 1 的校对槽位 -> 命中项目 1
+        authRequest(adminToken)
+                .body(Map.of(
+                        "scope", "ORG",
+                        "blockerType", "CLAIMED_STALE",
+                        "assigneeId", "2",
+                        "pageNum", 1,
+                        "pageSize", 8))
+                .post("/app/workshop/blockers")
+                .then().statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.total", equalTo(1))
+                .body("data.list[0].projectId", equalTo("1"))
+                .body("data.list[0].items", hasSize(1))
+                .body("data.list[0].items[0].itemId", equalTo("1"))
+                .body("data.list[0].items[0].slots", hasSize(1))
+                .body("data.list[0].items[0].slots[0].assigneeId", equalTo("2"));
+
+        // 6. 组员筛选的是接取者而非企划负责人：用户 1 是企划 1 负责人但未接取当前未提交槽位 -> 返回空
+        authRequest(adminToken)
+                .body(Map.of(
+                        "scope", "ORG",
+                        "blockerType", "CLAIMED_STALE",
+                        "assigneeId", "1",
+                        "pageNum", 1,
+                        "pageSize", 8))
+                .post("/app/workshop/blockers")
+                .then().statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.total", equalTo(0))
+                .body("data.list", hasSize(0));
+
+        // 7. 非法组员 ID 校验拒绝
+        authRequest(adminToken)
+                .body(Map.of(
+                        "scope", "ORG",
+                        "blockerType", "CLAIMED_STALE",
+                        "assigneeId", 0,
+                        "pageNum", 1,
+                        "pageSize", 8))
+                .post("/app/workshop/blockers")
+                .then().statusCode(200)
+                .body("code", equalTo(ResultCode.PARAM_ERROR.getCode()));
     }
 
     @Test

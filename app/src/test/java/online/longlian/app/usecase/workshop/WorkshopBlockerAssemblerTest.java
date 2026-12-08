@@ -275,6 +275,94 @@ class WorkshopBlockerAssemblerTest {
         assertThat(futureResult.list().get(1).maxStaleHours()).isZero();
     }
 
+    @Test
+    void shouldFilterByAssigneeIdMatchingOnlyClaimedAssigneeAndNotProjectLeader() {
+        List<WorkshopBlockerNodeRowBO> rows = List.of(
+                // 企划 101（负责人=1）：项目 501 有两个已接取槽位，分别由组员 3（停留 3 天）和组员 4（停留 10 天）接取
+                nodeRow(101L, "星尘旅社", "漫画", 1L, 501L, "第 1 话",
+                        1001L, "翻译", 1, 1, 2001L, TaskInstanceStatus.CLAIMED,
+                        3L, now.minusDays(3), null, null, now.minusDays(4), now.minusDays(3)),
+                nodeRow(101L, "星尘旅社", "漫画", 1L, 501L, "第 1 话",
+                        1002L, "校对", 1, 2, 2002L, TaskInstanceStatus.CLAIMED,
+                        4L, now.minusDays(10), null, null, now.minusDays(10), now.minusDays(10)),
+                // 企划 102（负责人=3）：项目 502 当前阶段由组员 4 接取，组员 3 只是负责人而不是接取者
+                nodeRow(102L, "雨夜书店", "漫画", 3L, 502L, "第 2 话",
+                        1003L, "嵌字", 1, 1, 2003L, TaskInstanceStatus.CLAIMED,
+                        4L, now.minusDays(6), null, null, now.minusDays(6), now.minusDays(6)),
+                // 企划 103（负责人=3）：项目 503 无人接取
+                nodeRow(103L, "群青回廊", "漫画", 3L, 503L, "第 3 话",
+                        1004L, "翻译", 1, 1, 2004L, TaskInstanceStatus.PENDING,
+                        null, null, null, null, now.minusDays(5), now.minusDays(5))
+        );
+
+        Map<Long, UserSummaryBO> users = Map.of(
+                1L, new UserSummaryBO(1L, "leader1", "星野", null, null, null),
+                3L, new UserSummaryBO(3L, "u3", "阿橘", null, null, null),
+                4L, new UserSummaryBO(4L, "u4", "白茶", null, null, null)
+        );
+
+        WorkshopBlockerPageResultBO result = assembler.assemble(
+                rows,
+                Map.of(),
+                users,
+                Map.of(),
+                WorkshopBlockerListParamsBO.builder()
+                        .userId(1L)
+                        .orgId(1L)
+                        .scope(WorkshopBlockerScope.ORG)
+                        .blockerType(WorkshopBlockerType.CLAIMED_STALE)
+                        .assigneeId(3L)
+                        .minStaleDays(0)
+                        .onlyRejected(false)
+                        .sortBy(WorkshopBlockerSortBy.STALE_DESC)
+                        .page(new PageParamsBO(1, 8))
+                        .build(),
+                true,
+                now);
+
+        // 顶部汇总仍反映公共筛选条件下的各阻塞类型项目数
+        assertThat(result.summary().allItemCount()).isEqualTo(3);
+        assertThat(result.summary().claimedStaleItemCount()).isEqualTo(2);
+        assertThat(result.summary().unclaimedItemCount()).isEqualTo(1);
+
+        // 列表只命中企划 101 中由组员 3 接取的槽位，不命中仅由组员 3 负责的企划 102/103
+        assertThat(result.total()).isEqualTo(1L);
+        assertThat(result.list()).singleElement().satisfies(project -> {
+            assertThat(project.projectId()).isEqualTo(101L);
+            assertThat(project.maxStaleDays()).isEqualTo(3);
+            assertThat(project.items()).singleElement().satisfies(item -> {
+                assertThat(item.itemId()).isEqualTo(501L);
+                assertThat(item.maxStaleDays()).isEqualTo(3);
+                assertThat(item.slots()).singleElement().satisfies(slot -> {
+                    assertThat(slot.instanceId()).isEqualTo(2001L);
+                    assertThat(slot.assigneeId()).isEqualTo(3L);
+                });
+            });
+        });
+
+        // 无人接取类型即使传了 assigneeId 也不会命中任何项
+        WorkshopBlockerPageResultBO unclaimedWithAssignee = assembler.assemble(
+                rows,
+                Map.of(),
+                users,
+                Map.of(),
+                WorkshopBlockerListParamsBO.builder()
+                        .userId(1L)
+                        .orgId(1L)
+                        .scope(WorkshopBlockerScope.ORG)
+                        .blockerType(WorkshopBlockerType.UNCLAIMED)
+                        .assigneeId(3L)
+                        .minStaleDays(0)
+                        .onlyRejected(false)
+                        .sortBy(WorkshopBlockerSortBy.STALE_DESC)
+                        .page(new PageParamsBO(1, 8))
+                        .build(),
+                true,
+                now);
+        assertThat(unclaimedWithAssignee.total()).isZero();
+        assertThat(unclaimedWithAssignee.list()).isEmpty();
+    }
+
     private WorkshopBlockerListParamsBO defaultParams() {
         return WorkshopBlockerListParamsBO.builder()
                 .userId(1L)

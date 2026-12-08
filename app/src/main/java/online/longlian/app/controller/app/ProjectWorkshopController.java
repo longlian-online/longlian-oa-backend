@@ -191,6 +191,7 @@ public class ProjectWorkshopController {
                         .minStaleDays(dto.getMinStaleDays())
                         .onlyRejected(dto.getOnlyRejected())
                         .projectType(dto.getProjectType())
+                        .assigneeId(dto.getAssigneeId())
                         .keyword(dto.getKeyword())
                         .sortBy(dto.getSortBy())
                         .page(new PageParamsBO(dto.getPageNum(), dto.getPageSize()))
