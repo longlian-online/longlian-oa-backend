@@ -166,6 +166,18 @@ public class OpenProjectReadApiTest extends OpenApiFoundationApiTestSupport {
         insertItem(42001L, 41003L, "项目一", "2026-01-01 09:00:00");
         insertItem(42002L, 41003L, "项目二", "2026-01-02 09:00:00");
         insertItem(42003L, 41003L, "项目三", "2026-01-03 09:00:00");
+        jdbcTemplate.update(
+                "INSERT INTO `item_task_flow` (id, item_id, project_id, task_template_id, name, description) "
+                        + "VALUES (43001, 42001, 41003, 0, '标准流程', '')");
+        jdbcTemplate.update(
+                "INSERT INTO `item_task_node` (id, item_task_flow_id, item_id, project_id, base_task_id, name, meta_schema, sort, parallel_sort) "
+                        + "VALUES (43101, 43001, 42001, 41003, 501, '翻译', '[]', 1, 0), "
+                        + "(43102, 43001, 42001, 41003, 502, '校对', '[]', 2, 0)");
+        jdbcTemplate.update(
+                "INSERT INTO `task_instance` (id, project_id, item_id, item_task_node_id, task_flow_id, assignee_id, status, revision, created_at, updated_at) "
+                        + "VALUES (43201, 41003, 42001, 43101, 43001, ?, 3, 2, '2026-01-01 09:00:00', '2026-01-01 09:00:00'), "
+                        + "(43202, 41003, 42001, 43102, 43001, NULL, 1, 0, '2026-01-01 09:00:00', '2026-01-01 09:00:00')",
+                USER_ID);
 
         Response page1 = given().header("X-Api-Key", key)
                 .queryParam("limit", 2)
@@ -175,8 +187,24 @@ public class OpenProjectReadApiTest extends OpenApiFoundationApiTestSupport {
                 .body("data.list", hasSize(2))
                 .body("data.list[0].id", equalTo("42001"))
                 .body("data.list[0].status", equalTo("IN_PROGRESS"))
-                .body("data.list[0].progressPercent", equalTo(0))
+                .body("data.list[0].progressPercent", equalTo(50))
                 .body("data.list[0].hasSubmissionRecord", equalTo(false))
+                .body("data.list[0].nodes", hasSize(2))
+                .body("data.list[0].nodes[0].taskInstanceId", equalTo("43201"))
+                .body("data.list[0].nodes[0].baseTaskId", equalTo("501"))
+                .body("data.list[0].nodes[0].name", equalTo("翻译"))
+                .body("data.list[0].nodes[0].sort", equalTo(1))
+                .body("data.list[0].nodes[0].parallelSort", equalTo(0))
+                .body("data.list[0].nodes[0].taskStatus", equalTo("COMPLETED"))
+                .body("data.list[0].nodes[0].revision", equalTo(2))
+                .body("data.list[0].nodes[1].taskInstanceId", equalTo("43202"))
+                .body("data.list[0].nodes[1].baseTaskId", equalTo("502"))
+                .body("data.list[0].nodes[1].name", equalTo("校对"))
+                .body("data.list[0].nodes[1].sort", equalTo(2))
+                .body("data.list[0].nodes[1].parallelSort", equalTo(0))
+                .body("data.list[0].nodes[1].taskStatus", equalTo("PENDING"))
+                .body("data.list[0].nodes[1].revision", equalTo(0))
+                .body("data.list[1].nodes", hasSize(0))
                 .body("data.hasMore", equalTo(true));
 
         // 增量过滤：只返回 updated_at 起点之后的项目
@@ -212,8 +240,10 @@ public class OpenProjectReadApiTest extends OpenApiFoundationApiTestSupport {
                 .body("data.list[0].id", equalTo("42003"))
                 .body("data.hasMore", equalTo(false));
 
-        // 项目列表不暴露节点结构
-        org.assertj.core.api.Assertions.assertThat(page1.body().asString()).doesNotContain("nodes");
+        // 项目列表节点仅返回摘要，不暴露表单快照与站内图标字段
+        org.assertj.core.api.Assertions.assertThat(page1.body().asString())
+                .doesNotContain("submitFields")
+                .doesNotContain("baseTaskIcon");
     }
 
     @Test

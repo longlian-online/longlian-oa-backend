@@ -121,15 +121,21 @@ public class ItemAssembler {
                                 Map<Integer, Long> sortCountMap,
                                 Map<Long, BaseTask> baseTaskMap) {
         List<TaskInstance> instances = instancesByNodeId.getOrDefault(node.getId(), Collections.emptyList());
+        TaskInstance primaryInstance = instances.isEmpty() ? null : instances.get(0);
         BaseTask baseTask = node.getBaseTaskId() == null ? null : baseTaskMap.get(node.getBaseTaskId());
 
         return ProjectItemNodeResultBO.builder()
+                .taskInstanceId(primaryInstance != null ? primaryInstance.getId() : null)
+                .baseTaskId(node.getBaseTaskId())
                 .name(node.getName())
                 .baseTaskIcon(baseTask != null ? baseTask.getIcon() : null)
                 .sort(node.getSort())
                 .parallelSort(node.getParallelSort())
                 .state(computeNodeState(instances))
                 .taskStatus(computeTaskStatus(instances))
+                .revision(primaryInstance != null
+                        ? (primaryInstance.getRevision() == null ? 0L : primaryInstance.getRevision())
+                        : null)
                 .parallelCount(sortCountMap.getOrDefault(node.getSort(), 1L).intValue())
                 .build();
     }

@@ -9,8 +9,10 @@ import online.longlian.app.pojo.bo.open.OpenCursorBO;
 import online.longlian.app.pojo.bo.workflow.item.ItemKeysetListParamsBO;
 import online.longlian.app.pojo.bo.workflow.item.ItemKeysetListResultBO;
 import online.longlian.app.pojo.bo.workflow.item.ProjectItemListResultBO;
+import online.longlian.app.pojo.bo.workflow.item.ProjectItemNodeResultBO;
 import online.longlian.app.pojo.dto.open.OpenProjectItemListDTO;
 import online.longlian.app.pojo.vo.open.OpenPageVO;
+import online.longlian.app.pojo.vo.open.OpenProjectItemNodeVO;
 import online.longlian.app.pojo.vo.open.OpenProjectItemVO;
 import online.longlian.app.service.workflow.item.ItemService;
 import org.springframework.stereotype.Service;
@@ -69,6 +71,20 @@ public class OpenProjectItemService {
         vo.setHasSubmissionRecord(row.getHasSubmissionRecord());
         vo.setCreatedAt(row.getCreatedAt());
         vo.setUpdatedAt(row.getUpdatedAt());
+        vo.setNodes(row.getNodes() == null ? List.of()
+                : row.getNodes().stream().map(this::toNodeVO).toList());
+        return vo;
+    }
+
+    private OpenProjectItemNodeVO toNodeVO(ProjectItemNodeResultBO node) {
+        OpenProjectItemNodeVO vo = new OpenProjectItemNodeVO();
+        vo.setTaskInstanceId(node.getTaskInstanceId());
+        vo.setBaseTaskId(node.getBaseTaskId());
+        vo.setName(node.getName());
+        vo.setSort(node.getSort());
+        vo.setParallelSort(node.getParallelSort());
+        vo.setTaskStatus(node.getTaskStatus());
+        vo.setRevision(node.getRevision());
         return vo;
     }
 
