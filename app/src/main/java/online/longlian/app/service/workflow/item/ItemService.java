@@ -21,6 +21,8 @@ import online.longlian.app.mapper.TaskInstanceMapper;
 import online.longlian.app.mapper.TaskTemplateMapper;
 import online.longlian.app.pojo.bo.common.PageResultBO;
 import online.longlian.app.pojo.bo.workflow.item.ItemCreateParamsBO;
+import online.longlian.app.pojo.bo.workflow.item.ItemCreateResultBO;
+import online.longlian.app.pojo.bo.workflow.item.ItemCreatedNodeResultBO;
 import online.longlian.app.pojo.bo.workflow.item.ItemDeleteParamsBO;
 import online.longlian.app.pojo.bo.workflow.item.ItemKeysetListParamsBO;
 import online.longlian.app.pojo.bo.workflow.item.ItemKeysetListResultBO;
@@ -208,15 +210,15 @@ public class ItemService {
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public Long createProjectItem(ItemCreateParamsBO params) {
+    public ItemCreateResultBO createProjectItem(ItemCreateParamsBO params) {
         lockProjectCreator(params.getProjectId(), params.getCreatorId(), params.getOrgId());
         java.util.concurrent.atomic.AtomicReference<Long> createdId = new java.util.concurrent.atomic.AtomicReference<>();
-        itemTaskFlowInitializer.initializeForItem(params, now -> {
+        List<ItemCreatedNodeResultBO> nodes = itemTaskFlowInitializer.initializeForItem(params, now -> {
             Item created = insertItem(params, now);
             createdId.set(created.getId());
             return created;
         });
-        return createdId.get();
+        return new ItemCreateResultBO(createdId.get(), nodes);
     }
 
     @Transactional(rollbackFor = Exception.class)

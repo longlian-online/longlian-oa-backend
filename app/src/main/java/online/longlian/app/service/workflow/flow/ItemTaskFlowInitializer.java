@@ -13,6 +13,7 @@ import online.longlian.app.mapper.TaskInstanceMapper;
 import online.longlian.app.mapper.TaskTemplateMapper;
 import online.longlian.app.mapper.TaskTemplateNodeMapper;
 import online.longlian.app.pojo.bo.workflow.item.ItemCreateParamsBO;
+import online.longlian.app.pojo.bo.workflow.item.ItemCreatedNodeResultBO;
 import online.longlian.app.pojo.bo.workflow.item.ItemNodeCreateParamsBO;
 import online.longlian.app.pojo.bo.notification.NotificationBatchCreateParamsBO;
 import online.longlian.app.pojo.bo.notification.NotificationCreateBO;
@@ -70,7 +71,7 @@ public class ItemTaskFlowInitializer {
     private record DraftNode(long baseTaskId, int sort, int parallelSort, String name, Long assigneeId) {
     }
 
-    public void initializeForItem(ItemCreateParamsBO params, Function<LocalDateTime, Item> itemInserter) {
+    public List<ItemCreatedNodeResultBO> initializeForItem(ItemCreateParamsBO params, Function<LocalDateTime, Item> itemInserter) {
         TaskTemplate template = taskTemplateMapper.selectById(params.getTaskTemplateId());
         if (template == null || template.getStatus() != Status.ENABLED) {
             throw new AppException(ResultCode.PARAM_ERROR, "任务模板不存在或已禁用");
@@ -85,16 +86,16 @@ public class ItemTaskFlowInitializer {
         if (params.getNodes() == null) {
             throw new AppException(ResultCode.PARAM_ERROR, "请至少添加一个任务节点");
         }
-        createFromDraft(params, template, templateNodes, itemInserter);
+        return createFromDraft(params, template, templateNodes, itemInserter);
     }
 
     /**
      * 按用户提交的步骤创建。模板只提供来源和停用任务的保留额度。
      * 指定执行人的任务直接已接取，并入企划、站内信和邮件与事后分配相同。
      */
-    private void createFromDraft(ItemCreateParamsBO params, TaskTemplate template,
-                                 List<TaskTemplateNode> templateNodes,
-                                 Function<LocalDateTime, Item> itemInserter) {
+    private List<ItemCreatedNodeResultBO> createFromDraft(ItemCreateParamsBO params, TaskTemplate template,
+                                                          List<TaskTemplateNode> templateNodes,
+                                                          Function<LocalDateTime, Item> itemInserter) {
         List<DraftNode> nodes = normalizeDraft(params.getNodes());
         List<Long> baseTaskIds = nodes.stream().map(DraftNode::baseTaskId).distinct().sorted().toList();
         List<BaseTask> baseTasks = baseTaskMapper.selectList(new LambdaQueryWrapper<BaseTask>()
@@ -124,6 +125,7 @@ public class ItemTaskFlowInitializer {
         ItemTaskFlow flow = insertFlow(params, template, item, now);
 
         List<NotificationCreateBO> notifications = new ArrayList<>();
+        List<ItemCreatedNodeResultBO> createdNodes = new ArrayList<>(nodes.size());
         Set<Long> joined = new HashSet<>();
         for (DraftNode node : nodes) {
             BaseTask baseTask = baseTaskMap.get(node.baseTaskId());
@@ -154,6 +156,14 @@ public class ItemTaskFlowInitializer {
                     .updatedAt(now)
                     .build();
             taskInstanceMapper.insert(instance);
+            createdNodes.add(new ItemCreatedNodeResultBO(
+                    instance.getId(),
+                    taskNode.getBaseTaskId(),
+                    taskNode.getName(),
+                    taskNode.getSort(),
+                    taskNode.getParallelSort(),
+                    instance.getStatus(),
+                    instance.getRevision() == null ? 0L : instance.getRevision()));
             if (!assigned) {
                 continue;
             }
@@ -178,6 +188,7 @@ public class ItemTaskFlowInitializer {
             inboxNotificationService.createBatch(
                     new NotificationBatchCreateParamsBO(params.getOrgId(), params.getCreatorId(), notifications));
         }
+        return createdNodes;
     }
 
     /**

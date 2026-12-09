@@ -6,7 +6,7 @@ import online.longlian.app.common.annotation.JsonLongIdString;
 import online.longlian.common.enumeration.TaskInstanceStatus;
 
 /**
- * 开放面企划下项目条目的任务流节点摘要。字段冻结：只增不删；不含提交表单快照（走任务流接口）。
+ * 开放面项目任务流节点摘要。字段冻结：只增不删；不含提交表单快照（走任务流接口）。
  */
 @Data
 @Schema(description = "开放接口项目节点摘要")

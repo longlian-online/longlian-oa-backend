@@ -7,13 +7,11 @@ import online.longlian.app.pojo.bo.open.OpenCursorBO;
 import online.longlian.app.pojo.bo.workflow.item.ItemKeysetListParamsBO;
 import online.longlian.app.pojo.bo.workflow.item.ItemKeysetListResultBO;
 import online.longlian.app.pojo.bo.workflow.item.ProjectItemListResultBO;
-import online.longlian.app.pojo.bo.workflow.item.ProjectItemNodeResultBO;
 import online.longlian.app.pojo.dto.open.OpenProjectItemListDTO;
 import online.longlian.app.pojo.vo.open.OpenPageVO;
 import online.longlian.app.pojo.vo.open.OpenProjectItemVO;
 import online.longlian.app.service.workflow.item.ItemService;
 import online.longlian.common.enumeration.ItemStatus;
-import online.longlian.common.enumeration.TaskInstanceStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -63,15 +61,11 @@ class OpenProjectItemServiceTest {
         ProjectItemListResultBO rowWithStatus = ProjectItemListResultBO.builder()
                 .id(11L).title("第1话").status(ItemStatus.IN_PROGRESS)
                 .currentNodeName("嵌字").progressPercent(50).hasSubmissionRecord(true)
-                .createdAt(createdAt).updatedAt(updatedAt)
-                .nodes(List.of(ProjectItemNodeResultBO.builder()
-                        .taskInstanceId(9001L).baseTaskId(301L).name("嵌字")
-                        .sort(1).parallelSort(0).taskStatus(TaskInstanceStatus.CLAIMED).revision(2L).build()))
-                .build();
+                .createdAt(createdAt).updatedAt(updatedAt).build();
         ProjectItemListResultBO rowWithNullStatus = ProjectItemListResultBO.builder()
                 .id(12L).title("第2话").status(null)
                 .currentNodeName(null).progressPercent(0).hasSubmissionRecord(false)
-                .createdAt(createdAt).updatedAt(updatedAt).nodes(null).build();
+                .createdAt(createdAt).updatedAt(updatedAt).build();
 
         when(itemService.listProjectItemsKeyset(any(ItemKeysetListParamsBO.class)))
                 .thenReturn(new ItemKeysetListResultBO(List.of(rowWithStatus, rowWithNullStatus), 12L, updatedAt, true));
@@ -105,17 +99,7 @@ class OpenProjectItemServiceTest {
         assertThat(first.getHasSubmissionRecord()).isTrue();
         assertThat(first.getCreatedAt()).isEqualTo(createdAt);
         assertThat(first.getUpdatedAt()).isEqualTo(updatedAt);
-        assertThat(first.getNodes()).singleElement().satisfies(node -> {
-            assertThat(node.getTaskInstanceId()).isEqualTo(9001L);
-            assertThat(node.getBaseTaskId()).isEqualTo(301L);
-            assertThat(node.getName()).isEqualTo("嵌字");
-            assertThat(node.getSort()).isEqualTo(1);
-            assertThat(node.getParallelSort()).isEqualTo(0);
-            assertThat(node.getTaskStatus()).isEqualTo(TaskInstanceStatus.CLAIMED);
-            assertThat(node.getRevision()).isEqualTo(2L);
-        });
         assertThat(page.getList().get(1).getStatus()).isNull();
-        assertThat(page.getList().get(1).getNodes()).isEmpty();
     }
 
     @Test
