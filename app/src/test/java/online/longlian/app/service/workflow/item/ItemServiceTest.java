@@ -133,13 +133,20 @@ class ItemServiceTest {
                 BaseTask.builder().id(21L).orgId(1L).name("绘制").status(Status.ENABLED).metaSchema("[]").build(),
                 BaseTask.builder().id(22L).orgId(1L).name("翻译").status(Status.ENABLED).metaSchema("[]").build()));
 
-        service.createProjectItem(ItemCreateParamsBO.builder()
+        var result = service.createProjectItem(ItemCreateParamsBO.builder()
                 .projectId(1L).orgId(1L).creatorId(1L).taskTemplateId(1L).title("项目")
                 .nodes(List.of(
                         node(22L, 1, 1, null, null),
                         node(21L, 2, 1, null, null),
                         node(22L, 3, 1, null, null)))
                 .build());
+
+        assertThat(result.nodes()).hasSize(3);
+        assertThat(result.nodes()).extracting(n -> n.baseTaskId()).containsExactly(22L, 21L, 22L);
+        assertThat(result.nodes()).extracting(n -> n.name()).containsExactly("翻译", "绘制", "翻译");
+        assertThat(result.nodes()).extracting(n -> n.taskStatus())
+                .containsExactly(TaskInstanceStatus.PENDING, TaskInstanceStatus.PENDING, TaskInstanceStatus.PENDING);
+        assertThat(result.nodes()).extracting(n -> n.revision()).containsExactly(0L, 0L, 0L);
 
         ArgumentCaptor<TaskInstance> captor = ArgumentCaptor.forClass(TaskInstance.class);
         verify(taskInstanceMapper, times(3)).insert(captor.capture());
