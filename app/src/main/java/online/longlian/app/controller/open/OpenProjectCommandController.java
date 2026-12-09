@@ -14,16 +14,22 @@ import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.security.OpenApiPrincipal;
 import online.longlian.app.common.util.OpenIdempotencySupport;
 import online.longlian.app.infra.idempotency.OpenWriteCommandService;
+import online.longlian.app.pojo.bo.common.TaskFormFieldBO;
 import online.longlian.app.pojo.bo.open.IdempotencyCheckParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectCreateParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectWorkflowPresetUpdateParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectWorkflowPresetUpdateParamsBO.TaskAssigneeParamsBO;
 import online.longlian.app.pojo.bo.workflow.item.ItemCreateParamsBO;
+import online.longlian.app.pojo.bo.workflow.item.ItemCreateResultBO;
+import online.longlian.app.pojo.bo.workflow.item.ItemCreatedNodeResultBO;
 import online.longlian.app.pojo.bo.workflow.item.ItemNodeCreateParamsBO;
 import online.longlian.app.pojo.dto.open.OpenProjectCreateDTO;
 import online.longlian.app.pojo.dto.open.OpenProjectItemCreateDTO;
 import online.longlian.app.pojo.dto.open.OpenProjectWorkflowPresetUpdateDTO;
+import online.longlian.app.pojo.vo.open.OpenProjectItemCreatedVO;
+import online.longlian.app.pojo.vo.open.OpenProjectItemNodeVO;
 import online.longlian.app.pojo.vo.open.OpenResourceCreatedVO;
+import online.longlian.app.pojo.vo.open.OpenSubmitFieldVO;
 import online.longlian.app.service.project.ProjectService;
 import online.longlian.app.service.project.ProjectWorkflowPresetService;
 import online.longlian.app.service.workflow.item.ItemService;
@@ -36,6 +42,8 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 /**
  * 开放面企划与项目创建（/open/v1/projects、/open/v1/projects/{projectId}/items）。
@@ -92,9 +100,9 @@ public class OpenProjectCommandController {
                     + "如需按企划默认流程与固定分工建单，可先调用 GET /open/v1/projects/{projectId}/workflow-preset 与 GET /open/v1/task-templates 获取默认模板节点及固定执行人后组装 nodes",
             parameters = @Parameter(name = "X-Idempotency-Key", in = ParameterIn.HEADER, required = true,
                     description = "调用方生成的幂等键（最长 64 字符），同键重发回放首次结果"))
-    @ApiResponse(responseCode = "200", description = "成功，Result.data 为新建项目ID",
+    @ApiResponse(responseCode = "200", description = "成功，Result.data 为新建项目ID及已生成的任务流节点列表",
             content = @Content(mediaType = "application/json",
-                    schema = @Schema(implementation = OpenResourceCreatedVO.class)))
+                    schema = @Schema(implementation = OpenProjectItemCreatedVO.class)))
     @PostMapping("/{projectId}/items")
     public Object createProjectItem(HttpServletRequest request,
                                     @AuthenticationPrincipal OpenApiPrincipal principal,
@@ -103,7 +111,7 @@ public class OpenProjectCommandController {
         IdempotencyCheckParamsBO checkParams =
                 OpenIdempotencySupport.buildParams(request, IdempotencySource.OPEN_API, principal.keyId());
         return openWriteCommandService.execute(checkParams, () -> {
-            Long itemId = itemService.createProjectItem(ItemCreateParamsBO.builder()
+            ItemCreateResultBO result = itemService.createProjectItem(ItemCreateParamsBO.builder()
                     .projectId(projectId)
                     .orgId(principal.orgId())
                     .title(dto.getTitle())
@@ -119,8 +127,28 @@ public class OpenProjectCommandController {
                                     .build())
                             .toList())
                     .build());
-            return new OpenResourceCreatedVO(itemId);
+            List<OpenProjectItemNodeVO> nodes = result.nodes() == null ? List.of()
+                    : result.nodes().stream().map(this::toCreatedNodeVO).toList();
+            return new OpenProjectItemCreatedVO(result.id(), nodes);
         });
+    }
+
+    private OpenProjectItemNodeVO toCreatedNodeVO(ItemCreatedNodeResultBO node) {
+        OpenProjectItemNodeVO vo = new OpenProjectItemNodeVO();
+        vo.setTaskInstanceId(node.taskInstanceId());
+        vo.setBaseTaskId(node.baseTaskId());
+        vo.setName(node.name());
+        vo.setSubmitFields(node.submitFields() == null ? List.of()
+                : node.submitFields().stream().map(this::toFieldVO).toList());
+        vo.setSort(node.sort());
+        vo.setParallelSort(node.parallelSort());
+        vo.setTaskStatus(node.taskStatus());
+        vo.setRevision(node.revision());
+        return vo;
+    }
+
+    private OpenSubmitFieldVO toFieldVO(TaskFormFieldBO field) {
+        return new OpenSubmitFieldVO(field.key(), field.label(), field.type(), field.required(), field.options());
     }
 
     @Operation(summary = "设置企划默认流程与固定分工",

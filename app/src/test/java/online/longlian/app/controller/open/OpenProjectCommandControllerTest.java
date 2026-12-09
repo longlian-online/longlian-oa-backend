@@ -3,15 +3,19 @@ package online.longlian.app.controller.open;
 import online.longlian.app.common.constants.OpenApiConstants;
 import online.longlian.app.common.security.OpenApiPrincipal;
 import online.longlian.app.infra.idempotency.OpenWriteCommandService;
+import online.longlian.app.pojo.bo.common.TaskFormFieldBO;
 import online.longlian.app.pojo.bo.project.ProjectCreateParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectWorkflowPresetUpdateParamsBO;
 import online.longlian.app.pojo.bo.workflow.item.ItemCreateParamsBO;
+import online.longlian.app.pojo.bo.workflow.item.ItemCreateResultBO;
+import online.longlian.app.pojo.bo.workflow.item.ItemCreatedNodeResultBO;
 import online.longlian.app.pojo.bo.workflow.template.option.TaskTemplateOptionNodeResultBO;
 import online.longlian.app.pojo.bo.workflow.template.option.TaskTemplateOptionResultBO;
 import online.longlian.app.pojo.dto.open.OpenProjectCreateDTO;
 import online.longlian.app.pojo.dto.open.OpenProjectItemCreateDTO;
 import online.longlian.app.pojo.dto.open.OpenProjectItemNodeCreateDTO;
 import online.longlian.app.pojo.dto.open.OpenProjectWorkflowPresetUpdateDTO;
+import online.longlian.app.pojo.vo.open.OpenProjectItemCreatedVO;
 import online.longlian.app.pojo.vo.open.OpenResourceCreatedVO;
 import online.longlian.app.pojo.vo.open.OpenTaskTemplateNodeVO;
 import online.longlian.app.pojo.vo.open.OpenTaskTemplateOptionVO;
@@ -20,6 +24,7 @@ import online.longlian.app.service.project.ProjectWorkflowPresetService;
 import online.longlian.app.service.workflow.item.ItemService;
 import online.longlian.app.service.workflow.template.option.TaskTemplateOptionService;
 import online.longlian.common.enumeration.Status;
+import online.longlian.common.enumeration.TaskInstanceStatus;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -43,7 +48,14 @@ class OpenProjectCommandControllerTest {
         ProjectWorkflowPresetService presetService = mock(ProjectWorkflowPresetService.class);
         ItemService itemService = mock(ItemService.class);
         when(projectService.createProject(any())).thenReturn(888L);
-        when(itemService.createProjectItem(any())).thenReturn(999L);
+        when(itemService.createProjectItem(any())).thenReturn(new ItemCreateResultBO(
+                999L,
+                List.of(
+                        new ItemCreatedNodeResultBO(5001L, 5L, "翻译",
+                                List.of(new TaskFormFieldBO("doc", "译文", "file", true, List.of())),
+                                1, 1, TaskInstanceStatus.PENDING, 0L),
+                        new ItemCreatedNodeResultBO(5002L, 6L, "校对", null,
+                                2, 1, TaskInstanceStatus.PENDING, 0L))));
 
         OpenProjectCommandController controller =
                 new OpenProjectCommandController(writeService, projectService, presetService, itemService);
@@ -78,14 +90,47 @@ class OpenProjectCommandControllerTest {
         itemDto.setTaskTemplateId(6L);
         itemDto.setNodes(List.of(nodeDto));
 
-        OpenResourceCreatedVO createdItem =
-                (OpenResourceCreatedVO) controller.createProjectItem(req, principal, 888L, itemDto);
+        OpenProjectItemCreatedVO createdItem =
+                (OpenProjectItemCreatedVO) controller.createProjectItem(req, principal, 888L, itemDto);
         assertThat(createdItem.getId()).isEqualTo(999L);
+        assertThat(createdItem.getNodes()).satisfiesExactly(
+                node -> {
+                    assertThat(node.getTaskInstanceId()).isEqualTo(5001L);
+                    assertThat(node.getBaseTaskId()).isEqualTo(5L);
+                    assertThat(node.getName()).isEqualTo("翻译");
+                    assertThat(node.getSubmitFields()).singleElement().satisfies(field -> {
+                        assertThat(field.getKey()).isEqualTo("doc");
+                        assertThat(field.getLabel()).isEqualTo("译文");
+                        assertThat(field.getType()).isEqualTo("file");
+                        assertThat(field.getRequired()).isTrue();
+                        assertThat(field.getOptions()).isEmpty();
+                    });
+                    assertThat(node.getSort()).isEqualTo(1);
+                    assertThat(node.getParallelSort()).isEqualTo(1);
+                    assertThat(node.getTaskStatus()).isEqualTo(TaskInstanceStatus.PENDING);
+                    assertThat(node.getRevision()).isEqualTo(0L);
+                },
+                node -> {
+                    assertThat(node.getTaskInstanceId()).isEqualTo(5002L);
+                    assertThat(node.getSubmitFields()).isEmpty();
+                });
+
+        when(itemService.createProjectItem(any())).thenReturn(new ItemCreateResultBO(1000L, null));
+        OpenProjectItemCreatedVO createdWithoutNodes =
+                (OpenProjectItemCreatedVO) controller.createProjectItem(req, principal, 888L, itemDto);
+        assertThat(createdWithoutNodes.getId()).isEqualTo(1000L);
+        assertThat(createdWithoutNodes.getNodes()).isEmpty();
 
         ArgumentCaptor<ItemCreateParamsBO> itemCaptor = ArgumentCaptor.forClass(ItemCreateParamsBO.class);
-        verify(itemService).createProjectItem(itemCaptor.capture());
+        verify(itemService, org.mockito.Mockito.times(2)).createProjectItem(itemCaptor.capture());
         assertThat(itemCaptor.getValue().getProjectId()).isEqualTo(888L);
         assertThat(itemCaptor.getValue().getNodes()).hasSize(1);
+
+        OpenProjectItemCreatedVO emptyCreatedVo = new OpenProjectItemCreatedVO();
+        emptyCreatedVo.setId(2L);
+        emptyCreatedVo.setNodes(List.of());
+        assertThat(emptyCreatedVo.getId()).isEqualTo(2L);
+        assertThat(emptyCreatedVo.getNodes()).isEmpty();
 
         OpenResourceCreatedVO emptyVo = new OpenResourceCreatedVO();
         emptyVo.setId(1L);

@@ -25,6 +25,7 @@ import online.longlian.app.pojo.bo.workflow.item.ItemReorderParamsBO;
 import online.longlian.app.pojo.bo.workflow.item.ItemSortUpdateBO;
 import online.longlian.app.pojo.bo.project.ProjectAccessResultBO;
 import online.longlian.app.service.workflow.flow.ItemTaskFlowInitializer;
+import online.longlian.app.service.workflow.task.form.TaskFormService;
 import online.longlian.app.usecase.notification.InboxNotificationService;
 import online.longlian.app.service.project.ProjectService;
 import online.longlian.app.service.organization.OrganizationMembershipService;
@@ -90,7 +91,7 @@ class ItemServiceTest {
         ItemTaskFlowInitializer flowInitializer = new ItemTaskFlowInitializer(
                 itemTaskFlowMapper, itemTaskNodeMapper, taskTemplateMapper, taskTemplateNodeMapper,
                 baseTaskMapper, taskInstanceMapper, Clock.systemUTC(), projectService,
-                organizationMembershipService, inboxNotificationService);
+                organizationMembershipService, inboxNotificationService, new TaskFormService());
         service = new ItemService(projectMapper, itemMapper, itemTaskFlowMapper, itemTaskNodeMapper,
                 taskTemplateMapper, taskInstanceMapper, taskSubmissionMapper, Clock.systemUTC(),
                 itemQueryBuilder, itemAssembler, projectService, flowInitializer,
@@ -133,13 +134,20 @@ class ItemServiceTest {
                 BaseTask.builder().id(21L).orgId(1L).name("绘制").status(Status.ENABLED).metaSchema("[]").build(),
                 BaseTask.builder().id(22L).orgId(1L).name("翻译").status(Status.ENABLED).metaSchema("[]").build()));
 
-        service.createProjectItem(ItemCreateParamsBO.builder()
+        var result = service.createProjectItem(ItemCreateParamsBO.builder()
                 .projectId(1L).orgId(1L).creatorId(1L).taskTemplateId(1L).title("项目")
                 .nodes(List.of(
                         node(22L, 1, 1, null, null),
                         node(21L, 2, 1, null, null),
                         node(22L, 3, 1, null, null)))
                 .build());
+
+        assertThat(result.nodes()).hasSize(3);
+        assertThat(result.nodes()).extracting(n -> n.baseTaskId()).containsExactly(22L, 21L, 22L);
+        assertThat(result.nodes()).extracting(n -> n.name()).containsExactly("翻译", "绘制", "翻译");
+        assertThat(result.nodes()).extracting(n -> n.taskStatus())
+                .containsExactly(TaskInstanceStatus.PENDING, TaskInstanceStatus.PENDING, TaskInstanceStatus.PENDING);
+        assertThat(result.nodes()).extracting(n -> n.revision()).containsExactly(0L, 0L, 0L);
 
         ArgumentCaptor<TaskInstance> captor = ArgumentCaptor.forClass(TaskInstance.class);
         verify(taskInstanceMapper, times(3)).insert(captor.capture());
@@ -189,22 +197,30 @@ class ItemServiceTest {
         when(taskTemplateNodeMapper.selectList(any())).thenReturn(List.of(
                 TaskTemplateNode.builder().id(11L).baseTaskId(22L).sort(1).parallelSort(1).build(),
                 TaskTemplateNode.builder().id(12L).baseTaskId(21L).sort(2).parallelSort(1).build()));
+        String latestSchema = "[{\"key\":\"latest\",\"label\":\"最新字段\",\"type\":\"text\",\"required\":false,\"options\":[]}]";
         when(baseTaskMapper.selectList(any())).thenReturn(List.of(
                 BaseTask.builder().id(21L).orgId(1L).name("禁用后的最新名称").status(Status.DISABLED)
-                        .metaSchema("[{\"key\":\"latest\"}]").build(),
+                        .metaSchema(latestSchema).build(),
                 BaseTask.builder().id(22L).orgId(1L).name("启用任务").status(Status.ENABLED).metaSchema("[]").build()));
 
-        service.createProjectItem(ItemCreateParamsBO.builder()
+        var created = service.createProjectItem(ItemCreateParamsBO.builder()
                 .projectId(1L).orgId(1L).creatorId(1L).taskTemplateId(1L).title("项目")
                 .nodes(List.of(node(22L, 1, 1, null, null), node(21L, 2, 1, null, null)))
                 .build());
 
+        assertThat(created.nodes().get(1).submitFields()).singleElement().satisfies(field -> {
+            assertThat(field.key()).isEqualTo("latest");
+            assertThat(field.label()).isEqualTo("最新字段");
+            assertThat(field.type()).isEqualTo("text");
+            assertThat(field.required()).isFalse();
+            assertThat(field.options()).isEmpty();
+        });
         ArgumentCaptor<ItemTaskNode> nodes = ArgumentCaptor.forClass(ItemTaskNode.class);
         verify(itemTaskNodeMapper, times(2)).insert(nodes.capture());
         assertThat(nodes.getAllValues()).extracting(ItemTaskNode::getName)
                 .containsExactly("启用任务", "禁用后的最新名称");
         assertThat(nodes.getAllValues()).extracting(ItemTaskNode::getMetaSchema)
-                .containsExactly("[]", "[{\"key\":\"latest\"}]");
+                .containsExactly("[]", latestSchema);
         ArgumentCaptor<TaskInstance> instances = ArgumentCaptor.forClass(TaskInstance.class);
         verify(taskInstanceMapper, times(2)).insert(instances.capture());
         assertThat(instances.getAllValues()).allSatisfy(instance ->

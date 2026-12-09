@@ -392,14 +392,25 @@ public class OpenWriteEndpointsApiTest extends BaseApiTest {
         itemFirst.then()
                 .statusCode(200)
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()))
-                .body("data.id", notNullValue());
+                .body("data.id", notNullValue())
+                .body("data.nodes", org.hamcrest.Matchers.hasSize(1))
+                .body("data.nodes[0].taskInstanceId", notNullValue())
+                .body("data.nodes[0].baseTaskId", equalTo("1"))
+                .body("data.nodes[0].name", equalTo("接取任务"))
+                .body("data.nodes[0].submitFields", org.hamcrest.Matchers.hasSize(0))
+                .body("data.nodes[0].sort", equalTo(1))
+                .body("data.nodes[0].parallelSort", equalTo(1))
+                .body("data.nodes[0].taskStatus", equalTo("PENDING"))
+                .body("data.nodes[0].revision", equalTo(0));
         String createdItemId = itemFirst.jsonPath().getString("data.id");
+        String createdTaskInstanceId = itemFirst.jsonPath().getString("data.nodes[0].taskInstanceId");
 
         Response itemReplay = openPost(
                 apiKey, itemIdemKey, "/open/v1/projects/" + createdProjectId + "/items", itemBody);
         itemReplay.then()
                 .statusCode(200)
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()))
-                .body("data.id", equalTo(createdItemId));
+                .body("data.id", equalTo(createdItemId))
+                .body("data.nodes[0].taskInstanceId", equalTo(createdTaskInstanceId));
     }
 }
