@@ -111,11 +111,8 @@ public interface TaskSubmissionMapper extends BaseMapper<TaskSubmission> {
                 .orderByDesc(TaskSubmission::getId));
     }
 
-    /** 批量查询指定任务实例的提交状态摘要（按版本号倒序，用于取每个实例最新提交） */
+    /** 批量查询指定任务实例的提交状态摘要（按版本号倒序，用于取每个实例最新提交）；空列表不要调用 */
     default List<TaskSubmission> selectLatestStatusByInstanceIds(List<Long> instanceIds) {
-        if (instanceIds == null || instanceIds.isEmpty()) {
-            return List.of();
-        }
         return selectList(new LambdaQueryWrapper<TaskSubmission>()
                 .select(TaskSubmission::getTaskInstanceId,
                         TaskSubmission::getSubmitterId,

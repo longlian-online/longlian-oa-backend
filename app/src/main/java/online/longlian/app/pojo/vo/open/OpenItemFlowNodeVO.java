@@ -31,10 +31,10 @@ public class OpenItemFlowNodeVO {
     private Integer parallelSort;
 
     @JsonLongIdString
-    @Schema(type = "string", description = "任务实例ID，未生成时为空")
+    @Schema(type = "string", description = "任务实例ID")
     private Long taskInstanceId;
 
-    @Schema(description = "任务状态；null 表示前序未完成、节点未解锁")
+    @Schema(description = "任务状态：PENDING-待接取，CLAIMED-待提交，COMPLETED-已完成")
     private TaskInstanceStatus taskStatus;
 
     @Schema(description = "任务修订号，接取/放弃/提交操作的乐观锁")

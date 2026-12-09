@@ -80,7 +80,8 @@ public class OpenTaskCommandController {
     }
 
     @Operation(summary = "提交任务",
-            description = "values 按节点 metaSchema 由服务端校验，文件字段传 {\"fileId\":...}；"
+            description = "values 键名必须来自 GET /open/v1/items/{itemId}/flow 对应节点的 submitFields[].key，未定义键会被拒绝；"
+                    + "text/textarea/select 传字符串，number 传十进制数字字符串，file 传 {\"fileId\":\"<正整数字符串>\"}（由 POST /open/v1/files 上传 task_submit 获得）；"
                     + "提交规则同站内，响应只含本次提交版本号，同幂等键重发回放首次结果、提交版本数不涨",
             parameters = @Parameter(name = "X-Idempotency-Key", in = ParameterIn.HEADER, required = true,
                     description = "调用方生成的幂等键（最长 64 字符），同键重发回放首次结果"))

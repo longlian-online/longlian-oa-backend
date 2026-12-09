@@ -91,7 +91,8 @@ public class OpenProjectReadController {
                 .toList();
     }
 
-    @Operation(summary = "企划下项目列表", description = "cursor + updatedSince；不含节点结构，节点走任务流接口")
+    @Operation(summary = "企划下项目列表",
+            description = "cursor + updatedSince（以项目更新时间为准）；附带任务流节点摘要（含 taskInstanceId、状态与 revision），提交表单快照走任务流接口")
     @GetMapping("/{projectId}/items")
     public OpenPageVO<OpenProjectItemVO> listProjectItems(
             @AuthenticationPrincipal OpenApiPrincipal principal,
