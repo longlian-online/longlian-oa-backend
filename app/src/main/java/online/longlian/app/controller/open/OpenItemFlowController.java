@@ -33,8 +33,7 @@ public class OpenItemFlowController {
     private final ItemTaskFlowService itemTaskFlowService;
 
     @Operation(summary = "项目任务流",
-            description = "自动化核心：节点 submitFields 是提交表单快照，提交时按 key 组装 values；"
-                    + "taskStatus 为 null 表示前序节点未完成、当前节点尚未解锁")
+            description = "自动化核心：节点 submitFields 是提交表单快照，提交时按 key 组装 values；每个节点创建时即生成对应的任务实例")
     @GetMapping("/{itemId}/flow")
     public OpenItemFlowVO getItemTaskFlow(
             @AuthenticationPrincipal OpenApiPrincipal principal,

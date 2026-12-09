@@ -20,7 +20,7 @@ public class OpenSubmitFieldVO {
     @Schema(description = "展示名")
     private String label;
 
-    @Schema(description = "字段类型：text/textarea/file 等")
+    @Schema(description = "字段类型：text-单行文本，textarea-多行文本，number-数字（提交时传数字字符串），select-单选，file-文件（提交时传 {\"fileId\":\"...\"}）")
     private String type;
 
     @Schema(description = "是否必填")
