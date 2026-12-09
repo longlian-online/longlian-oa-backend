@@ -14,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.security.OpenApiPrincipal;
 import online.longlian.app.common.util.OpenIdempotencySupport;
 import online.longlian.app.infra.idempotency.OpenWriteCommandService;
+import online.longlian.app.pojo.bo.common.TaskFormFieldBO;
 import online.longlian.app.pojo.bo.open.IdempotencyCheckParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectCreateParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectWorkflowPresetUpdateParamsBO;
@@ -28,6 +29,7 @@ import online.longlian.app.pojo.dto.open.OpenProjectWorkflowPresetUpdateDTO;
 import online.longlian.app.pojo.vo.open.OpenProjectItemCreatedVO;
 import online.longlian.app.pojo.vo.open.OpenProjectItemNodeVO;
 import online.longlian.app.pojo.vo.open.OpenResourceCreatedVO;
+import online.longlian.app.pojo.vo.open.OpenSubmitFieldVO;
 import online.longlian.app.service.project.ProjectService;
 import online.longlian.app.service.project.ProjectWorkflowPresetService;
 import online.longlian.app.service.workflow.item.ItemService;
@@ -136,11 +138,17 @@ public class OpenProjectCommandController {
         vo.setTaskInstanceId(node.taskInstanceId());
         vo.setBaseTaskId(node.baseTaskId());
         vo.setName(node.name());
+        vo.setSubmitFields(node.submitFields() == null ? List.of()
+                : node.submitFields().stream().map(this::toFieldVO).toList());
         vo.setSort(node.sort());
         vo.setParallelSort(node.parallelSort());
         vo.setTaskStatus(node.taskStatus());
         vo.setRevision(node.revision());
         return vo;
+    }
+
+    private OpenSubmitFieldVO toFieldVO(TaskFormFieldBO field) {
+        return new OpenSubmitFieldVO(field.key(), field.label(), field.type(), field.required(), field.options());
     }
 
     @Operation(summary = "设置企划默认流程与固定分工",

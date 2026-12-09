@@ -3,6 +3,7 @@ package online.longlian.app.controller.open;
 import online.longlian.app.common.constants.OpenApiConstants;
 import online.longlian.app.common.security.OpenApiPrincipal;
 import online.longlian.app.infra.idempotency.OpenWriteCommandService;
+import online.longlian.app.pojo.bo.common.TaskFormFieldBO;
 import online.longlian.app.pojo.bo.project.ProjectCreateParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectWorkflowPresetUpdateParamsBO;
 import online.longlian.app.pojo.bo.workflow.item.ItemCreateParamsBO;
@@ -49,7 +50,12 @@ class OpenProjectCommandControllerTest {
         when(projectService.createProject(any())).thenReturn(888L);
         when(itemService.createProjectItem(any())).thenReturn(new ItemCreateResultBO(
                 999L,
-                List.of(new ItemCreatedNodeResultBO(5001L, 5L, "翻译", 1, 1, TaskInstanceStatus.PENDING, 0L))));
+                List.of(
+                        new ItemCreatedNodeResultBO(5001L, 5L, "翻译",
+                                List.of(new TaskFormFieldBO("doc", "译文", "file", true, List.of())),
+                                1, 1, TaskInstanceStatus.PENDING, 0L),
+                        new ItemCreatedNodeResultBO(5002L, 6L, "校对", null,
+                                2, 1, TaskInstanceStatus.PENDING, 0L))));
 
         OpenProjectCommandController controller =
                 new OpenProjectCommandController(writeService, projectService, presetService, itemService);
@@ -87,15 +93,27 @@ class OpenProjectCommandControllerTest {
         OpenProjectItemCreatedVO createdItem =
                 (OpenProjectItemCreatedVO) controller.createProjectItem(req, principal, 888L, itemDto);
         assertThat(createdItem.getId()).isEqualTo(999L);
-        assertThat(createdItem.getNodes()).singleElement().satisfies(node -> {
-            assertThat(node.getTaskInstanceId()).isEqualTo(5001L);
-            assertThat(node.getBaseTaskId()).isEqualTo(5L);
-            assertThat(node.getName()).isEqualTo("翻译");
-            assertThat(node.getSort()).isEqualTo(1);
-            assertThat(node.getParallelSort()).isEqualTo(1);
-            assertThat(node.getTaskStatus()).isEqualTo(TaskInstanceStatus.PENDING);
-            assertThat(node.getRevision()).isEqualTo(0L);
-        });
+        assertThat(createdItem.getNodes()).satisfiesExactly(
+                node -> {
+                    assertThat(node.getTaskInstanceId()).isEqualTo(5001L);
+                    assertThat(node.getBaseTaskId()).isEqualTo(5L);
+                    assertThat(node.getName()).isEqualTo("翻译");
+                    assertThat(node.getSubmitFields()).singleElement().satisfies(field -> {
+                        assertThat(field.getKey()).isEqualTo("doc");
+                        assertThat(field.getLabel()).isEqualTo("译文");
+                        assertThat(field.getType()).isEqualTo("file");
+                        assertThat(field.getRequired()).isTrue();
+                        assertThat(field.getOptions()).isEmpty();
+                    });
+                    assertThat(node.getSort()).isEqualTo(1);
+                    assertThat(node.getParallelSort()).isEqualTo(1);
+                    assertThat(node.getTaskStatus()).isEqualTo(TaskInstanceStatus.PENDING);
+                    assertThat(node.getRevision()).isEqualTo(0L);
+                },
+                node -> {
+                    assertThat(node.getTaskInstanceId()).isEqualTo(5002L);
+                    assertThat(node.getSubmitFields()).isEmpty();
+                });
 
         when(itemService.createProjectItem(any())).thenReturn(new ItemCreateResultBO(1000L, null));
         OpenProjectItemCreatedVO createdWithoutNodes =

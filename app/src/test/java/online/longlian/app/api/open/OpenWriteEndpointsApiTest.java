@@ -397,6 +397,7 @@ public class OpenWriteEndpointsApiTest extends BaseApiTest {
                 .body("data.nodes[0].taskInstanceId", notNullValue())
                 .body("data.nodes[0].baseTaskId", equalTo("1"))
                 .body("data.nodes[0].name", equalTo("接取任务"))
+                .body("data.nodes[0].submitFields", org.hamcrest.Matchers.hasSize(0))
                 .body("data.nodes[0].sort", equalTo(1))
                 .body("data.nodes[0].parallelSort", equalTo(1))
                 .body("data.nodes[0].taskStatus", equalTo("PENDING"))
