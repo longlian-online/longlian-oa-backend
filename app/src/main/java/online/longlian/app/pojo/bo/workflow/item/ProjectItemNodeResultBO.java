@@ -13,10 +13,6 @@ import online.longlian.common.enumeration.TaskInstanceStatus;
 @AllArgsConstructor
 public class ProjectItemNodeResultBO {
 
-    private Long taskInstanceId;
-
-    private Long baseTaskId;
-
     private String name;
 
     private String baseTaskIcon;
@@ -28,8 +24,6 @@ public class ProjectItemNodeResultBO {
     private ItemNodeState state;
 
     private TaskInstanceStatus taskStatus;
-
-    private Long revision;
 
     private Integer parallelCount;
 }

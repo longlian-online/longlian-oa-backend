@@ -6,10 +6,9 @@ import online.longlian.app.common.annotation.JsonLongIdString;
 import online.longlian.common.enumeration.ItemStatus;
 
 import java.time.LocalDateTime;
-import java.util.List;
 
 /**
- * 开放面企划下项目条目。字段冻结：只增不删；节点仅返回摘要（提交表单快照走任务流接口）。
+ * 开放面企划下项目条目。字段冻结：只增不删；不含节点结构（走任务流接口）。
  */
 @Data
 @Schema(description = "开放接口项目条目")
@@ -39,7 +38,4 @@ public class OpenProjectItemVO {
 
     @Schema(description = "更新时间，作为增量拉取依据")
     private LocalDateTime updatedAt;
-
-    @Schema(description = "任务流节点列表，按阶段与并行组顺序；不含提交表单快照")
-    private List<OpenProjectItemNodeVO> nodes;
 }

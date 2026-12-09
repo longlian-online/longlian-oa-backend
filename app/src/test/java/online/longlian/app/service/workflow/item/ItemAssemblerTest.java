@@ -68,11 +68,8 @@ class ItemAssemblerTest {
 
         assertThat(result).singleElement().satisfies(item ->
                 assertThat(item.getNodes()).singleElement().satisfies(node -> {
-                    assertThat(node.getTaskInstanceId()).isNull();
-                    assertThat(node.getBaseTaskId()).isEqualTo(100L);
                     assertThat(node.getState()).isEqualTo(ItemNodeState.LOCKED);
                     assertThat(node.getTaskStatus()).isNull();
-                    assertThat(node.getRevision()).isNull();
                     assertThat(node.getBaseTaskIcon()).isEqualTo("Languages");
                 }));
     }
@@ -80,14 +77,13 @@ class ItemAssemblerTest {
     @Test
     void assembleList_exposesPendingClaimedAndCompletedTaskStatus() {
         when(itemTaskNodeMapper.selectList(any())).thenReturn(List.of(
-                ItemTaskNode.builder().id(10L).itemId(1L).baseTaskId(200L).name("图源").sort(1).parallelSort(1).build(),
-                ItemTaskNode.builder().id(11L).itemId(1L).baseTaskId(201L).name("翻译").sort(2).parallelSort(1).build(),
-                ItemTaskNode.builder().id(12L).itemId(1L).baseTaskId(202L).name("校对").sort(3).parallelSort(1).build()));
+                ItemTaskNode.builder().id(10L).itemId(1L).name("图源").sort(1).parallelSort(1).build(),
+                ItemTaskNode.builder().id(11L).itemId(1L).name("翻译").sort(2).parallelSort(1).build(),
+                ItemTaskNode.builder().id(12L).itemId(1L).name("校对").sort(3).parallelSort(1).build()));
         when(taskInstanceMapper.selectList(any())).thenReturn(List.of(
-                TaskInstance.builder().id(100L).itemTaskNodeId(10L).status(TaskInstanceStatus.COMPLETED).revision(3L).build(),
-                TaskInstance.builder().id(101L).itemTaskNodeId(11L).status(TaskInstanceStatus.CLAIMED).revision(1L).build(),
-                TaskInstance.builder().id(102L).itemTaskNodeId(12L).status(TaskInstanceStatus.PENDING).revision(null).build()));
-        when(baseTaskMapper.selectBatchIds(List.of(200L, 201L, 202L))).thenReturn(List.of());
+                TaskInstance.builder().id(100L).itemTaskNodeId(10L).status(TaskInstanceStatus.COMPLETED).build(),
+                TaskInstance.builder().id(101L).itemTaskNodeId(11L).status(TaskInstanceStatus.CLAIMED).build(),
+                TaskInstance.builder().id(102L).itemTaskNodeId(12L).status(TaskInstanceStatus.PENDING).build()));
 
         List<ProjectItemListResultBO> result = assembler.assembleList(List.of(
                 Item.builder().id(1L).title("项目").build()));
@@ -95,25 +91,16 @@ class ItemAssemblerTest {
         assertThat(result).singleElement().satisfies(item ->
                 assertThat(item.getNodes()).satisfiesExactly(
                         node -> {
-                            assertThat(node.getTaskInstanceId()).isEqualTo(100L);
-                            assertThat(node.getBaseTaskId()).isEqualTo(200L);
                             assertThat(node.getState()).isEqualTo(ItemNodeState.COMPLETED);
                             assertThat(node.getTaskStatus()).isEqualTo(TaskInstanceStatus.COMPLETED);
-                            assertThat(node.getRevision()).isEqualTo(3L);
                         },
                         node -> {
-                            assertThat(node.getTaskInstanceId()).isEqualTo(101L);
-                            assertThat(node.getBaseTaskId()).isEqualTo(201L);
                             assertThat(node.getState()).isEqualTo(ItemNodeState.IN_PROGRESS);
                             assertThat(node.getTaskStatus()).isEqualTo(TaskInstanceStatus.CLAIMED);
-                            assertThat(node.getRevision()).isEqualTo(1L);
                         },
                         node -> {
-                            assertThat(node.getTaskInstanceId()).isEqualTo(102L);
-                            assertThat(node.getBaseTaskId()).isEqualTo(202L);
                             assertThat(node.getState()).isEqualTo(ItemNodeState.IN_PROGRESS);
                             assertThat(node.getTaskStatus()).isEqualTo(TaskInstanceStatus.PENDING);
-                            assertThat(node.getRevision()).isEqualTo(0L);
                         }));
     }
 }
