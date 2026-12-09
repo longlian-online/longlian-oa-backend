@@ -3,12 +3,15 @@ package online.longlian.app.usecase.mytask;
 import online.longlian.app.common.enumeration.MyTaskBucket;
 import online.longlian.app.common.enumeration.SortDirection;
 import online.longlian.app.mapper.TaskInstanceMapper;
+import online.longlian.app.mapper.TaskSubmissionMapper;
 import online.longlian.app.pojo.bo.workflow.task.ItemStageNodeStatusBO;
 import online.longlian.app.pojo.bo.workflow.mytask.MyTaskParamsBO;
 import online.longlian.app.pojo.bo.workflow.mytask.MyTaskRowBO;
 import online.longlian.app.pojo.bo.common.PageParamsBO;
 import online.longlian.app.pojo.bo.workflow.mytask.MyTaskResultBO;
 import online.longlian.app.pojo.bo.common.PageResultBO;
+import online.longlian.app.pojo.entity.TaskSubmission;
+import online.longlian.common.enumeration.TaskSubmissionStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -28,11 +31,14 @@ class MyTaskServiceTest {
     @Mock
     private TaskInstanceMapper taskInstanceMapper;
 
+    @Mock
+    private TaskSubmissionMapper taskSubmissionMapper;
+
     private MyTaskService service;
 
     @BeforeEach
     void setUp() {
-        service = new MyTaskService(taskInstanceMapper);
+        service = new MyTaskService(taskInstanceMapper, taskSubmissionMapper);
     }
 
     private static MyTaskRowBO row(long instanceId, long itemId, String nodeName, int sort, int minute) {
@@ -148,5 +154,88 @@ class MyTaskServiceTest {
         assertThat(vo.getWaitingSlotIndex()).isEqualTo(1);
         assertThat(vo.getWaitingSlotTotal()).isEqualTo(2);
         assertThat(vo.getWaitingSerialStep()).isNull();
+        assertThat(vo.isRejected()).isFalse();
+        verifyNoInteractions(taskSubmissionMapper);
+    }
+
+    @Test
+    void submittableBucket_marksCurrentClaimRejectedOnlyWhenLatestSubmissionRejectedByAssignee() {
+        MyTaskRowBO rejectedTask = row(11, 1, "翻译", 1, 10);
+        MyTaskRowBO resetAfterRejectTask = row(12, 1, "校对", 1, 10);
+        MyTaskRowBO otherUserRejectedTask = row(13, 1, "润色", 1, 10);
+        MyTaskRowBO reclaimedAfterRejectTask = row(14, 1, "嵌字", 1, 20);
+        MyTaskRowBO freshTask = row(15, 1, "修图", 1, 10);
+        when(taskInstanceMapper.selectMyClaimedTasks(7L, 9L, false)).thenReturn(List.of(
+                rejectedTask, resetAfterRejectTask, otherUserRejectedTask, reclaimedAfterRejectTask, freshTask));
+        when(taskInstanceMapper.selectItemStageNodeStatuses(anyList())).thenReturn(List.of(
+                node(1, 1, "翻译", 1, false),
+                node(1, 2, "校对", 1, false),
+                node(1, 3, "润色", 1, false),
+                node(1, 4, "嵌字", 1, false),
+                node(1, 5, "修图", 1, false)));
+        when(taskSubmissionMapper.selectLatestStatusByInstanceIds(List.of(11L, 12L, 13L, 14L, 15L))).thenReturn(List.of(
+                // 11: 最新版本为本人提交且被打回，且打回时间不早于接取时间 -> true
+                TaskSubmission.builder().taskInstanceId(11L).submitterId(7L).versionNo(2)
+                        .status(TaskSubmissionStatus.REJECTED)
+                        .reviewedAt(LocalDateTime.of(2026, 10, 14, 10, 15)).build(),
+                TaskSubmission.builder().taskInstanceId(11L).submitterId(7L).versionNo(1)
+                        .status(TaskSubmissionStatus.RESET)
+                        .updatedAt(LocalDateTime.of(2026, 10, 14, 10, 12)).build(),
+                // 12: 曾被打回但后续重提并自行重置，最新为 RESET -> false
+                TaskSubmission.builder().taskInstanceId(12L).submitterId(7L).versionNo(2)
+                        .status(TaskSubmissionStatus.RESET)
+                        .updatedAt(LocalDateTime.of(2026, 10, 14, 10, 16)).build(),
+                TaskSubmission.builder().taskInstanceId(12L).submitterId(7L).versionNo(1)
+                        .status(TaskSubmissionStatus.REJECTED)
+                        .reviewedAt(LocalDateTime.of(2026, 10, 14, 10, 12)).build(),
+                // 13: 他人提交被打回后放弃，再由当前用户新接取 -> false
+                TaskSubmission.builder().taskInstanceId(13L).submitterId(99L).versionNo(1)
+                        .status(TaskSubmissionStatus.REJECTED)
+                        .reviewedAt(LocalDateTime.of(2026, 10, 14, 10, 15)).build(),
+                // 14: 本人被打回后放弃并在打回时间之后重新接取 -> false
+                TaskSubmission.builder().taskInstanceId(14L).submitterId(7L).versionNo(1)
+                        .status(TaskSubmissionStatus.REJECTED)
+                        .reviewedAt(LocalDateTime.of(2026, 10, 14, 10, 15)).build()));
+
+        PageResultBO<MyTaskResultBO> result = service.listMyTasks(params(MyTaskBucket.SUBMITTABLE, 1, 5));
+
+        assertThat(result.getList()).extracting(MyTaskResultBO::getInstanceId, MyTaskResultBO::isRejected)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(11L, true),
+                        org.assertj.core.groups.Tuple.tuple(12L, false),
+                        org.assertj.core.groups.Tuple.tuple(13L, false),
+                        org.assertj.core.groups.Tuple.tuple(14L, false),
+                        org.assertj.core.groups.Tuple.tuple(15L, false));
+    }
+
+    @Test
+    void submittableBucket_handlesNullClaimedAtAndFallbackRejectionTimestamps() {
+        MyTaskRowBO nullClaimedAt = row(21, 1, "翻译", 1, 10);
+        nullClaimedAt.setClaimedAt(null);
+        MyTaskRowBO fallbackUpdatedAt = row(22, 1, "校对", 1, 10);
+        MyTaskRowBO fallbackCreatedAt = row(23, 1, "嵌字", 1, 10);
+        when(taskInstanceMapper.selectMyClaimedTasks(7L, 9L, false)).thenReturn(List.of(
+                nullClaimedAt, fallbackUpdatedAt, fallbackCreatedAt));
+        when(taskInstanceMapper.selectItemStageNodeStatuses(anyList())).thenReturn(List.of(
+                node(1, 1, "翻译", 1, false),
+                node(1, 2, "校对", 1, false),
+                node(1, 3, "嵌字", 1, false)));
+        when(taskSubmissionMapper.selectLatestStatusByInstanceIds(List.of(21L, 22L, 23L))).thenReturn(List.of(
+                TaskSubmission.builder().taskInstanceId(21L).submitterId(7L).versionNo(1)
+                        .status(TaskSubmissionStatus.REJECTED).build(),
+                TaskSubmission.builder().taskInstanceId(22L).submitterId(7L).versionNo(1)
+                        .status(TaskSubmissionStatus.REJECTED)
+                        .updatedAt(LocalDateTime.of(2026, 10, 14, 10, 12)).build(),
+                TaskSubmission.builder().taskInstanceId(23L).submitterId(7L).versionNo(1)
+                        .status(TaskSubmissionStatus.REJECTED)
+                        .createdAt(LocalDateTime.of(2026, 10, 14, 10, 12)).build()));
+
+        PageResultBO<MyTaskResultBO> result = service.listMyTasks(params(MyTaskBucket.SUBMITTABLE, 1, 5));
+
+        assertThat(result.getList()).extracting(MyTaskResultBO::getInstanceId, MyTaskResultBO::isRejected)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(21L, true),
+                        org.assertj.core.groups.Tuple.tuple(22L, true),
+                        org.assertj.core.groups.Tuple.tuple(23L, true));
     }
 }

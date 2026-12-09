@@ -297,7 +297,7 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
     @Test
     void shouldReturnEmptyMyTasksPageBeyondCursorEnd() {
         TaskInstanceMapper taskInstanceMapper = mock(TaskInstanceMapper.class);
-        MyTaskService service = new MyTaskService(taskInstanceMapper);
+        MyTaskService service = new MyTaskService(taskInstanceMapper, mock(online.longlian.app.mapper.TaskSubmissionMapper.class));
 
         MyTaskRowBO row = new MyTaskRowBO();
         row.setInstanceId(1L);
