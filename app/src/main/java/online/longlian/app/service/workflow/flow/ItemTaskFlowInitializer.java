@@ -28,6 +28,7 @@ import online.longlian.app.pojo.entity.TaskTemplateNode;
 import online.longlian.app.usecase.notification.InboxNotificationService;
 import online.longlian.app.service.project.ProjectService;
 import online.longlian.app.service.organization.OrganizationMembershipService;
+import online.longlian.app.service.workflow.task.form.TaskFormService;
 import online.longlian.common.enumeration.InboxNotificationKind;
 import online.longlian.common.enumeration.Status;
 import online.longlian.common.enumeration.TaskInstanceStatus;
@@ -67,6 +68,7 @@ public class ItemTaskFlowInitializer {
     private final ProjectService projectService;
     private final OrganizationMembershipService organizationMembershipService;
     private final InboxNotificationService inboxNotificationService;
+    private final TaskFormService taskFormService;
 
     private record DraftNode(long baseTaskId, int sort, int parallelSort, String name, Long assigneeId) {
     }
@@ -160,6 +162,7 @@ public class ItemTaskFlowInitializer {
                     instance.getId(),
                     taskNode.getBaseTaskId(),
                     taskNode.getName(),
+                    taskFormService.parseFields(taskNode.getMetaSchema()),
                     taskNode.getSort(),
                     taskNode.getParallelSort(),
                     instance.getStatus(),

@@ -567,7 +567,8 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
         var flowInitializer = new online.longlian.app.service.workflow.flow.ItemTaskFlowInitializer(
                 itemTaskFlowMapper, itemTaskNodeMapper, taskTemplateMapper, taskTemplateNodeMapper,
                 baseTaskMapper, taskInstanceMapper, Clock.systemDefaultZone(), projectService,
-                organizationMembershipService, inboxNotificationService);
+                organizationMembershipService, inboxNotificationService,
+                new online.longlian.app.service.workflow.task.form.TaskFormService());
         var service = new online.longlian.app.service.workflow.item.ItemService(
                 projectMapper, itemMapper, itemTaskFlowMapper, itemTaskNodeMapper, taskTemplateMapper,
                 taskInstanceMapper, taskSubmissionMapper, Clock.systemDefaultZone(),

@@ -5,11 +5,13 @@ import lombok.Data;
 import online.longlian.app.common.annotation.JsonLongIdString;
 import online.longlian.common.enumeration.TaskInstanceStatus;
 
+import java.util.List;
+
 /**
- * 开放面项目任务流节点摘要。字段冻结：只增不删；不含提交表单快照（走任务流接口）。
+ * 开放面新建项目返回的任务流节点信息。字段冻结：只增不删。
  */
 @Data
-@Schema(description = "开放接口项目节点摘要")
+@Schema(description = "开放接口项目节点信息")
 public class OpenProjectItemNodeVO {
 
     @JsonLongIdString
@@ -22,6 +24,9 @@ public class OpenProjectItemNodeVO {
 
     @Schema(description = "节点名称")
     private String name;
+
+    @Schema(description = "提交字段快照，自动化按此组装提交 values")
+    private List<OpenSubmitFieldVO> submitFields;
 
     @Schema(description = "阶段顺序")
     private Integer sort;

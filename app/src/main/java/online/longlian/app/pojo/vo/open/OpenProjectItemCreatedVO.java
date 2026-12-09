@@ -21,6 +21,6 @@ public class OpenProjectItemCreatedVO {
     @Schema(type = "string", description = "新建项目ID")
     private Long id;
 
-    @Schema(description = "已生成的任务流节点列表（含 taskInstanceId、状态与 revision）")
+    @Schema(description = "已生成的任务流节点列表（含 taskInstanceId、submitFields、状态与 revision）")
     private List<OpenProjectItemNodeVO> nodes;
 }
