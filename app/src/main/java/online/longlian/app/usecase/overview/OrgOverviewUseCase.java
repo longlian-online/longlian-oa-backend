@@ -223,7 +223,8 @@ public class OrgOverviewUseCase {
             if (user == null) {
                 continue;
             }
-            MemberLiveStats live = snapshot.memberLiveByUser().getOrDefault(userId, MemberLiveStats.EMPTY);
+            MemberLiveStats live = snapshot.memberLiveByUser()
+                    .getOrDefault(userId, OrgOverviewFlowAnalyzer.EMPTY_MEMBER_LIVE);
             OrgOverviewMemberLoadState loadState = classifyLoadState(live);
             switch (loadState) {
                 case SUBMITTABLE -> submittableMembers++;
@@ -285,7 +286,7 @@ public class OrgOverviewUseCase {
     private FlowSnapshot loadActiveFlowSnapshot(Long orgId, Long typeId, LocalDateTime now) {
         List<ActiveFlowNodeRowBO> rows = safeList(orgOverviewMapper.selectActiveFlowNodes(orgId, typeId));
         if (rows.isEmpty()) {
-            return FlowSnapshot.empty();
+            return OrgOverviewFlowAnalyzer.EMPTY_SNAPSHOT;
         }
         List<Long> claimedIds = rows.stream()
                 .filter(row -> Integer.valueOf(2).equals(row.getStatus()))

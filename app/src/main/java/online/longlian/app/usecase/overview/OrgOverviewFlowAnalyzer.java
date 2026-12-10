@@ -30,6 +30,9 @@ final class OrgOverviewFlowAnalyzer {
     private static final int PROJECT_IN_PROGRESS = 1;
     private static final int ITEM_IN_PROGRESS = 1;
 
+    static final MemberLiveStats EMPTY_MEMBER_LIVE = new MemberLiveStats(0, 0, null, Set.of());
+    static final FlowSnapshot EMPTY_SNAPSHOT = new FlowSnapshot(0, 0, Map.of(), Map.of(), Map.of(), Map.of());
+
     private OrgOverviewFlowAnalyzer() {
     }
 
@@ -38,93 +41,85 @@ final class OrgOverviewFlowAnalyzer {
             Map<Long, LocalDateTime> latestRejectedAtByInstance,
             LocalDateTime now) {
         if (rows == null || rows.isEmpty()) {
-            return FlowSnapshot.empty();
+            return EMPTY_SNAPSHOT;
         }
 
-        int totalUnclaimed = 0;
-        int totalStaleOver7Days = 0;
-        Map<Long, Integer> unclaimedByBaseTask = new HashMap<>();
-        Map<Long, Integer> inProgressByBaseTask = new HashMap<>();
-        Map<Long, Set<Long>> holdingUsersByBaseTask = new HashMap<>();
-        Map<Long, MemberLiveAccumulator> memberLiveMap = new HashMap<>();
-
+        SnapshotAccumulator acc = new SnapshotAccumulator();
         Map<Long, List<ActiveFlowNodeRowBO>> rowsByItem = rows.stream()
                 .collect(Collectors.groupingBy(
                         ActiveFlowNodeRowBO::getItemId, LinkedHashMap::new, Collectors.toList()));
 
         for (List<ActiveFlowNodeRowBO> itemRows : rowsByItem.values()) {
-            TreeMap<Integer, List<ActiveFlowNodeRowBO>> stages = itemRows.stream()
-                    .collect(Collectors.groupingBy(
-                            row -> row.getStageSort() == null ? 0 : row.getStageSort(),
-                            TreeMap::new,
-                            Collectors.toList()));
-            List<Integer> stageSorts = new ArrayList<>(stages.keySet());
-            Integer firstIncompleteSort = findFirstIncompleteStage(stages);
-            boolean activeProjectAndItem = isActiveProjectAndItem(itemRows.get(0));
+            accumulateItemFlows(acc, itemRows, latestRejectedAtByInstance, now);
+        }
+        return acc.toSnapshot();
+    }
 
-            for (int idx = 0; idx < stageSorts.size(); idx++) {
-                Integer sort = stageSorts.get(idx);
-                boolean unlocked = firstIncompleteSort == null || sort <= firstIncompleteSort;
-                LocalDateTime stageUnlockedAt = unlocked
-                        ? resolveStageUnlockedAt(idx, stageSorts, stages, now)
-                        : null;
+    private static void accumulateItemFlows(
+            SnapshotAccumulator acc,
+            List<ActiveFlowNodeRowBO> itemRows,
+            Map<Long, LocalDateTime> latestRejectedAtByInstance,
+            LocalDateTime now) {
+        TreeMap<Integer, List<ActiveFlowNodeRowBO>> stages = itemRows.stream()
+                .collect(Collectors.groupingBy(
+                        row -> row.getStageSort() == null ? 0 : row.getStageSort(),
+                        TreeMap::new,
+                        Collectors.toList()));
+        List<Integer> stageSorts = new ArrayList<>(stages.keySet());
+        Integer firstIncompleteSort = findFirstIncompleteStage(stages);
+        boolean activeProjectAndItem = isActiveProjectAndItem(itemRows.get(0));
 
-                for (ActiveFlowNodeRowBO row : stages.get(sort)) {
-                    int status = row.getStatus() == null ? 0 : row.getStatus();
-                    if (status == STATUS_PENDING && row.getAssigneeId() == null) {
-                        if (activeProjectAndItem && Objects.equals(sort, firstIncompleteSort)) {
-                            totalUnclaimed++;
-                            if (row.getBaseTaskId() != null) {
-                                unclaimedByBaseTask.merge(row.getBaseTaskId(), 1, Integer::sum);
-                            }
-                        }
-                        continue;
-                    }
-                    if (status != STATUS_CLAIMED) {
-                        continue;
-                    }
+        for (int idx = 0; idx < stageSorts.size(); idx++) {
+            Integer sort = stageSorts.get(idx);
+            boolean isCurrentStage = activeProjectAndItem && Objects.equals(sort, firstIncompleteSort);
+            boolean unlocked = firstIncompleteSort == null || sort <= firstIncompleteSort;
+            LocalDateTime stageUnlockedAt = unlocked
+                    ? resolveStageUnlockedAt(idx, stageSorts, stages, now)
+                    : null;
 
-                    if (row.getBaseTaskId() != null) {
-                        inProgressByBaseTask.merge(row.getBaseTaskId(), 1, Integer::sum);
-                        if (row.getAssigneeId() != null) {
-                            holdingUsersByBaseTask
-                                    .computeIfAbsent(row.getBaseTaskId(), ignored -> new HashSet<>())
-                                    .add(row.getAssigneeId());
-                        }
-                    }
-
-                    if (row.getAssigneeId() == null) {
-                        continue;
-                    }
-                    MemberLiveAccumulator acc = memberLiveMap.computeIfAbsent(
-                            row.getAssigneeId(), ignored -> new MemberLiveAccumulator());
-                    if (row.getBaseTaskId() != null) {
-                        acc.activeBaseTaskIds.add(row.getBaseTaskId());
-                    }
-                    if (unlocked) {
-                        LocalDateTime lastRejected = latestRejectedAtByInstance.get(row.getInstanceId());
-                        LocalDateTime blockedSince = maxTime(stageUnlockedAt, row.getClaimedAt(), lastRejected);
-                        int staleDays = (int) (computeHours(blockedSince, now) / 24L);
-                        acc.recordSubmittable(staleDays);
-                        if (activeProjectAndItem && Objects.equals(sort, firstIncompleteSort) && staleDays >= 7) {
-                            totalStaleOver7Days++;
-                        }
-                    } else {
-                        acc.waitingCount++;
-                    }
-                }
+            for (ActiveFlowNodeRowBO row : stages.get(sort)) {
+                accumulateNode(acc, row, unlocked, isCurrentStage, stageUnlockedAt, latestRejectedAtByInstance, now);
             }
         }
+    }
 
-        Map<Long, MemberLiveStats> liveByUser = new HashMap<>(memberLiveMap.size());
-        memberLiveMap.forEach((userId, acc) -> liveByUser.put(userId, acc.toStats()));
-        return new FlowSnapshot(
-                totalUnclaimed,
-                totalStaleOver7Days,
-                unclaimedByBaseTask,
-                inProgressByBaseTask,
-                holdingUsersByBaseTask,
-                liveByUser);
+    private static void accumulateNode(
+            SnapshotAccumulator acc,
+            ActiveFlowNodeRowBO row,
+            boolean unlocked,
+            boolean isCurrentStage,
+            LocalDateTime stageUnlockedAt,
+            Map<Long, LocalDateTime> latestRejectedAtByInstance,
+            LocalDateTime now) {
+        int status = row.getStatus() == null ? 0 : row.getStatus();
+        if (status == STATUS_PENDING && row.getAssigneeId() == null) {
+            if (isCurrentStage) {
+                acc.recordUnclaimed(row.getBaseTaskId());
+            }
+            return;
+        }
+        if (status != STATUS_CLAIMED) {
+            return;
+        }
+
+        acc.recordBaseTaskInProgress(row.getBaseTaskId(), row.getAssigneeId());
+        if (row.getAssigneeId() == null) {
+            return;
+        }
+
+        MemberLiveAccumulator memberAcc = acc.memberLive(row.getAssigneeId(), row.getBaseTaskId());
+        if (!unlocked) {
+            memberAcc.waitingCount++;
+            return;
+        }
+
+        LocalDateTime lastRejected = latestRejectedAtByInstance.get(row.getInstanceId());
+        LocalDateTime blockedSince = maxTime(stageUnlockedAt, row.getClaimedAt(), lastRejected);
+        int staleDays = (int) (computeHours(blockedSince, now) / 24L);
+        memberAcc.recordSubmittable(staleDays);
+        if (isCurrentStage && staleDays >= 7) {
+            acc.totalStaleOver7Days++;
+        }
     }
 
     static Double computeMedianDurationDays(
@@ -156,7 +151,7 @@ final class OrgOverviewFlowAnalyzer {
         }
         Collections.sort(durations);
         int n = durations.size();
-        double median = (n % 2 == 1)
+        double median = (n % 2 != 0)
                 ? durations.get(n / 2)
                 : (durations.get(n / 2 - 1) + durations.get(n / 2)) / 2.0;
         return roundOneDecimal(median);
@@ -272,6 +267,55 @@ final class OrgOverviewFlowAnalyzer {
         return null;
     }
 
+    private static final class SnapshotAccumulator {
+        int totalUnclaimed;
+        int totalStaleOver7Days;
+        final Map<Long, Integer> unclaimedByBaseTask = new HashMap<>();
+        final Map<Long, Integer> inProgressByBaseTask = new HashMap<>();
+        final Map<Long, Set<Long>> holdingUsersByBaseTask = new HashMap<>();
+        final Map<Long, MemberLiveAccumulator> memberLiveMap = new HashMap<>();
+
+        void recordUnclaimed(Long baseTaskId) {
+            totalUnclaimed++;
+            if (baseTaskId != null) {
+                unclaimedByBaseTask.merge(baseTaskId, 1, Integer::sum);
+            }
+        }
+
+        void recordBaseTaskInProgress(Long baseTaskId, Long assigneeId) {
+            if (baseTaskId == null) {
+                return;
+            }
+            inProgressByBaseTask.merge(baseTaskId, 1, Integer::sum);
+            if (assigneeId != null) {
+                holdingUsersByBaseTask
+                        .computeIfAbsent(baseTaskId, ignored -> new HashSet<>())
+                        .add(assigneeId);
+            }
+        }
+
+        MemberLiveAccumulator memberLive(Long assigneeId, Long baseTaskId) {
+            MemberLiveAccumulator acc = memberLiveMap.computeIfAbsent(
+                    assigneeId, ignored -> new MemberLiveAccumulator());
+            if (baseTaskId != null) {
+                acc.activeBaseTaskIds.add(baseTaskId);
+            }
+            return acc;
+        }
+
+        FlowSnapshot toSnapshot() {
+            Map<Long, MemberLiveStats> liveByUser = new HashMap<>(memberLiveMap.size());
+            memberLiveMap.forEach((userId, acc) -> liveByUser.put(userId, acc.toStats()));
+            return new FlowSnapshot(
+                    totalUnclaimed,
+                    totalStaleOver7Days,
+                    unclaimedByBaseTask,
+                    inProgressByBaseTask,
+                    holdingUsersByBaseTask,
+                    liveByUser);
+        }
+    }
+
     private static final class MemberLiveAccumulator {
         int submittableCount;
         int waitingCount;
@@ -296,7 +340,6 @@ final class OrgOverviewFlowAnalyzer {
             Integer maxStaleDays,
             Set<Long> activeBaseTaskIds
     ) {
-        static final MemberLiveStats EMPTY = new MemberLiveStats(0, 0, null, Set.of());
     }
 
     record FlowSnapshot(
@@ -307,8 +350,5 @@ final class OrgOverviewFlowAnalyzer {
             Map<Long, Set<Long>> holdingUsersByBaseTask,
             Map<Long, MemberLiveStats> memberLiveByUser
     ) {
-        static FlowSnapshot empty() {
-            return new FlowSnapshot(0, 0, Map.of(), Map.of(), Map.of(), Map.of());
-        }
     }
 }
