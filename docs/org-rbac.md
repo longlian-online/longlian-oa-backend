@@ -84,7 +84,7 @@ sequenceDiagram
 
 | 模块 | 类 | 职责 |
 | --- | --- | --- |
-| 权限枚举 | `common/enumeration/OrgPermission` | 维护全部 15 项组织管理权限编码、名称、分组与说明 |
+| 权限枚举 | `common/enumeration/OrgPermission` | 维护全部 16 项组织管理权限编码、名称、分组与说明 |
 | 注解与拦截 | `common/annotation/RequireOrgPermission`<br>`common/annotation/RequireOrgOwner`<br>`common/interceptor/OrganizationScopeInterceptor` | 声明接口权限要求并在请求进入 Controller 前统一校验 |
 | 组织角色 | `controller/orgadmin/OrgRoleController`<br>`service/rbac/OrgRoleService`<br>`mapper/OrgRoleMapper`<br>`mapper/OrgRolePermissionMapper` | 组织所有者查询权限目录、维护自定义角色与权限绑定、建组默认角色初始化 |
 | 权限解析与授权 | `service/rbac/OrgRbacService`<br>`mapper/OrgMemberRoleMapper` | 解析成员有效权限、校验单/多权限、按权限反查启用成员、覆盖写成员角色绑定 |
@@ -94,7 +94,7 @@ sequenceDiagram
 
 ## 四、内置权限目录与业务联动
 
-`OrgPermission` 枚举内置 15 个权限码（14 个组织管理端页面 + 1 个跨企划代管权限）；存量环境通过 `db/data-migrations/org_rbac_backfill.sql` 与后续权限补绑迁移脚本为既有组织默认角色「组织管理员」绑定内置权限并将存量 `ORG_ADMIN` 成员迁移至 `org_member_role`：
+`OrgPermission` 枚举内置 16 个权限码（15 个组织管理端页面 + 1 个跨企划代管权限）；存量环境通过 `db/data-migrations/org_rbac_backfill.sql` 与后续权限补绑迁移脚本为既有组织默认角色「组织管理员」绑定内置权限并将存量 `ORG_ADMIN` 成员迁移至 `org_member_role`：
 
 | 分组 | 枚举常量 | 权限编码 | 名称 | 对应接口 / 业务作用域 |
 | --- | --- | --- | --- | --- |
@@ -105,6 +105,7 @@ sequenceDiagram
 | 内容与配置 | `PRESET_FIELDS` | `org:preset-fields` | 表单字段管理 | `orgadmin/OrganizationPresetFieldController`（`/orgadmin/preset-fields/**`） |
 | 内容与配置 | `SITES` | `org:sites` | 站点导航管理 | `orgadmin/OrganizationSiteController`（`/orgadmin/sites/**`） |
 | 成员与审核 | `MEMBERS` | `org:members` | 成员管理 | `orgadmin/OrganizationMemberController`（成员列表、提交统计、已接取任务、启停） |
+| 成员与审核 | `OVERVIEW` | `org:overview` | 协作概况 | `orgadmin/OrgOverviewController`（`/orgadmin/overview/**`），并放行查看成员已接取任务 |
 | 成员与审核 | `INVITES` | `org:invites` | 邀请码管理 | `orgadmin/OrganizationMemberController`（邀请码查询、生成、吊销） |
 | 成员与审核 | `APPLICATIONS` | `org:applications` | 入组申请审核 | `orgadmin/OrganizationMemberController`（入组申请列表、审核） |
 | 成员与审核 | `DELETION_REQUESTS` | `org:deletion-requests` | 删除请求审核 | `orgadmin/DeletionRequestController`（`/orgadmin/deletion-requests/**`） |

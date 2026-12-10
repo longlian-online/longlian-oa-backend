@@ -1,6 +1,7 @@
 package online.longlian.app.controller.app;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -29,15 +31,21 @@ import java.util.List;
 public class MemberController {
     private final OrganizationMembershipService organizationMembershipService;
 
-    @Operation(summary = "查询当前组织组员", description = "返回当前组织全部启用组员，按昵称、用户 ID 排序")
+    @Operation(
+            summary = "查询当前组织组员",
+            description = "返回当前组织全部启用组员；传入 projectId 时将已加入该企划的成员排在前列并标注 projectMember"
+    )
     @GetMapping("")
     @ResponseMessage("查询成功")
     public List<MemberOptionVO> listMembers(
-            @UserSession(OrganizationDeclaration.REQUIRED) SessionContext sessionContext) {
-        return organizationMembershipService.listEnabledMembers(sessionContext.orgId()).stream()
+            @UserSession(OrganizationDeclaration.REQUIRED) SessionContext sessionContext,
+            @Parameter(description = "企划ID，传入时优先展示已加入该企划的成员")
+            @RequestParam(required = false) Long projectId) {
+        return organizationMembershipService.listEnabledMembers(sessionContext.orgId(), projectId).stream()
                 .map(member -> MemberOptionVO.builder()
                         .userId(member.userId())
                         .nickname(member.nickname())
+                        .projectMember(member.projectMember())
                         .build())
                 .toList();
     }
