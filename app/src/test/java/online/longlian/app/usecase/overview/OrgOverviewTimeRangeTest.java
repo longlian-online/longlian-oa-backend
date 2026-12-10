@@ -119,6 +119,30 @@ class OrgOverviewTimeRangeTest {
         assertThat(multiYearTrend.get(8).label()).isEqualTo("26/6月");
     }
 
+    @Test
+    void shouldHandle90DayTailClampingAndIgnoreOutOfRangeOrNullTimestamps() {
+        OrgOverviewTimeRange range90 = OrgOverviewTimeRange.resolve(TODAY.minusDays(88), TODAY, TODAY); // 89 days
+        CompletedTaskRowBO inRange = completedTask(1L, LocalDateTime.of(2026, 6, 10, 10, 0));
+        CompletedTaskRowBO outOfRange = completedTask(2L, LocalDateTime.of(2025, 1, 1, 10, 0));
+        CompletedTaskRowBO nullTime = new CompletedTaskRowBO(3L, 1L, 10L, 100L, "翻译", 1, 5L, null, null, null);
+
+        ItemPeriodRowBO notCompleted = new ItemPeriodRowBO(1L, 10L, 1,
+                LocalDateTime.of(2026, 6, 1, 9, 0), LocalDateTime.of(2026, 6, 2, 9, 0));
+        ItemPeriodRowBO completedOutOfRange = new ItemPeriodRowBO(2L, 10L, 2,
+                LocalDateTime.of(2025, 1, 1, 9, 0), LocalDateTime.of(2025, 1, 5, 9, 0));
+        ItemPeriodRowBO nullItem = new ItemPeriodRowBO(3L, 10L, 2, null, null);
+
+        List<TrendPointResultBO> trend = range90.buildTrend(
+                List.of(inRange, outOfRange, nullTime),
+                List.of(notCompleted, completedOutOfRange, nullItem),
+                TODAY);
+        assertThat(trend).hasSize(6);
+        assertThat(trend.get(trend.size() - 1).endDate()).isEqualTo(TODAY);
+        assertThat(trend.stream().mapToInt(TrendPointResultBO::completedTaskCount).sum()).isEqualTo(1);
+        assertThat(trend.stream().mapToInt(TrendPointResultBO::createdItemCount).sum()).isEqualTo(1);
+        assertThat(trend.stream().mapToInt(TrendPointResultBO::completedItemCount).sum()).isEqualTo(0);
+    }
+
     private static CompletedTaskRowBO completedTask(Long id, LocalDateTime completedAt) {
         return new CompletedTaskRowBO(id, 1L, 10L, 100L, "翻译", 1, 5L,
                 completedAt.minusHours(2), completedAt, completedAt.minusHours(3));

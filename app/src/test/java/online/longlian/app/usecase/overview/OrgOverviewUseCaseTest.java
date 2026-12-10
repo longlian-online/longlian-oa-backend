@@ -18,6 +18,7 @@ import online.longlian.app.pojo.bo.orgadmin.overview.OrgOverviewBOs.OptionRowBO;
 import online.longlian.app.pojo.bo.orgadmin.overview.OrgOverviewBOs.OverviewQueryBO;
 import online.longlian.app.pojo.bo.orgadmin.overview.OrgOverviewBOs.SummaryResultBO;
 import online.longlian.app.pojo.bo.orgadmin.overview.OrgOverviewBOs.UserFixedCountRowBO;
+import online.longlian.app.pojo.bo.project.workshop.blocker.TaskInstanceLatestRejectionBO;
 import online.longlian.app.service.user.UserSummaryResolver;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -172,5 +173,70 @@ class OrgOverviewUseCaseTest {
         assertThat(waitingOnly.list().get(0).userId()).isEqualTo(102L);
         assertThat(waitingOnly.list().get(0).taskBreakdown()).hasSize(1);
         assertThat(waitingOnly.list().get(0).taskBreakdown().get(0).count()).isEqualTo(2);
+
+        // Sort by STALE_DESC, RECENT_DESC, default(null) + username keyword match + no match + null page
+        MemberPageResultBO byStale = useCase.listMembers(new MemberListQueryBO(
+                10L, null, null, null, null, null, "alice",
+                OrgOverviewMemberSortBy.STALE_DESC, null));
+        assertThat(byStale.list()).extracting(r -> r.userId()).containsExactly(101L);
+
+        MemberPageResultBO byRecent = useCase.listMembers(new MemberListQueryBO(
+                10L, null, null, null, null, OrgOverviewMemberLoadState.ALL, null,
+                OrgOverviewMemberSortBy.RECENT_DESC, new PageParamsBO(0, 0)));
+        assertThat(byRecent.list()).extracting(r -> r.userId()).containsExactly(101L, 102L, 103L);
+
+        MemberPageResultBO noMatch = useCase.listMembers(new MemberListQueryBO(
+                10L, null, null, null, null, OrgOverviewMemberLoadState.IDLE, "nobody",
+                null, new PageParamsBO(1, 10)));
+        assertThat(noMatch.total()).isZero();
+        assertThat(noMatch.list()).isEmpty();
+    }
+
+    @Test
+    void shouldHandleEmptyOrgAndRejectionMergeGracefully() {
+        when(orgOverviewMapper.selectItemsInPeriod(eq(10L), eq(null), any(), any())).thenReturn(null);
+        when(orgOverviewMapper.selectCompletedTasksInPeriod(eq(10L), eq(null), any(), any())).thenReturn(List.of());
+        when(orgOverviewMapper.selectEnabledOrgMembers(10L)).thenReturn(List.of());
+        when(orgOverviewMapper.selectOrgProjectTypeOptions(10L)).thenReturn(List.of());
+        when(orgOverviewMapper.selectActiveFlowNodes(10L, null)).thenReturn(List.of());
+
+        SummaryResultBO emptySummary = useCase.getSummary(new OverviewQueryBO(10L, null, null, null));
+        assertThat(emptySummary.avgItemCompletionDays()).isNull();
+        assertThat(emptySummary.firstPassRate()).isNull();
+        assertThat(emptySummary.enabledMemberCount()).isZero();
+
+        when(orgOverviewMapper.selectEnabledBaseTasks(10L)).thenReturn(List.of());
+        assertThat(useCase.listBaseTasks(new OverviewQueryBO(10L, null, null, null))).isEmpty();
+
+        MemberPageResultBO emptyMembers = useCase.listMembers(new MemberListQueryBO(
+                10L, null, null, null, null, null, null, null, null));
+        assertThat(emptyMembers.total()).isZero();
+        assertThat(emptyMembers.list()).isEmpty();
+
+        // Missing userSummary skipped & duplicate rejection timestamps merged keeping latest
+        when(orgOverviewMapper.selectEnabledOrgMembers(10L)).thenReturn(List.of(
+                new EnabledMemberRowBO(1L, 101L, NOW),
+                new EnabledMemberRowBO(2L, 102L, null)));
+        when(userSummaryResolver.resolveByIds(List.of(101L, 102L))).thenReturn(Map.of(
+                101L, new UserSummaryBO(101L, "alice", "小爱", "a@e.com", null, null)));
+        when(orgOverviewMapper.selectCompletedTasksInPeriod(eq(10L), eq(null), any(), any())).thenReturn(List.of(
+                new CompletedTaskRowBO(1L, 1L, 100L, null, "未知", 1, 101L, NOW.minusDays(2), NOW, NOW.minusDays(3))));
+        when(orgOverviewMapper.selectActiveFlowNodes(10L, null)).thenReturn(List.of(
+                new ActiveFlowNodeRowBO(41L, 10L, 100L, 1L, 20L, 1, 2, 1, 1, 101L, NOW.minusDays(9), null, NOW.minusDays(10), NOW.minusDays(9))));
+        TaskInstanceLatestRejectionBO r1 = new TaskInstanceLatestRejectionBO();
+        r1.setTaskInstanceId(41L);
+        r1.setLatestRejectedAt(NOW.minusDays(5));
+        TaskInstanceLatestRejectionBO r2 = new TaskInstanceLatestRejectionBO();
+        r2.setTaskInstanceId(41L);
+        r2.setLatestRejectedAt(NOW.minusDays(1));
+        TaskInstanceLatestRejectionBO rNull = new TaskInstanceLatestRejectionBO();
+        when(taskInstanceMapper.selectLatestRejectedAtByInstanceIds(List.of(41L))).thenReturn(List.of(r1, r2, rNull));
+        when(orgOverviewMapper.selectFixedAssignmentCountsByUser(10L, null)).thenReturn(List.of());
+
+        MemberPageResultBO merged = useCase.listMembers(new MemberListQueryBO(
+                10L, null, null, null, null, OrgOverviewMemberLoadState.ALL, null,
+                OrgOverviewMemberSortBy.SUBMITTABLE_DESC, new PageParamsBO(1, 20)));
+        assertThat(merged.total()).isEqualTo(1L);
+        assertThat(merged.list().get(0).maxStaleDays()).isEqualTo(1);
     }
 }

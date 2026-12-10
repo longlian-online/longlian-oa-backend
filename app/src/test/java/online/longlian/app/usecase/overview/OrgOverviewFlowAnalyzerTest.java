@@ -104,6 +104,58 @@ class OrgOverviewFlowAnalyzerTest {
 
         assertThat(OrgOverviewFlowAnalyzer.computeFirstPassRate(tasks, Set.of(2L))).isEqualTo(67);
         assertThat(OrgOverviewFlowAnalyzer.computeFirstPassRate(List.of(), Set.of())).isNull();
+        assertThat(OrgOverviewFlowAnalyzer.computeFirstPassRate(null, Set.of())).isNull();
+    }
+
+    @Test
+    void shouldHandleEmptyAndEdgeCaseFlowSnapshotsAndDurations() {
+        assertThat(OrgOverviewFlowAnalyzer.analyzeActiveFlows(null, Map.of(), NOW))
+                .isSameAs(OrgOverviewFlowAnalyzer.EMPTY_SNAPSHOT);
+        assertThat(OrgOverviewFlowAnalyzer.analyzeActiveFlows(List.of(), Map.of(), NOW))
+                .isSameAs(OrgOverviewFlowAnalyzer.EMPTY_SNAPSHOT);
+
+        // Item 10: completed stage 1 only (all done -> firstIncompleteSort == null), stage 2 claimed without assignee
+        // Item 11: inactive project (projectStatus=2) with unclaimed pending node & claimed node without baseTaskId & future claimedAt
+        ActiveFlowNodeRowBO allDone = new ActiveFlowNodeRowBO(
+                10L, 10L, 100L, 10L, 20L, null, 3, 1, 1, 101L, NOW.minusDays(2), NOW.minusDays(1), null, null);
+        ActiveFlowNodeRowBO inactivePending = new ActiveFlowNodeRowBO(
+                11L, 11L, 100L, 11L, null, 1, 1, 2, 1, null, null, null, NOW.minusDays(2), null);
+        ActiveFlowNodeRowBO pendingWithAssignee = new ActiveFlowNodeRowBO(
+                12L, 11L, 100L, 12L, 20L, 1, 1, 1, 2, 101L, null, null, NOW.minusDays(2), null);
+        ActiveFlowNodeRowBO claimedNoAssignee = new ActiveFlowNodeRowBO(
+                13L, 11L, 100L, 13L, null, 1, 2, 1, 1, null, null, null, null, null);
+        ActiveFlowNodeRowBO claimedFuture = new ActiveFlowNodeRowBO(
+                14L, 11L, 100L, 14L, null, 1, 2, 1, 1, 105L, NOW.plusHours(3), null, null, null);
+        ActiveFlowNodeRowBO unknownStatus = new ActiveFlowNodeRowBO(
+                15L, 11L, 100L, 15L, 20L, 1, null, 1, 1, null, null, null, null, null);
+
+        FlowSnapshot snap = OrgOverviewFlowAnalyzer.analyzeActiveFlows(
+                List.of(allDone, inactivePending, pendingWithAssignee, claimedNoAssignee, claimedFuture, unknownStatus),
+                Map.of(),
+                NOW);
+        assertThat(snap.totalUnclaimed()).isEqualTo(0);
+        assertThat(snap.memberLiveByUser().get(105L).maxStaleDays()).isEqualTo(0);
+
+        // Stage completed times indexing: null/empty and merge keeping max timestamp
+        assertThat(OrgOverviewFlowAnalyzer.indexStageCompletedTimes(null)).isEmpty();
+        assertThat(OrgOverviewFlowAnalyzer.indexStageCompletedTimes(List.of())).isEmpty();
+        Map<Long, TreeMap<Integer, LocalDateTime>> indexed = OrgOverviewFlowAnalyzer.indexStageCompletedTimes(List.of(
+                new ItemStageCompletedTimeBO(null, 1, NOW),
+                new ItemStageCompletedTimeBO(1L, null, NOW),
+                new ItemStageCompletedTimeBO(1L, 1, null),
+                new ItemStageCompletedTimeBO(1L, 1, NOW.minusDays(3)),
+                new ItemStageCompletedTimeBO(1L, 1, NOW.minusDays(1)),
+                new ItemStageCompletedTimeBO(1L, 1, NOW.minusDays(2))));
+        assertThat(indexed.get(1L).get(1)).isEqualTo(NOW.minusDays(1));
+
+        // Median duration edge cases: null completedAt, fallback to createdAt, effectiveStart after completedAt
+        CompletedTaskRowBO nullCompleted = new CompletedTaskRowBO(1L, 1L, 10L, 20L, "翻译", 1, 101L, NOW, null, NOW);
+        CompletedTaskRowBO fallbackCreated = new CompletedTaskRowBO(2L, 99L, 10L, 20L, "翻译", null, 101L, null, NOW, NOW.minusDays(2));
+        CompletedTaskRowBO startAfterEnd = new CompletedTaskRowBO(3L, 99L, 10L, 20L, "翻译", 1, 101L, NOW.plusDays(1), NOW, null);
+        assertThat(OrgOverviewFlowAnalyzer.computeMedianDurationDays(null, indexed)).isNull();
+        assertThat(OrgOverviewFlowAnalyzer.computeMedianDurationDays(List.of(nullCompleted), indexed)).isNull();
+        assertThat(OrgOverviewFlowAnalyzer.computeMedianDurationDays(List.of(nullCompleted, fallbackCreated, startAfterEnd), indexed))
+                .isEqualTo(1.0);
     }
 
     private static ActiveFlowNodeRowBO node(
