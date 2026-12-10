@@ -69,7 +69,6 @@ public class OrgOverviewController {
                 .days(bo.days())
                 .completedItemCount(bo.completedItemCount())
                 .createdItemCount(bo.createdItemCount())
-                .avgItemCompletionDays(bo.avgItemCompletionDays())
                 .completedTaskCount(bo.completedTaskCount())
                 .touchedProjectCount(bo.touchedProjectCount())
                 .firstPassRate(bo.firstPassRate())
@@ -97,8 +96,8 @@ public class OrgOverviewController {
     }
 
     @Operation(
-            summary = "查询组织各环节（任务定义）供需与用时",
-            description = "返回启用任务定义的当前待接取与在手快照、本期参与人数、完成数、中位用时（扣除等前置时间）与一次完成比例"
+            summary = "查询组织各环节（任务定义）供需情况",
+            description = "返回启用任务定义的当前待接取与进行中快照、本期参与人数、完成数与一次完成比例"
     )
     @GetMapping("/base-tasks")
     @ResponseMessage("查询成功")
@@ -122,7 +121,6 @@ public class OrgOverviewController {
                         .activeMemberCount(bo.activeMemberCount())
                         .holdingMemberCount(bo.holdingMemberCount())
                         .completedCount(bo.completedCount())
-                        .medianDurationDays(bo.medianDurationDays())
                         .firstPassRate(bo.firstPassRate())
                         .singleContributor(bo.singleContributor())
                         .build())

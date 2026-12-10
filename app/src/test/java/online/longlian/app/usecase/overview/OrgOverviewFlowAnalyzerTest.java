@@ -2,7 +2,6 @@ package online.longlian.app.usecase.overview;
 
 import online.longlian.app.pojo.bo.orgadmin.overview.OrgOverviewBOs.ActiveFlowNodeRowBO;
 import online.longlian.app.pojo.bo.orgadmin.overview.OrgOverviewBOs.CompletedTaskRowBO;
-import online.longlian.app.pojo.bo.orgadmin.overview.OrgOverviewBOs.ItemStageCompletedTimeBO;
 import online.longlian.app.usecase.overview.OrgOverviewFlowAnalyzer.FlowSnapshot;
 import online.longlian.app.usecase.overview.OrgOverviewFlowAnalyzer.MemberLiveStats;
 import org.junit.jupiter.api.Test;
@@ -11,7 +10,6 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -71,31 +69,6 @@ class OrgOverviewFlowAnalyzerTest {
     }
 
     @Test
-    void shouldExcludePredecessorWaitTimeFromMedianDuration() {
-        Map<Long, TreeMap<Integer, LocalDateTime>> stageCompleted = OrgOverviewFlowAnalyzer.indexStageCompletedTimes(List.of(
-                new ItemStageCompletedTimeBO(1L, 1, NOW.minusDays(2)),
-                new ItemStageCompletedTimeBO(2L, 1, NOW.minusDays(1))));
-
-        // Task 1: claimed 10d ago, stage 1 finished 2d ago, completed now -> effective duration = 2.0d
-        CompletedTaskRowBO t1 = new CompletedTaskRowBO(11L, 1L, 100L, 20L, "校对", 2, 101L,
-                NOW.minusDays(10), NOW, NOW.minusDays(11));
-        // Task 2: claimed 12h ago (after stage 1 finished 1d ago), completed now -> effective duration = 0.5d
-        CompletedTaskRowBO t2 = new CompletedTaskRowBO(12L, 2L, 100L, 20L, "校对", 2, 102L,
-                NOW.minusHours(12), NOW, NOW.minusDays(5));
-        // Task 3: stage 1 task, claimed 3d ago, completed now -> effective duration = 3.0d
-        CompletedTaskRowBO t3 = new CompletedTaskRowBO(13L, 3L, 100L, 20L, "校对", 1, 103L,
-                NOW.minusDays(3), NOW, NOW.minusDays(4));
-
-        // Sorted: [0.5, 2.0, 3.0] -> median = 2.0
-        assertThat(OrgOverviewFlowAnalyzer.computeMedianDurationDays(List.of(t1, t2, t3), stageCompleted))
-                .isEqualTo(2.0);
-        // Even count: [0.5, 2.0] -> median = 1.3 (1.25 rounded to 1 decimal)
-        assertThat(OrgOverviewFlowAnalyzer.computeMedianDurationDays(List.of(t1, t2), stageCompleted))
-                .isEqualTo(1.3);
-        assertThat(OrgOverviewFlowAnalyzer.computeMedianDurationDays(List.of(), stageCompleted)).isNull();
-    }
-
-    @Test
     void shouldComputeFirstPassRate() {
         List<CompletedTaskRowBO> tasks = List.of(
                 new CompletedTaskRowBO(1L, 1L, 10L, 20L, "翻译", 1, 101L, NOW.minusDays(2), NOW, NOW.minusDays(3)),
@@ -108,7 +81,7 @@ class OrgOverviewFlowAnalyzerTest {
     }
 
     @Test
-    void shouldHandleEmptyAndEdgeCaseFlowSnapshotsAndDurations() {
+    void shouldHandleEmptyAndEdgeCaseFlowSnapshots() {
         assertThat(OrgOverviewFlowAnalyzer.analyzeActiveFlows(null, Map.of(), NOW))
                 .isSameAs(OrgOverviewFlowAnalyzer.EMPTY_SNAPSHOT);
         assertThat(OrgOverviewFlowAnalyzer.analyzeActiveFlows(List.of(), Map.of(), NOW))
@@ -135,27 +108,6 @@ class OrgOverviewFlowAnalyzerTest {
                 NOW);
         assertThat(snap.totalUnclaimed()).isEqualTo(0);
         assertThat(snap.memberLiveByUser().get(105L).maxStaleDays()).isEqualTo(0);
-
-        // Stage completed times indexing: null/empty and merge keeping max timestamp
-        assertThat(OrgOverviewFlowAnalyzer.indexStageCompletedTimes(null)).isEmpty();
-        assertThat(OrgOverviewFlowAnalyzer.indexStageCompletedTimes(List.of())).isEmpty();
-        Map<Long, TreeMap<Integer, LocalDateTime>> indexed = OrgOverviewFlowAnalyzer.indexStageCompletedTimes(List.of(
-                new ItemStageCompletedTimeBO(null, 1, NOW),
-                new ItemStageCompletedTimeBO(1L, null, NOW),
-                new ItemStageCompletedTimeBO(1L, 1, null),
-                new ItemStageCompletedTimeBO(1L, 1, NOW.minusDays(3)),
-                new ItemStageCompletedTimeBO(1L, 1, NOW.minusDays(1)),
-                new ItemStageCompletedTimeBO(1L, 1, NOW.minusDays(2))));
-        assertThat(indexed.get(1L).get(1)).isEqualTo(NOW.minusDays(1));
-
-        // Median duration edge cases: null completedAt, fallback to createdAt, effectiveStart after completedAt
-        CompletedTaskRowBO nullCompleted = new CompletedTaskRowBO(1L, 1L, 10L, 20L, "翻译", 1, 101L, NOW, null, NOW);
-        CompletedTaskRowBO fallbackCreated = new CompletedTaskRowBO(2L, 99L, 10L, 20L, "翻译", null, 101L, null, NOW, NOW.minusDays(2));
-        CompletedTaskRowBO startAfterEnd = new CompletedTaskRowBO(3L, 99L, 10L, 20L, "翻译", 1, 101L, NOW.plusDays(1), NOW, null);
-        assertThat(OrgOverviewFlowAnalyzer.computeMedianDurationDays(null, indexed)).isNull();
-        assertThat(OrgOverviewFlowAnalyzer.computeMedianDurationDays(List.of(nullCompleted), indexed)).isNull();
-        assertThat(OrgOverviewFlowAnalyzer.computeMedianDurationDays(List.of(nullCompleted, fallbackCreated, startAfterEnd), indexed))
-                .isEqualTo(1.0);
     }
 
     private static ActiveFlowNodeRowBO node(

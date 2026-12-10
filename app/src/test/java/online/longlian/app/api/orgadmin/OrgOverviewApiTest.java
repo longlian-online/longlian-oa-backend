@@ -16,7 +16,6 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasSize;
-import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 
 @DisplayName("组织管理端协作概况 API 测试")
@@ -60,7 +59,6 @@ class OrgOverviewApiTest extends BaseApiTest {
                 .body("data.days", equalTo(30))
                 .body("data.createdItemCount", equalTo(2))
                 .body("data.completedItemCount", equalTo(1))
-                .body("data.avgItemCompletionDays", notNullValue())
                 .body("data.completedTaskCount", equalTo(2))
                 .body("data.touchedProjectCount", equalTo(1))
                 .body("data.firstPassRate", equalTo(50))
@@ -86,7 +84,7 @@ class OrgOverviewApiTest extends BaseApiTest {
                 .body("data.completedTaskCount", equalTo(0))
                 .body("data.unclaimedSlotCount", equalTo(0));
 
-        // 4. 各环节情况接口（校验中位耗时剔除了前置等待时间、一次完成率、仅 1 人标记）
+        // 4. 各环节情况接口（校验一次完成率与仅 1 人标记）
         assertSuccess(authRequest(token, 10L)
                 .queryParam("startDate", start.toString())
                 .queryParam("endDate", today.toString())
@@ -99,7 +97,6 @@ class OrgOverviewApiTest extends BaseApiTest {
                 .body("data[0].activeMemberCount", equalTo(1))
                 .body("data[0].holdingMemberCount", equalTo(1))
                 .body("data[0].completedCount", equalTo(1))
-                .body("data[0].medianDurationDays", equalTo(1.0f))
                 .body("data[0].firstPassRate", equalTo(100))
                 .body("data[0].singleContributor", equalTo(true))
                 .body("data[1].baseTaskId", equalTo("102"))
@@ -107,7 +104,6 @@ class OrgOverviewApiTest extends BaseApiTest {
                 .body("data[1].unclaimedCount", equalTo(0))
                 .body("data[1].inProgressCount", equalTo(1))
                 .body("data[1].completedCount", equalTo(1))
-                .body("data[1].medianDurationDays", equalTo(2.0f))
                 .body("data[1].firstPassRate", equalTo(0))
                 .body("data[1].singleContributor", equalTo(true));
 

@@ -2,12 +2,10 @@ package online.longlian.app.usecase.overview;
 
 import online.longlian.app.pojo.bo.orgadmin.overview.OrgOverviewBOs.ActiveFlowNodeRowBO;
 import online.longlian.app.pojo.bo.orgadmin.overview.OrgOverviewBOs.CompletedTaskRowBO;
-import online.longlian.app.pojo.bo.orgadmin.overview.OrgOverviewBOs.ItemStageCompletedTimeBO;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -19,7 +17,7 @@ import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 /**
- * 协作概况纯计算分析器：统一执行阶段解锁推导、停留时长、工种 P50 耗时与一次完成率计算。
+ * 协作概况纯计算分析器：统一执行阶段解锁推导、停留时长与一次完成率计算。
  * 阶段解锁与停留起算点口径与 {@code WorkshopBlockerAssembler} / {@code ClaimedTaskLoadService} 保持一致。
  */
 final class OrgOverviewFlowAnalyzer {
@@ -122,58 +120,6 @@ final class OrgOverviewFlowAnalyzer {
         }
     }
 
-    static Double computeMedianDurationDays(
-            List<CompletedTaskRowBO> tasks,
-            Map<Long, TreeMap<Integer, LocalDateTime>> stageCompletedByItem) {
-        if (tasks == null || tasks.isEmpty()) {
-            return null;
-        }
-        List<Double> durations = new ArrayList<>(tasks.size());
-        for (CompletedTaskRowBO task : tasks) {
-            if (task.getCompletedAt() == null) {
-                continue;
-            }
-            LocalDateTime prevStageDone = resolvePreviousStageCompletedAt(
-                    stageCompletedByItem.get(task.getItemId()), task.getStageSort());
-            LocalDateTime effectiveStart = maxTime(task.getClaimedAt(), prevStageDone);
-            if (effectiveStart == null) {
-                effectiveStart = task.getCreatedAt();
-            }
-            if (effectiveStart == null || effectiveStart.isAfter(task.getCompletedAt())) {
-                durations.add(0.0);
-            } else {
-                long minutes = Duration.between(effectiveStart, task.getCompletedAt()).toMinutes();
-                durations.add(minutes / (24.0 * 60.0));
-            }
-        }
-        if (durations.isEmpty()) {
-            return null;
-        }
-        Collections.sort(durations);
-        int n = durations.size();
-        double median = (n % 2 != 0)
-                ? durations.get(n / 2)
-                : (durations.get(n / 2 - 1) + durations.get(n / 2)) / 2.0;
-        return roundOneDecimal(median);
-    }
-
-    static Map<Long, TreeMap<Integer, LocalDateTime>> indexStageCompletedTimes(
-            List<ItemStageCompletedTimeBO> rows) {
-        if (rows == null || rows.isEmpty()) {
-            return Collections.emptyMap();
-        }
-        Map<Long, TreeMap<Integer, LocalDateTime>> map = new HashMap<>();
-        for (ItemStageCompletedTimeBO row : rows) {
-            if (row.getItemId() == null || row.getStageSort() == null || row.getMaxCompletedAt() == null) {
-                continue;
-            }
-            map.computeIfAbsent(row.getItemId(), ignored -> new TreeMap<>())
-                    .merge(row.getStageSort(), row.getMaxCompletedAt(),
-                            (a, b) -> a.isAfter(b) ? a : b);
-        }
-        return map;
-    }
-
     static Integer computeFirstPassRate(List<CompletedTaskRowBO> tasks, Set<Long> rejectedInstanceIds) {
         if (tasks == null || tasks.isEmpty()) {
             return null;
@@ -185,25 +131,6 @@ final class OrgOverviewFlowAnalyzer {
             }
         }
         return (int) Math.round(firstPass * 100.0 / tasks.size());
-    }
-
-    static double roundOneDecimal(double value) {
-        return Math.round(value * 10.0) / 10.0;
-    }
-
-    private static LocalDateTime resolvePreviousStageCompletedAt(
-            TreeMap<Integer, LocalDateTime> stageTimes,
-            Integer currentSort) {
-        if (stageTimes == null || currentSort == null) {
-            return null;
-        }
-        LocalDateTime maxPrev = null;
-        for (Map.Entry<Integer, LocalDateTime> entry : stageTimes.headMap(currentSort, false).entrySet()) {
-            if (maxPrev == null || entry.getValue().isAfter(maxPrev)) {
-                maxPrev = entry.getValue();
-            }
-        }
-        return maxPrev;
     }
 
     private static Integer findFirstIncompleteStage(TreeMap<Integer, List<ActiveFlowNodeRowBO>> stages) {

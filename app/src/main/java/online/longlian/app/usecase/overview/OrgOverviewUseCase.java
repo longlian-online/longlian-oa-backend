@@ -31,7 +31,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.time.Clock;
-import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -44,7 +43,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 /**
@@ -78,22 +76,14 @@ public class OrgOverviewUseCase {
 
         int createdItemCount = 0;
         int completedItemCount = 0;
-        double completedItemTotalDays = 0.0;
         for (ItemPeriodRowBO item : items) {
             if (range.isInRange(item.getCreatedAt())) {
                 createdItemCount++;
             }
             if (Integer.valueOf(2).equals(item.getStatus()) && range.isInRange(item.getCompletedAt())) {
                 completedItemCount++;
-                if (item.getCreatedAt() != null && !item.getCreatedAt().isAfter(item.getCompletedAt())) {
-                    completedItemTotalDays += Duration.between(item.getCreatedAt(), item.getCompletedAt()).toMinutes()
-                            / (24.0 * 60.0);
-                }
             }
         }
-        Double avgItemCompletionDays = completedItemCount == 0
-                ? null
-                : OrgOverviewFlowAnalyzer.roundOneDecimal(completedItemTotalDays / completedItemCount);
 
         int touchedProjectCount = (int) completedTasks.stream()
                 .map(CompletedTaskRowBO::getProjectId)
@@ -120,7 +110,6 @@ public class OrgOverviewUseCase {
                 range.days(),
                 completedItemCount,
                 createdItemCount,
-                avgItemCompletionDays,
                 completedTasks.size(),
                 touchedProjectCount,
                 firstPassRate,
@@ -145,7 +134,6 @@ public class OrgOverviewUseCase {
         List<CompletedTaskRowBO> completedTasks = safeList(orgOverviewMapper.selectCompletedTasksInPeriod(
                 query.orgId(), query.typeId(), range.startDateTime(), range.endExclusive()));
         Set<Long> rejectedIds = loadRejectedInstanceIds(completedTasks);
-        Map<Long, TreeMap<Integer, LocalDateTime>> stageCompletedByItem = loadStageCompletedTimes(completedTasks);
         FlowSnapshot snapshot = loadActiveFlowSnapshot(query.orgId(), query.typeId(), now);
 
         Map<Long, List<CompletedTaskRowBO>> completedByBaseTask = completedTasks.stream()
@@ -163,7 +151,6 @@ public class OrgOverviewUseCase {
                     .filter(Objects::nonNull)
                     .distinct()
                     .count();
-            Double medianDays = OrgOverviewFlowAnalyzer.computeMedianDurationDays(btCompleted, stageCompletedByItem);
             Integer firstPassRate = OrgOverviewFlowAnalyzer.computeFirstPassRate(btCompleted, rejectedIds);
             boolean singleContributor = activeMembers == 1;
 
@@ -176,7 +163,6 @@ public class OrgOverviewUseCase {
                     activeMembers,
                     holdingMembers,
                     btCompleted.size(),
-                    medianDays,
                     firstPassRate,
                     singleContributor));
         }
@@ -315,20 +301,6 @@ public class OrgOverviewUseCase {
             return Set.of();
         }
         return Set.copyOf(safeList(orgOverviewMapper.selectRejectedInstanceIds(ids)));
-    }
-
-    private Map<Long, TreeMap<Integer, LocalDateTime>> loadStageCompletedTimes(
-            List<CompletedTaskRowBO> completedTasks) {
-        List<Long> itemIds = completedTasks.stream()
-                .map(CompletedTaskRowBO::getItemId)
-                .filter(Objects::nonNull)
-                .distinct()
-                .toList();
-        if (itemIds.isEmpty()) {
-            return Collections.emptyMap();
-        }
-        return OrgOverviewFlowAnalyzer.indexStageCompletedTimes(
-                safeList(orgOverviewMapper.selectItemStageCompletedTimes(itemIds)));
     }
 
     private static OrgOverviewMemberLoadState classifyLoadState(MemberLiveStats live) {

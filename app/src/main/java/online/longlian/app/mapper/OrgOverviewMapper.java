@@ -5,7 +5,6 @@ import online.longlian.app.pojo.bo.orgadmin.overview.OrgOverviewBOs.BaseTaskOpti
 import online.longlian.app.pojo.bo.orgadmin.overview.OrgOverviewBOs.CompletedTaskRowBO;
 import online.longlian.app.pojo.bo.orgadmin.overview.OrgOverviewBOs.EnabledMemberRowBO;
 import online.longlian.app.pojo.bo.orgadmin.overview.OrgOverviewBOs.ItemPeriodRowBO;
-import online.longlian.app.pojo.bo.orgadmin.overview.OrgOverviewBOs.ItemStageCompletedTimeBO;
 import online.longlian.app.pojo.bo.orgadmin.overview.OrgOverviewBOs.OptionRowBO;
 import online.longlian.app.pojo.bo.orgadmin.overview.OrgOverviewBOs.UserFixedCountRowBO;
 import org.apache.ibatis.annotations.Mapper;
@@ -32,8 +31,6 @@ public interface OrgOverviewMapper {
                                                           @Param("endExcl") LocalDateTime endExcl);
 
     List<Long> selectRejectedInstanceIds(@Param("instanceIds") List<Long> instanceIds);
-
-    List<ItemStageCompletedTimeBO> selectItemStageCompletedTimes(@Param("itemIds") List<Long> itemIds);
 
     List<ActiveFlowNodeRowBO> selectActiveFlowNodes(@Param("orgId") Long orgId,
                                                     @Param("typeId") Long typeId);

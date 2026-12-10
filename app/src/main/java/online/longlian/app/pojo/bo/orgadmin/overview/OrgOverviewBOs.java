@@ -71,15 +71,6 @@ public final class OrgOverviewBOs {
     @Data
     @NoArgsConstructor
     @AllArgsConstructor
-    public static class ItemStageCompletedTimeBO {
-        private Long itemId;
-        private Integer stageSort;
-        private LocalDateTime maxCompletedAt;
-    }
-
-    @Data
-    @NoArgsConstructor
-    @AllArgsConstructor
     public static class ActiveFlowNodeRowBO {
         private Long instanceId;
         private Long itemId;
@@ -147,7 +138,6 @@ public final class OrgOverviewBOs {
             int days,
             int completedItemCount,
             int createdItemCount,
-            Double avgItemCompletionDays,
             int completedTaskCount,
             int touchedProjectCount,
             Integer firstPassRate,
@@ -169,7 +159,6 @@ public final class OrgOverviewBOs {
             int activeMemberCount,
             int holdingMemberCount,
             int completedCount,
-            Double medianDurationDays,
             Integer firstPassRate,
             boolean singleContributor
     ) {

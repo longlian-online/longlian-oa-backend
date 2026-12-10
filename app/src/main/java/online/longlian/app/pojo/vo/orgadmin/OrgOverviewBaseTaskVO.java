@@ -39,9 +39,6 @@ public class OrgOverviewBaseTaskVO {
     @Schema(description = "本期完成数")
     private int completedCount;
 
-    @Schema(description = "本期常见用时（中位数，天，已扣除等待前置阶段时间），无完成时为空")
-    private Double medianDurationDays;
-
     @Schema(description = "本期一次完成比例（0-100），无完成时为空")
     private Integer firstPassRate;
 

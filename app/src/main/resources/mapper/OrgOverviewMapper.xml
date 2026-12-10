@@ -64,24 +64,6 @@
           </foreach>
     </select>
 
-    <!-- 批量查询指定项目各阶段最晚完成时间，用于扣除提前接取等待前置的耗时 -->
-    <select id="selectItemStageCompletedTimes"
-            resultType="online.longlian.app.pojo.bo.orgadmin.overview.OrgOverviewBOs$ItemStageCompletedTimeBO">
-        SELECT n.item_id AS itemId,
-               n.sort AS stageSort,
-               MAX(ti.completed_at) AS maxCompletedAt
-        FROM item_task_node n
-        INNER JOIN task_instance ti ON ti.item_task_node_id = n.id AND ti.deleted_at IS NULL
-        WHERE n.deleted_at IS NULL
-          AND ti.status = 3
-          AND ti.completed_at IS NOT NULL
-          AND n.item_id IN
-          <foreach collection="itemIds" item="id" open="(" separator="," close=")">
-              #{id}
-          </foreach>
-        GROUP BY n.item_id, n.sort
-    </select>
-
     <!--
       批量拉取启用企划下存在未完成任务的项目流程节点快照，用于统一推导：
       1) 当前阶段待接取空位与超7天未交槽位（限定 project.status = 1 且 item.status = 1，与工坊阻塞一致）

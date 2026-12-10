@@ -89,7 +89,6 @@ class OrgOverviewUseCaseTest {
         assertThat(summary.days()).isEqualTo(7);
         assertThat(summary.createdItemCount()).isEqualTo(2);
         assertThat(summary.completedItemCount()).isEqualTo(2);
-        assertThat(summary.avgItemCompletionDays()).isEqualTo(5.5);
         assertThat(summary.completedTaskCount()).isEqualTo(3);
         assertThat(summary.touchedProjectCount()).isEqualTo(2);
         assertThat(summary.firstPassRate()).isEqualTo(67);
@@ -110,7 +109,6 @@ class OrgOverviewUseCaseTest {
                 new CompletedTaskRowBO(11L, 1L, 100L, 20L, "翻译", 1, 101L, NOW.minusDays(2), NOW, NOW.minusDays(3)),
                 new CompletedTaskRowBO(12L, 2L, 100L, 20L, "翻译", 1, 101L, NOW.minusDays(1), NOW, NOW.minusDays(2))));
         when(orgOverviewMapper.selectRejectedInstanceIds(List.of(11L, 12L))).thenReturn(List.of());
-        when(orgOverviewMapper.selectItemStageCompletedTimes(List.of(1L, 2L))).thenReturn(List.of());
         when(orgOverviewMapper.selectActiveFlowNodes(10L, null)).thenReturn(List.of(
                 new ActiveFlowNodeRowBO(30L, 3L, 100L, 1L, 21L, 1, 1, 1, 1, null, null, null, NOW.minusDays(1), NOW.minusDays(1))));
 
@@ -121,13 +119,12 @@ class OrgOverviewUseCaseTest {
         assertThat(list.get(0).activeMemberCount()).isEqualTo(1);
         assertThat(list.get(0).singleContributor()).isTrue();
         assertThat(list.get(0).completedCount()).isEqualTo(2);
-        assertThat(list.get(0).medianDurationDays()).isEqualTo(1.5);
         assertThat(list.get(0).firstPassRate()).isEqualTo(100);
 
         assertThat(list.get(1).baseTaskId()).isEqualTo(21L);
         assertThat(list.get(1).unclaimedCount()).isEqualTo(1);
         assertThat(list.get(1).singleContributor()).isFalse();
-        assertThat(list.get(1).medianDurationDays()).isNull();
+        assertThat(list.get(1).firstPassRate()).isNull();
     }
 
     @Test
@@ -201,7 +198,6 @@ class OrgOverviewUseCaseTest {
         when(orgOverviewMapper.selectActiveFlowNodes(10L, null)).thenReturn(List.of());
 
         SummaryResultBO emptySummary = useCase.getSummary(new OverviewQueryBO(10L, null, null, null));
-        assertThat(emptySummary.avgItemCompletionDays()).isNull();
         assertThat(emptySummary.firstPassRate()).isNull();
         assertThat(emptySummary.enabledMemberCount()).isZero();
 

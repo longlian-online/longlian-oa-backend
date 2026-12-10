@@ -30,9 +30,6 @@ public class OrgOverviewSummaryVO {
     @Schema(description = "本期新开的项目数")
     private int createdItemCount;
 
-    @Schema(description = "本期标记完成项目的平均用时（天），无完成项目时为空")
-    private Double avgItemCompletionDays;
-
     @Schema(description = "本期完成的任务实例数")
     private int completedTaskCount;
 
