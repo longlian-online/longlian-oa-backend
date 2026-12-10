@@ -20,4 +20,7 @@ public class MemberOptionVO {
 
     @Schema(description = "组员昵称")
     private String nickname;
+
+    @Schema(description = "是否已加入指定企划（仅传 projectId 时返回）")
+    private Boolean projectMember;
 }

@@ -37,10 +37,10 @@ class OrgRbacApiTest extends BaseApiTest {
         // 2. 所有者查询所属组织（含全量权限）与可选权限、创建角色
         assertSuccess(userRequest(ownerToken)
                 .get("/app/user/organizations"))
-                .body("data[0].permissions", hasSize(15));
+                .body("data[0].permissions", hasSize(16));
         assertSuccess(authRequest(ownerToken, 10L)
                 .get("/orgadmin/roles/permissions"))
-                .body("data", hasSize(15));
+                .body("data", hasSize(16));
 
         Response emptyRole = authRequest(ownerToken, 10L)
                 .body(Map.of("name", "空角色", "permissionCodes", List.of()))

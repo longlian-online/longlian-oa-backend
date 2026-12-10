@@ -186,6 +186,7 @@ public class OrganizationMemberController {
             description = "按进行中（前置阶段已全部完成）和等待中（存在未完成前置阶段）拆分，返回全部任务与各分组数量"
     )
     @Parameter(name = "memberId", description = "成员ID")
+    @RequireOrgPermission({OrgPermission.MEMBERS, OrgPermission.OVERVIEW})
     @GetMapping("/{memberId}/claimed-tasks")
     @ResponseMessage("查询成功")
     public OrgMemberClaimedTaskVO getMemberClaimedTasks(

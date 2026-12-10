@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.mapper.OrganizationMapper;
 import online.longlian.app.mapper.OrganizationMemberMapper;
+import online.longlian.app.mapper.ProjectWorkshopMapper;
 import online.longlian.app.mapper.UserMapper;
 import online.longlian.app.pojo.bo.common.OrganizationMemberDetailsResultBO;
 import online.longlian.app.pojo.entity.Organization;
@@ -42,13 +43,15 @@ class OrganizationMembershipServiceTest {
     private OrganizationMemberMapper organizationMemberMapper;
     @Mock
     private UserMapper userMapper;
+    @Mock
+    private ProjectWorkshopMapper projectWorkshopMapper;
 
     private OrganizationMembershipService service;
 
     @BeforeEach
     void setUp() {
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), OrganizationMember.class);
-        service = new OrganizationMembershipService(organizationMapper, organizationMemberMapper, userMapper);
+        service = new OrganizationMembershipService(organizationMapper, organizationMemberMapper, userMapper, projectWorkshopMapper);
     }
 
     /** 空 ID 列表不触发成员和用户查询。 */
@@ -268,6 +271,25 @@ class OrganizationMembershipServiceTest {
         assertThat(service.listEnabledMembers(10L)).containsExactly(
                 new OrganizationMemberProfileResultBO(1L, "owner"),
                 new OrganizationMemberProfileResultBO(2L, "小明"));
+        verifyNoInteractions(projectWorkshopMapper);
+    }
+
+    @Test
+    void shouldPrioritizeJoinedProjectMembersWhenProjectIdProvided() {
+        when(organizationMemberMapper.selectList(any())).thenReturn(List.of(
+                OrganizationMember.builder().id(1L).orgId(10L).userId(1L).status(Status.ENABLED).build(),
+                OrganizationMember.builder().id(2L).orgId(10L).userId(2L).status(Status.ENABLED).build(),
+                OrganizationMember.builder().id(3L).orgId(10L).userId(3L).status(Status.ENABLED).build()));
+        when(userMapper.selectBatchIds(any())).thenReturn(List.of(
+                User.builder().id(1L).username("alpha").nickname("Alpha").build(),
+                User.builder().id(2L).username("zoe").nickname("Zoe").build(),
+                User.builder().id(3L).username("beta").nickname("Beta").build()));
+        when(projectWorkshopMapper.selectJoinedUserIdsInOrgProject(10L, 50L)).thenReturn(List.of(2L));
+
+        assertThat(service.listEnabledMembers(10L, 50L)).containsExactly(
+                new OrganizationMemberProfileResultBO(2L, "Zoe", true),
+                new OrganizationMemberProfileResultBO(1L, "Alpha", false),
+                new OrganizationMemberProfileResultBO(3L, "Beta", false));
     }
 
     @Test
