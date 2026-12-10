@@ -101,13 +101,27 @@ class OrgOverviewFlowAnalyzerTest {
                 14L, 11L, 100L, 14L, null, 1, 2, 1, 1, 105L, NOW.plusHours(3), null, null, null);
         ActiveFlowNodeRowBO unknownStatus = new ActiveFlowNodeRowBO(
                 15L, 11L, 100L, 15L, 20L, 1, null, 1, 1, null, null, null, null, null);
+        // Item 12: stage 1 completed with all timestamps null -> firstNonNull returns null, stage 2 falls back to NOW
+        ActiveFlowNodeRowBO item12Stage1NoTimestamps = new ActiveFlowNodeRowBO(
+                16L, 12L, 100L, 16L, 20L, 1, 3, 1, 1, 101L, null, null, null, null);
+        ActiveFlowNodeRowBO item12Stage2Claimed = new ActiveFlowNodeRowBO(
+                17L, 12L, 100L, 17L, 21L, 2, 2, 1, 1, 106L, NOW.minusDays(5), null, NOW.minusDays(6), null);
+        // Item 13: stage 1 completed with null completedAt -> firstNonNull falls back to updatedAt (3d ago)
+        ActiveFlowNodeRowBO item13Stage1UpdatedFallback = new ActiveFlowNodeRowBO(
+                18L, 13L, 100L, 18L, 20L, 1, 3, 1, 1, 101L, null, null, NOW.minusDays(6), NOW.minusDays(3));
+        ActiveFlowNodeRowBO item13Stage2Claimed = new ActiveFlowNodeRowBO(
+                19L, 13L, 100L, 19L, 21L, 2, 2, 1, 1, 107L, NOW.minusDays(6), null, NOW.minusDays(6), null);
 
         FlowSnapshot snap = OrgOverviewFlowAnalyzer.analyzeActiveFlows(
-                List.of(allDone, inactivePending, pendingWithAssignee, claimedNoAssignee, claimedFuture, unknownStatus),
+                List.of(allDone, inactivePending, pendingWithAssignee, claimedNoAssignee, claimedFuture, unknownStatus,
+                        item12Stage1NoTimestamps, item12Stage2Claimed,
+                        item13Stage1UpdatedFallback, item13Stage2Claimed),
                 Map.of(),
                 NOW);
         assertThat(snap.totalUnclaimed()).isEqualTo(0);
         assertThat(snap.memberLiveByUser().get(105L).maxStaleDays()).isEqualTo(0);
+        assertThat(snap.memberLiveByUser().get(106L).maxStaleDays()).isEqualTo(0);
+        assertThat(snap.memberLiveByUser().get(107L).maxStaleDays()).isEqualTo(3);
     }
 
     private static ActiveFlowNodeRowBO node(
