@@ -1,10 +1,13 @@
 package online.longlian.app.mapper;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import online.longlian.app.pojo.entity.User;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Update;
+import org.springframework.util.StringUtils;
 
 /**
  * <p>
@@ -16,6 +19,20 @@ import org.apache.ibatis.annotations.Update;
  */
 @Mapper
 public interface UserMapper extends BaseMapper<User> {
+
+    default Page<User> selectPageForAdminSecurity(Page<User> page, String keyword) {
+        LambdaQueryWrapper<User> wrapper = new LambdaQueryWrapper<User>()
+                .select(User::getId, User::getUsername, User::getNickname, User::getEmail, User::getStatus, User::getCreatedAt)
+                .orderByDesc(User::getCreatedAt)
+                .orderByDesc(User::getId);
+        if (StringUtils.hasText(keyword)) {
+            String trimmed = keyword.trim();
+            wrapper.and(q -> q.like(User::getUsername, trimmed)
+                    .or().like(User::getNickname, trimmed)
+                    .or().like(User::getEmail, trimmed));
+        }
+        return selectPage(page, wrapper);
+    }
 
     /**
      * 写入整个 config JSON 列，LambdaQueryWrapper 无法表达 JSON_EXTRACT。

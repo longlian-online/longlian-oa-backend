@@ -6,6 +6,7 @@ import online.longlian.app.mapper.AdminMapper;
 import online.longlian.app.pojo.bo.admin.AdminCreateParamsBO;
 import online.longlian.app.pojo.entity.Admin;
 import online.longlian.app.service.auth.TokenBlacklistService;
+import online.longlian.app.service.auth.mfa.MfaService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -28,11 +29,12 @@ class AdminManagementServiceTest {
     @Mock private AdminMapper mapper;
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private TokenBlacklistService tokenBlacklistService;
+    @Mock private MfaService mfaService;
     private AdminManagementService service;
 
     @BeforeEach
     void setUp() {
-        service = new AdminManagementService(mapper, passwordEncoder, tokenBlacklistService,
+        service = new AdminManagementService(mapper, passwordEncoder, tokenBlacklistService, mfaService,
                 Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC));
     }
 
@@ -89,6 +91,25 @@ class AdminManagementServiceTest {
         assertThatThrownBy(() -> service.delete(3L, 3L))
                 .isInstanceOf(AppException.class)
                 .hasMessageContaining("不能删除自己");
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldEnforceResetMfaGuards() {
+        when(mapper.selectById(1L)).thenReturn(null);
+        assertThatThrownBy(() -> service.resetMfa(9L, 1L, "手机丢失"))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(ResultCode.DATA_NOT_EXIT.getCode());
+
+        when(mapper.selectById(2L)).thenReturn(Admin.builder().id(2L).role("normal").build());
+        assertThatThrownBy(() -> service.resetMfa(9L, 2L, "手机丢失"))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(ResultCode.UNAUTHORIZED_OPERATION.getCode());
+
+        when(mapper.selectById(3L)).thenReturn(Admin.builder().id(3L).role("root").build());
+        when(mapper.selectById(99L)).thenReturn(null);
+        assertThatThrownBy(() -> service.resetMfa(99L, 3L, "手机丢失"))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(ResultCode.DATA_NOT_EXIT.getCode());
     }
 
     private AdminCreateParamsBO params() {

@@ -37,7 +37,7 @@ CREATE TABLE `email_verify_otp` (
   `id` bigint NOT NULL COMMENT "邮箱验证码ID",
   `otp_id` bigint NOT NULL COMMENT "关联验证码ID",
   `receiver` varchar(255) NOT NULL COMMENT "接收者邮箱",
-  `business_type` tinyint NOT NULL DEFAULT 0 COMMENT "业务类型 0-登录 1-注册 2-忘记密码 3-绑定邮箱",
+  `business_type` tinyint NOT NULL DEFAULT 0 COMMENT "业务类型 0-登录 1-注册 2-忘记密码 3-绑定邮箱 4-开启两步验证",
   `send_status` tinyint NOT NULL DEFAULT 0 COMMENT "发送状态 0-待发送 1-发送成功 2-发送失败",
   `sent_at` datetime NULL COMMENT "发送成功时间",
   `failed_at` datetime NULL COMMENT "发送失败时间",
@@ -771,3 +771,44 @@ CREATE TABLE `organization_site` (
   INDEX `idx_org_site_group` (`group_id`, `deleted_at`),
   INDEX `idx_org_site_icon_file` (`icon_file_id`)
 ) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "组织关联站点导航表";
+-- Create "mfa_credential" table
+CREATE TABLE `mfa_credential` (
+  `id` bigint NOT NULL COMMENT "主键ID",
+  `subject_type` varchar(16) NOT NULL COMMENT "主体类型：USER / ADMIN",
+  `subject_id` bigint NOT NULL COMMENT "主体ID（user.id 或 admin.id）",
+  `factor_type` varchar(16) NOT NULL COMMENT "认证因子类型：TOTP / WEBAUTHN",
+  `label` varchar(64) NOT NULL DEFAULT "" COMMENT "凭据名称",
+  `secret_ciphertext` text NOT NULL COMMENT "AES-256-GCM 加密后的凭据数据",
+  `credential_key` varchar(255) NOT NULL DEFAULT "" COMMENT "外部凭据唯一键（TOTP 为固定值 totp；WebAuthn 为 credentialId）",
+  `sign_count` bigint NOT NULL DEFAULT 0 COMMENT "防克隆计数器（WebAuthn 使用，TOTP 为 0）",
+  `last_used_at` datetime NULL COMMENT "最近一次验证通过时间",
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE INDEX `uk_mfa_cred_subject_factor_key` (`subject_type`, `subject_id`, `factor_type`, `credential_key`),
+  INDEX `idx_mfa_cred_subject` (`subject_type`, `subject_id`)
+) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "多因素认证凭据表";
+-- Create "mfa_recovery_code" table
+CREATE TABLE `mfa_recovery_code` (
+  `id` bigint NOT NULL COMMENT "主键ID",
+  `subject_type` varchar(16) NOT NULL COMMENT "主体类型：USER / ADMIN",
+  `subject_id` bigint NOT NULL COMMENT "主体ID",
+  `code_hash` varchar(128) NOT NULL COMMENT "恢复码规范化后的单向加盐哈希",
+  `used_at` datetime NULL COMMENT "使用时间，NULL 表示未使用",
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  INDEX `idx_mfa_recovery_subject_used` (`subject_type`, `subject_id`, `used_at`)
+) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "两步验证一次性恢复码表";
+-- Create "mfa_audit_log" table
+CREATE TABLE `mfa_audit_log` (
+  `id` bigint NOT NULL COMMENT "主键ID",
+  `subject_type` varchar(16) NOT NULL COMMENT "目标主体类型：USER / ADMIN",
+  `subject_id` bigint NOT NULL COMMENT "目标主体ID",
+  `action` varchar(32) NOT NULL COMMENT "动作：ENABLE_TOTP / DISABLE_2FA / REGENERATE_RECOVERY / USE_RECOVERY / ADMIN_RESET",
+  `operator_type` varchar(16) NOT NULL COMMENT "操作者类型：USER / ADMIN",
+  `operator_id` bigint NOT NULL COMMENT "操作者ID",
+  `reason` varchar(500) NOT NULL DEFAULT "" COMMENT "原因（管理员重置时必填）",
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  INDEX `idx_mfa_audit_subject` (`subject_type`, `subject_id`, `created_at`)
+) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "两步验证安全审计日志表";
