@@ -330,7 +330,7 @@ public class UserApiTest extends BaseApiTest {
         response.then()
                 .statusCode(200)
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()))
-                .body("data[0].role", equalTo("ORG_ADMIN"));
+                .body("data[0].role", equalTo("ORG_USER"));
     }
 
     @Test

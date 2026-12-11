@@ -30,7 +30,6 @@ import online.longlian.app.pojo.bo.organization.member.OrgMemberClaimedTaskParam
 import online.longlian.app.pojo.bo.organization.member.OrgMemberClaimedTaskResultBO;
 import online.longlian.app.pojo.bo.organization.member.OrgMemberInfoResultBO;
 import online.longlian.app.pojo.bo.organization.member.OrgMemberListParamsBO;
-import online.longlian.app.pojo.bo.organization.member.OrgMemberChangeRoleParamsBO;
 import online.longlian.app.pojo.bo.organization.member.OrgAdminReviewApplicationParamsBO;
 import online.longlian.app.pojo.bo.common.PageResultBO;
 import online.longlian.app.pojo.entity.*;
@@ -40,7 +39,6 @@ import online.longlian.app.infra.otp.OneTimePasswordService;
 import online.longlian.app.infra.otp.OTPServiceFactory;
 import online.longlian.app.pojo.bo.rbac.RbacBOs.OrgRoleBriefBO;
 import online.longlian.app.service.rbac.OrgRbacService;
-import online.longlian.app.service.rbac.OrgRoleService;
 import online.longlian.common.enumeration.OTPStatus;
 import online.longlian.common.enumeration.OTPType;
 import online.longlian.common.enumeration.Status;
@@ -81,7 +79,6 @@ public class OrganizationMemberService {
     private final LockService lockService;
     private final PlatformTransactionManager transactionManager;
     private final OrgRbacService orgRbacService;
-    private final OrgRoleService orgRoleService;
 
     public PageResultBO<OrgAdminApplicationInfoResultBO> listApplications(@NonNull OrgAdminApplicationListParamsBO params) {
         LambdaQueryWrapper<GroupApplication> queryWrapper = memberQueryBuilder.buildApplicationListQuery(params);
@@ -127,30 +124,6 @@ public class OrganizationMemberService {
             boolean targetHasAssignedRoles = orgRbacService.hasAnyAssignedRole(params.getOrgId(), member.getId());
             memberStatusHandler.validateCanChangeStatus(operator, member, params.getStatus(), targetHasAssignedRoles);
             memberStatusHandler.updateMemberStatus(member, params.getStatus());
-        });
-    }
-
-    /**
-     * 调整成员在当前组织内的基础角色（兼容旧接口）。只有所有者可以操作，且不能改动或分配所有者。
-     */
-    public void changeMemberRole(@NonNull OrgMemberChangeRoleParamsBO params) {
-        changeMemberUnderLock(params.getOrgId(), () -> {
-            requireEnabledOperator(params.getOrgId(), params.getOperatorUserId(), InviteConstants.ROLE_ORG_OWNER);
-            if (InviteConstants.ROLE_ORG_OWNER.equals(params.getOrgRole().name())) {
-                throw new AppException(ResultCode.OPERATION_FAIL, "不能分配组织所有者");
-            }
-            OrganizationMember member = memberStatusHandler.getAndValidateMember(params.getMemberId(), params.getOrgId());
-            if (InviteConstants.ROLE_ORG_OWNER.equals(member.getOrgRole())) {
-                throw new AppException(ResultCode.OPERATION_FAIL, "不能修改组织所有者的角色");
-            }
-
-            updateMemberRole(member.getId(), params.getOrgRole().name());
-            if (InviteConstants.ROLE_ORG_ADMIN.equals(params.getOrgRole().name())) {
-                var defaultRole = orgRoleService.initializeDefaultAdminRole(params.getOrgId());
-                orgRbacService.assignMemberRoles(params.getOrgId(), member.getId(), List.of(defaultRole.getId()));
-            } else {
-                orgRbacService.assignMemberRoles(params.getOrgId(), member.getId(), List.of());
-            }
         });
     }
 
@@ -324,14 +297,6 @@ public class OrganizationMemberService {
         }
         int useCount = otp.getUseCount() == null ? 0 : otp.getUseCount();
         return useCount >= otp.getMaxUses();
-    }
-
-    private void updateMemberRole(Long memberId, String orgRole) {
-        organizationMemberMapper.update(null,
-                new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<OrganizationMember>()
-                        .eq(OrganizationMember::getId, memberId)
-                        .set(OrganizationMember::getOrgRole, orgRole)
-                        .set(OrganizationMember::getUpdatedAt, LocalDateTime.now(clock)));
     }
 
 }

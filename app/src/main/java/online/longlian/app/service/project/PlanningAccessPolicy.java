@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.enumeration.OrgPermission;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
+import online.longlian.app.common.security.RequestAccessContext;
 import online.longlian.app.mapper.ProjectMapper;
 import online.longlian.app.pojo.entity.Project;
 import online.longlian.app.service.rbac.OrgRbacService;
@@ -28,6 +29,9 @@ public class PlanningAccessPolicy {
     public boolean isManager(Long leaderId, Long userId, Long orgId) {
         if (leaderId != null && Objects.equals(leaderId, userId)) {
             return true;
+        }
+        if (RequestAccessContext.isOpenApi()) {
+            return false;
         }
         return orgRbacService.hasPermission(orgId, userId, OrgPermission.PLANNING_OVERRIDE);
     }

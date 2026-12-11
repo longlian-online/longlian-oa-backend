@@ -44,6 +44,7 @@ import online.longlian.app.pojo.bo.workflow.mytask.MyTaskResultBO;
 import online.longlian.app.pojo.bo.workflow.plaza.PlazaProjectGroupResultBO;
 import online.longlian.app.pojo.bo.common.PageResultBO;
 import online.longlian.app.pojo.vo.app.ItemTaskInstanceVO;
+import online.longlian.app.pojo.vo.app.TaskInstanceCapabilitiesVO;
 import online.longlian.app.pojo.vo.app.MySubmissionVO;
 import online.longlian.app.pojo.vo.app.MyTaskVO;
 import online.longlian.app.pojo.vo.app.PlazaProjectGroupVO;
@@ -195,6 +196,20 @@ public class TaskInstanceController {
         return resultBOList.stream().map(bo -> {
             ItemTaskInstanceVO itemTaskInstanceVO = new ItemTaskInstanceVO();
             BeanUtils.copyProperties(bo, itemTaskInstanceVO);
+            if (bo.getCapabilities() != null) {
+                var caps = bo.getCapabilities();
+                itemTaskInstanceVO.setCapabilities(new TaskInstanceCapabilitiesVO(
+                        caps.canClaim(),
+                        caps.canSubmit(),
+                        caps.canSaveDraft(),
+                        caps.canAbandon(),
+                        caps.canReset(),
+                        caps.canReject(),
+                        caps.canCancelClaim(),
+                        caps.canAssign(),
+                        caps.canProxySubmit()
+                ));
+            }
             return itemTaskInstanceVO;
         }).toList();
     }

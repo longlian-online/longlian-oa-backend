@@ -4,7 +4,6 @@ import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.enumeration.OrgPermission;
 import online.longlian.app.pojo.bo.notification.NotificationBatchCreateParamsBO;
 import online.longlian.app.pojo.bo.notification.NotificationCreateBO;
-import online.longlian.app.service.organization.OrganizationMembershipService;
 import online.longlian.app.service.rbac.OrgRbacService;
 import online.longlian.common.enumeration.InboxNotificationKind;
 import org.springframework.stereotype.Component;
@@ -16,7 +15,6 @@ import java.util.Objects;
 @Component
 @RequiredArgsConstructor
 public class AdminReviewNotificationPublisher {
-    private final OrganizationMembershipService organizationMembershipService;
     private final OrgRbacService orgRbacService;
     private final InboxNotificationService inboxNotificationService;
 
@@ -40,6 +38,6 @@ public class AdminReviewNotificationPublisher {
         if (kind == InboxNotificationKind.DELETION_REQUEST) {
             return orgRbacService.listEnabledMemberUserIdsWithPermission(orgId, OrgPermission.DELETION_REQUESTS);
         }
-        return organizationMembershipService.listEnabledAdministratorIds(orgId);
+        throw new IllegalArgumentException("不支持的审核通知类型: " + kind);
     }
 }

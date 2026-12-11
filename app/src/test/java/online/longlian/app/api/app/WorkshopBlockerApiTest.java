@@ -192,7 +192,7 @@ class WorkshopBlockerApiTest extends BaseApiTest {
         jdbcTemplate.update(
                 "INSERT INTO organization_member (id, org_id, user_id, org_role, status, created_at, updated_at) " +
                         "VALUES (2, 1, 2, 'ORG_USER', 1, NOW(), NOW()), " +
-                        "(3, 1, 3, 'ORG_ADMIN', 1, NOW(), NOW())");
+                        "(3, 1, 3, 'ORG_USER', 1, NOW(), NOW())");
 
         // 角色 10：仅具备企划代管权限（org:planning-override）-> 授予普通成员 2
         // 角色 11：仅具备文件管理权限（org:files）-> 授予 ORG_ADMIN 成员 3

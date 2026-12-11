@@ -92,7 +92,7 @@ Result<T>  // code=0 成功, 非0 异常; msg 提示; data 业务数据
 
 ## 授权模型
 
-当前业务授权使用 `organization_member.org_role` 和管理员的 `admin.role`，控制器通过 `@PreAuthorize` 校验组织角色。`role`、`permission`、`role_permission`、`user_role` 表及对应生成代码属于冻结的历史 RBAC 模型，不参与登录、鉴权或权限查询；新增授权需求应先完成模型迁移决策，再解除冻结。
+组织管理端采用静态枚举 `OrgPermission` + 组织自定义角色（`org_role` / `org_role_permission` / `org_member_role`）多角色 RBAC，组织基础身份仅含 `ORG_OWNER` 与 `ORG_USER`，控制器通过 `@RequireOrgPermission` / `@RequireOrgOwner` 由 `OrganizationScopeInterceptor` 统一鉴权；平台系统管理端通过 `@RequireAdminRole` 由 `AdminRoleInterceptor` 统一鉴权；`/open/v1/**` 通过 `RequestAccessContext` 严格隔离，不加载组织管理权限与企划代管权。完整设计见 [`docs/org-rbac.md`](docs/org-rbac.md)。
 
 ## Pull Request
 

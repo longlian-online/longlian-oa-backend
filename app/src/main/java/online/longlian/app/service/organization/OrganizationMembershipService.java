@@ -2,7 +2,6 @@ package online.longlian.app.service.organization;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import lombok.RequiredArgsConstructor;
-import online.longlian.app.common.constants.InviteConstants;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.mapper.OrganizationMapper;
@@ -124,20 +123,6 @@ public class OrganizationMembershipService {
                 .toList();
     }
 
-    public List<Long> listEnabledAdministratorIds(Long orgId) {
-        return organizationMemberMapper.selectList(new LambdaQueryWrapper<OrganizationMember>()
-                        .select(OrganizationMember::getUserId)
-                        .eq(OrganizationMember::getOrgId, orgId)
-                        .eq(OrganizationMember::getStatus, Status.ENABLED)
-                        .in(OrganizationMember::getOrgRole, InviteConstants.ROLE_ORG_OWNER, InviteConstants.ROLE_ORG_ADMIN))
-                .stream()
-                .map(OrganizationMember::getUserId)
-                .filter(Objects::nonNull)
-                .distinct()
-                .sorted()
-                .toList();
-    }
-
     public List<OrganizationMemberDetailsResultBO> listMemberProfiles(Long orgId, List<Long> userIds) {
         if (userIds.isEmpty()) {
             return List.of();
@@ -165,22 +150,6 @@ public class OrganizationMembershipService {
                 .filter(user -> user.getStatus() == Status.ENABLED)
                 .map(User::getId)
                 .collect(Collectors.toSet());
-    }
-
-    public boolean isEnabledAdministrator(Long userId, Long orgId) {
-        if (userId == null || orgId == null || orgId <= 0) {
-            return false;
-        }
-        Organization organization = organizationMapper.selectById(orgId);
-        if (organization == null || organization.getStatus() != Status.ENABLED) {
-            return false;
-        }
-        return organizationMemberMapper.selectCount(new LambdaQueryWrapper<OrganizationMember>()
-                .eq(OrganizationMember::getUserId, userId)
-                .eq(OrganizationMember::getOrgId, orgId)
-                .eq(OrganizationMember::getStatus, Status.ENABLED)
-                .in(OrganizationMember::getOrgRole,
-                        InviteConstants.ROLE_ORG_OWNER, InviteConstants.ROLE_ORG_ADMIN)) > 0;
     }
 
     private String displayName(User user) {

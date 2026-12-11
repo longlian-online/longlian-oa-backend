@@ -111,13 +111,14 @@ class TaskInstanceServiceTest {
         // 需要先注册涉及实体的 lambda 缓存，否则按实体解析 lambda 时报错。
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), Item.class);
         Clock fixedClock = Clock.fixed(Instant.parse("2026-10-26T01:00:00Z"), ZoneId.of("UTC"));
+        PlanningAccessPolicy planningAccessPolicy = new PlanningAccessPolicy(projectMapper, orgRbacService);
         TaskInstanceQueryHandler queryHandler = new TaskInstanceQueryHandler(
                 taskInstanceMapper, taskSubmissionMapper, itemMapper, projectMapper,
-                itemTaskNodeMapper, taskInstanceAssembler);
+                itemTaskNodeMapper, taskInstanceAssembler, planningAccessPolicy);
         TaskInstanceMutationSupport mutationSupport = new TaskInstanceMutationSupport(
                 taskInstanceMapper, itemMapper, projectMapper, itemTaskNodeMapper, itemTaskFlowMapper,
                 operationLogService, organizationMembershipService,
-                new PlanningAccessPolicy(projectMapper, orgRbacService),
+                planningAccessPolicy,
                 transactionManager, inboxNotificationService,
                 mock(TaskDomainEventPublisher.class),
                 fixedClock);
@@ -182,9 +183,9 @@ class TaskInstanceServiceTest {
 
         TaskInstance instance = TaskInstance.builder().revision(0L).id(100L).itemTaskNodeId(5L).build();
         when(taskInstanceMapper.selectList(any())).thenReturn(List.of(instance));
-        ItemTaskNode node = ItemTaskNode.builder().id(5L).build();
-        when(itemTaskNodeMapper.selectBatchIds(anyList())).thenReturn(List.of(node));
-        when(taskInstanceAssembler.assembleInstances(anyList(), anyMap())).thenReturn(List.of(new ItemTaskInstanceResultBO()));
+        ItemTaskNode node = ItemTaskNode.builder().id(5L).sort(1).build();
+        when(itemTaskNodeMapper.selectByItemIdOrdered(1L)).thenReturn(List.of(node));
+        when(taskInstanceAssembler.assembleInstances(anyList(), anyMap(), anyMap())).thenReturn(List.of(new ItemTaskInstanceResultBO()));
 
         List<ItemTaskInstanceResultBO> result = service.listItemTaskInstances(params);
 

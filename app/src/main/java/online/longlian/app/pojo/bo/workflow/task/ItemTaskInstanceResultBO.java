@@ -35,4 +35,6 @@ public class ItemTaskInstanceResultBO {
     private LocalDateTime createdAt;
 
     private LocalDateTime completedAt;
+
+    private TaskInstanceCapabilitiesBO capabilities;
 }

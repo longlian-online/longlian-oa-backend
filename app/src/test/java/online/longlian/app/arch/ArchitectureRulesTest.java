@@ -11,8 +11,10 @@ import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import online.longlian.app.common.annotation.JsonLongIdString;
+import online.longlian.app.common.annotation.RequireAdminRole;
 import online.longlian.app.common.annotation.RequireOrgOwner;
 import online.longlian.app.common.annotation.RequireOrgPermission;
+import online.longlian.app.common.annotation.UserSession;
 import online.longlian.app.common.result.Result;
 import online.longlian.app.usecase.mytask.ClaimedTaskLoadService;
 import online.longlian.app.usecase.notification.AdminReviewNotificationPublisher;
@@ -154,6 +156,66 @@ class ArchitectureRulesTest {
                 }
                 if (!methodOwner && !methodPerm && !classOwner && !classPerm) {
                     violations.add(javaClass.getSimpleName() + "#" + method.getName() + " 缺少 @RequireOrgPermission 或 @RequireOrgOwner");
+                }
+            }
+        }
+        org.assertj.core.api.Assertions.assertThat(violations).isEmpty();
+    }
+
+    @Test
+    void adminEndpointsShouldDeclareRequireAdminRoleAndNotPreAuthorize() {
+        java.util.List<String> violations = new java.util.ArrayList<>();
+        for (JavaClass javaClass : productionClasses) {
+            if (!javaClass.getPackageName().startsWith("online.longlian.app.controller.admin")) {
+                continue;
+            }
+            if (javaClass.isAnnotatedWith(PreAuthorize.class)) {
+                violations.add(javaClass.getSimpleName() + " 禁止使用 @PreAuthorize");
+            }
+            boolean classAdminRole = javaClass.isAnnotatedWith(RequireAdminRole.class);
+            for (JavaMethod method : javaClass.getMethods()) {
+                boolean isEndpoint = method.isAnnotatedWith(RequestMapping.class)
+                        || method.isAnnotatedWith(GetMapping.class)
+                        || method.isAnnotatedWith(PostMapping.class)
+                        || method.isAnnotatedWith(PutMapping.class)
+                        || method.isAnnotatedWith(DeleteMapping.class)
+                        || method.isAnnotatedWith(PatchMapping.class);
+                if (!isEndpoint) {
+                    continue;
+                }
+                if (method.isAnnotatedWith(PreAuthorize.class)) {
+                    violations.add(javaClass.getSimpleName() + "#" + method.getName() + " 禁止使用 @PreAuthorize");
+                }
+                if (!classAdminRole && !method.isAnnotatedWith(RequireAdminRole.class)) {
+                    violations.add(javaClass.getSimpleName() + "#" + method.getName() + " 缺少 @RequireAdminRole");
+                }
+            }
+        }
+        org.assertj.core.api.Assertions.assertThat(violations).isEmpty();
+    }
+
+    @Test
+    void openEndpointsShouldNotDeclareUserSessionOrOrgRbacAnnotations() {
+        java.util.List<String> violations = new java.util.ArrayList<>();
+        for (JavaClass javaClass : productionClasses) {
+            if (!javaClass.getPackageName().startsWith("online.longlian.app.controller.open")) {
+                continue;
+            }
+            if (javaClass.isAnnotatedWith(RequireOrgOwner.class)
+                    || javaClass.isAnnotatedWith(RequireOrgPermission.class)
+                    || javaClass.isAnnotatedWith(RequireAdminRole.class)) {
+                violations.add(javaClass.getSimpleName() + " 不允许声明组织管理或平台管理鉴权注解");
+            }
+            for (JavaMethod method : javaClass.getMethods()) {
+                if (method.isAnnotatedWith(RequireOrgOwner.class)
+                        || method.isAnnotatedWith(RequireOrgPermission.class)
+                        || method.isAnnotatedWith(RequireAdminRole.class)) {
+                    violations.add(javaClass.getSimpleName() + "#" + method.getName() + " 不允许声明组织管理或平台管理鉴权注解");
+                }
+                for (var param : method.getParameters()) {
+                    if (param.isAnnotatedWith(UserSession.class)) {
+                        violations.add(javaClass.getSimpleName() + "#" + method.getName() + " 不允许使用 @UserSession");
+                    }
                 }
             }
         }
