@@ -10,6 +10,7 @@ import online.longlian.app.common.annotation.RequireOrgPermission;
 import online.longlian.app.common.annotation.UserSession;
 import online.longlian.app.common.annotation.UserSessionDeclarations;
 import online.longlian.app.common.constants.CommonConstants;
+import online.longlian.app.common.enumeration.AccessMode;
 import online.longlian.app.common.enumeration.OrgPermission;
 import online.longlian.app.common.enumeration.OrganizationDeclaration;
 import online.longlian.app.common.enumeration.OrganizationRole;
@@ -96,13 +97,15 @@ public class OrganizationScopeInterceptor implements HandlerInterceptor {
             OrganizationMember member = organizationMembershipService.requireEnabledMember(user.getId(), orgId);
             OrganizationRole.fromValue(member.getOrgRole());
 
-            if (!isAuthorized(member, authRequirement)) {
+            OrganizationScope scope = new OrganizationScope(
+                    member.getOrgId(), member.getId(), user.getId(), member.getOrgRole(), AccessMode.USER_SESSION);
+
+            if (!isAuthorized(member, scope, authRequirement)) {
                 writeFailure(request, response, Result.fail(ResultCode.UNAUTHORIZED_OPERATION));
                 return false;
             }
 
-            request.setAttribute(SCOPE_ATTRIBUTE,
-                    new OrganizationScope(member.getOrgId(), member.getId(), member.getOrgRole()));
+            request.setAttribute(SCOPE_ATTRIBUTE, scope);
             return true;
         } catch (AppException e) {
             writeFailure(request, response, Result.fail(e.getCode(), e.getMsg()));
@@ -143,14 +146,14 @@ public class OrganizationScopeInterceptor implements HandlerInterceptor {
         return AuthRequirement.NONE;
     }
 
-    private boolean isAuthorized(OrganizationMember member, AuthRequirement requirement) {
+    private boolean isAuthorized(OrganizationMember member, OrganizationScope scope, AuthRequirement requirement) {
         if (!requirement.requiresAuthorization()) {
             return true;
         }
         if (requirement.ownerOnly()) {
             return orgRbacService.isOwner(member);
         }
-        return orgRbacService.hasAnyPermission(member.getOrgId(), member, requirement.permissions());
+        return orgRbacService.hasAnyPermission(scope, requirement.permissions());
     }
 
     private long parseOrgId(String header) {

@@ -18,6 +18,7 @@ import online.longlian.app.pojo.bo.workflow.task.TaskSubmissionVersionResultBO;
 
 import online.longlian.app.service.workflow.task.form.TaskFormService;
 import online.longlian.app.pojo.bo.workflow.task.ItemTaskInstanceResultBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskInstanceCapabilitiesBO;
 import online.longlian.app.infra.storage.ImageResizePreset;
 import online.longlian.app.infra.storage.ResourceService;
 import org.springframework.stereotype.Component;
@@ -46,7 +47,10 @@ public class TaskInstanceAssembler {
         return taskAttachmentPresenter.download(taskId, orgId, fileId);
     }
 
-    public List<ItemTaskInstanceResultBO> assembleInstances(List<TaskInstance> instances, Map<Long, ItemTaskNode> nodeMap) {
+    public List<ItemTaskInstanceResultBO> assembleInstances(
+            List<TaskInstance> instances,
+            Map<Long, ItemTaskNode> nodeMap,
+            Map<Long, TaskInstanceCapabilitiesBO> capabilitiesMap) {
         if (instances.isEmpty()) {
             return Collections.emptyList();
         }
@@ -75,7 +79,8 @@ public class TaskInstanceAssembler {
                             .status(instance.getStatus())
                             .revision(instance.getRevision().toString())
                             .createdAt(instance.getCreatedAt())
-                            .completedAt(instance.getCompletedAt());
+                            .completedAt(instance.getCompletedAt())
+                            .capabilities(capabilitiesMap == null ? null : capabilitiesMap.get(instance.getId()));
 
                     ItemTaskNode node = nodeMap.get(instance.getItemTaskNodeId());
                     if (node != null) {

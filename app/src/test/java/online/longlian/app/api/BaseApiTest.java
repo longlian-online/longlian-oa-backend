@@ -213,9 +213,10 @@ public abstract class BaseApiTest {
      * 创建组织成员关联；若传入存量角色 ORG_ADMIN，则自动绑定该组织默认全权限角色以兼容既有测试用例。
      */
     protected void createOrganizationMember(long id, long orgId, long userId, String orgRole) {
+        String persistedRole = "ORG_ADMIN".equals(orgRole) ? "ORG_USER" : orgRole;
         jdbcTemplate.update(
                 "INSERT INTO `organization_member` (id, org_id, user_id, org_role, status) VALUES (?, ?, ?, ?, 1)",
-                id, orgId, userId, orgRole
+                id, orgId, userId, persistedRole
         );
         if ("ORG_ADMIN".equals(orgRole)) {
             long defaultRoleId = ensureDefaultAdminRoleForTest(orgId);

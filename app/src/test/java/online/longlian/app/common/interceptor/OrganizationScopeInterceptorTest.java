@@ -37,6 +37,8 @@ import org.springframework.web.method.HandlerMethod;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -95,7 +97,7 @@ class OrganizationScopeInterceptorTest {
         OrganizationMember member = OrganizationMember.builder()
                 .id(9L).orgId(12L).userId(1L).orgRole("ORG_USER").status(Status.ENABLED).build();
         when(organizationMembershipService.requireEnabledMember(1L, 12L)).thenReturn(member);
-        when(orgRbacService.hasAnyPermission(12L, member, List.of(OrgPermission.PROJECTS))).thenReturn(true);
+        when(orgRbacService.hasAnyPermission(any(OrganizationScope.class), eq(List.of(OrgPermission.PROJECTS)))).thenReturn(true);
 
         assertThat(interceptor.preHandle(request, response, handler("withPermission", SessionContext.class))).isTrue();
         assertThat(request.getAttribute(OrganizationScopeInterceptor.SCOPE_ATTRIBUTE))
@@ -109,7 +111,7 @@ class OrganizationScopeInterceptorTest {
         OrganizationMember member = OrganizationMember.builder()
                 .id(9L).orgId(12L).userId(1L).orgRole("ORG_USER").status(Status.ENABLED).build();
         when(organizationMembershipService.requireEnabledMember(1L, 12L)).thenReturn(member);
-        when(orgRbacService.hasAnyPermission(12L, member, List.of(OrgPermission.PROJECTS))).thenReturn(false);
+        when(orgRbacService.hasAnyPermission(any(OrganizationScope.class), eq(List.of(OrgPermission.PROJECTS)))).thenReturn(false);
 
         assertThat(interceptor.preHandle(request, response, handler("withPermission", SessionContext.class))).isFalse();
         assertThat(readBody().get("code").asInt()).isEqualTo(ResultCode.UNAUTHORIZED_OPERATION.getCode());

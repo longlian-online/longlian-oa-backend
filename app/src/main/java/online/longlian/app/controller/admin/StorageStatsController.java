@@ -4,7 +4,9 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import online.longlian.app.common.annotation.RequireAdminRole;
 import online.longlian.app.common.annotation.ResponseMessage;
+import online.longlian.app.common.enumeration.AdminRolePolicy;
 import online.longlian.app.pojo.bo.admin.AdminOrganizationListParamsBO;
 import online.longlian.app.pojo.bo.admin.StorageCategoryStatsResultBO;
 import online.longlian.app.pojo.bo.admin.StorageStateStatsResultBO;
@@ -27,6 +29,7 @@ import java.util.List;
 @Tag(name = "存储统计", description = "按组织查看存储占用")
 @RequestMapping("/admin/storage-stats")
 @RestController
+@RequireAdminRole(AdminRolePolicy.ANY_ADMIN)
 @RequiredArgsConstructor
 public class StorageStatsController {
     private final StorageStatsService storageStatsService;

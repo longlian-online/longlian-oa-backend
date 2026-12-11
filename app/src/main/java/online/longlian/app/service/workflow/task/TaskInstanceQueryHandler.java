@@ -11,6 +11,7 @@ import online.longlian.app.mapper.TaskInstanceMapper;
 import online.longlian.app.mapper.TaskSubmissionMapper;
 import online.longlian.app.pojo.bo.project.ProjectAttachmentDownloadResultBO;
 import online.longlian.app.pojo.bo.workflow.task.ItemTaskInstanceResultBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskInstanceCapabilitiesBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskAttachmentDownloadParamsBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskHandoverNoteResultBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskInstanceDetailParamsBO;
@@ -24,6 +25,7 @@ import online.longlian.app.pojo.entity.ItemTaskNode;
 import online.longlian.app.pojo.entity.Project;
 import online.longlian.app.pojo.entity.TaskInstance;
 import online.longlian.app.pojo.entity.TaskSubmission;
+import online.longlian.app.service.project.PlanningAccessPolicy;
 import online.longlian.common.enumeration.Status;
 import online.longlian.common.enumeration.TaskSubmissionStatus;
 import org.springframework.stereotype.Component;
@@ -48,6 +50,7 @@ class TaskInstanceQueryHandler {
     private final ProjectMapper projectMapper;
     private final ItemTaskNodeMapper itemTaskNodeMapper;
     private final TaskInstanceAssembler taskInstanceAssembler;
+    private final PlanningAccessPolicy planningAccessPolicy;
 
     public List<ItemTaskInstanceResultBO> listItemTaskInstances(TaskInstanceListParamsBO params) {
         Item item = itemMapper.selectById(params.getItemId());
@@ -70,12 +73,15 @@ class TaskInstanceQueryHandler {
             return Collections.emptyList();
         }
 
-        List<Long> nodeIds = instances.stream().map(TaskInstance::getItemTaskNodeId).distinct().toList();
-        List<ItemTaskNode> nodes = itemTaskNodeMapper.selectBatchIds(nodeIds);
+        List<ItemTaskNode> nodes = itemTaskNodeMapper.selectByItemIdOrdered(params.getItemId());
         Map<Long, ItemTaskNode> nodeMap = nodes.stream()
-                .collect(Collectors.toMap(ItemTaskNode::getId, Function.identity()));
+                .collect(Collectors.toMap(ItemTaskNode::getId, Function.identity(), (a, b) -> a));
 
-        return taskInstanceAssembler.assembleInstances(instances, nodeMap);
+        boolean canManage = planningAccessPolicy.isManager(project, params.getUserId());
+        Map<Long, TaskInstanceCapabilitiesBO> capabilitiesMap = TaskCapabilityEvaluator.evaluateAll(
+                nodes, instances, params.getUserId(), canManage);
+
+        return taskInstanceAssembler.assembleInstances(instances, nodeMap, capabilitiesMap);
     }
 
     public TaskInstanceDetailResultBO getTaskInstanceDetail(TaskInstanceDetailParamsBO params) {

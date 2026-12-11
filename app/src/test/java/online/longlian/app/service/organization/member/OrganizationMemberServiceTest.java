@@ -18,7 +18,6 @@ import online.longlian.app.pojo.bo.organization.member.OrgMemberListParamsBO;
 import online.longlian.app.pojo.bo.organization.member.OrgAdminJoinInviteCodeListParamsBO;
 import online.longlian.app.pojo.bo.organization.member.OrgAdminJoinInviteCodeResultBO;
 import online.longlian.app.pojo.bo.organization.member.OrgAdminRevokeJoinInviteCodeParamsBO;
-import online.longlian.app.pojo.bo.organization.member.OrgMemberChangeRoleParamsBO;
 import online.longlian.app.pojo.bo.organization.member.OrgMemberChangeStatusParamsBO;
 import online.longlian.app.pojo.bo.common.PageResultBO;
 import online.longlian.app.pojo.entity.GroupApplication;
@@ -77,7 +76,6 @@ class OrganizationMemberServiceTest {
     @Mock private ClaimedTaskLoadService claimedTaskLoadService;
     @Mock private LockService lockService;
     @Mock private online.longlian.app.service.rbac.OrgRbacService orgRbacService;
-    @Mock private online.longlian.app.service.rbac.OrgRoleService orgRoleService;
 
     private OrganizationMemberService service;
     private RecordingTransactionManager transactions;
@@ -93,95 +91,39 @@ class OrganizationMemberServiceTest {
         lenient().when(organizationMemberMapper.findEnabledByUserIdAndOrgId(any(), any()))
                 .thenReturn(operator(InviteConstants.ROLE_ORG_OWNER, Status.ENABLED));
         lenient().when(orgRbacService.hasAnyPermission(any(), any(), any())).thenReturn(true);
-        lenient().when(orgRoleService.initializeDefaultAdminRole(any()))
-                .thenReturn(online.longlian.app.pojo.entity.OrgRole.builder().id(99L).orgId(1L).name("组织管理员").build());
         service = new OrganizationMemberService(clock, groupApplicationMapper, organizationMemberMapper,
                 organizationJoinOtpMapper, oneTimePasswordMapper, oneTimePasswordService, otpServiceFactory,
                 memberQueryBuilder, memberAssembler,
                 applicationReviewHandler, memberStatusHandler, memberSubmissionHandler, claimedTaskLoadService,
-                lockService, transactions, orgRbacService, orgRoleService);
+                lockService, transactions, orgRbacService);
     }
 
     @Test
-    void shouldLockBeforeTransactionAndClearSessionOnlyAfterCommit() {
-        when(memberStatusHandler.getAndValidateMember(2L, 1L)).thenReturn(member(InviteConstants.ROLE_ORG_USER, Status.ENABLED));
+    void shouldLockBeforeTransactionWhenAssigningRoles() {
         transactions.onBegin = () -> verify(lockService).tryAcquireOrThrow("org:member:role:1", 0, TimeUnit.SECONDS);
         transactions.onCommit = () -> verify(lock, never()).close();
+        when(orgRbacService.assignMemberRoles(1L, 2L, List.of(10L))).thenReturn(List.of());
 
-        service.changeMemberRole(roleParams(InviteConstants.ROLE_ORG_ADMIN));
+        service.assignMemberRoles(1L, 10L, 2L, List.of(10L));
 
-        InOrder order = inOrder(lockService, organizationMemberMapper, memberStatusHandler, lock);
+        InOrder order = inOrder(lockService, organizationMemberMapper, orgRbacService, lock);
         order.verify(lockService).tryAcquireOrThrow("org:member:role:1", 0, TimeUnit.SECONDS);
         order.verify(organizationMemberMapper).selectOne(any());
-        order.verify(memberStatusHandler).getAndValidateMember(2L, 1L);
+        order.verify(orgRbacService).assignMemberRoles(1L, 2L, List.of(10L));
         order.verify(lock).close();
         assertThat(transactions.propagation).isEqualTo(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        verify(organizationMemberMapper).update(eq(null), any());
     }
 
     @Test
-    void shouldDemoteEnabledAdminWhileOwnerRemains() {
-        when(memberStatusHandler.getAndValidateMember(2L, 1L)).thenReturn(member(InviteConstants.ROLE_ORG_ADMIN, Status.ENABLED));
-
-        service.changeMemberRole(roleParams(InviteConstants.ROLE_ORG_USER));
-
-        verify(organizationMemberMapper).update(eq(null), any());
-        verify(organizationMemberMapper, never()).selectCount(any());
-        verify(lock).close();
-        assertThat(transactions.rollbacks).isEqualTo(0);
-    }
-
-    @Test
-    void shouldSkipAdminCountForOrdinaryOrDisabledMember() {
-        when(memberStatusHandler.getAndValidateMember(2L, 1L))
-                .thenReturn(member(InviteConstants.ROLE_ORG_USER, Status.ENABLED))
-                .thenReturn(member(InviteConstants.ROLE_ORG_ADMIN, Status.DISABLED));
-
-        service.changeMemberRole(roleParams(InviteConstants.ROLE_ORG_USER));
-        service.changeMemberRole(roleParams(InviteConstants.ROLE_ORG_USER));
-
-        verify(organizationMemberMapper, never()).selectCount(any());
-        verify(lock, times(2)).close();
-    }
-
-    @Test
-    void shouldRejectDemotedOperatorBeforeReadingTarget() {
+    void shouldRejectNonOwnerAssigningRoles() {
         when(organizationMemberMapper.selectOne(any())).thenReturn(operator(InviteConstants.ROLE_ORG_USER, Status.ENABLED));
 
-        assertThatThrownBy(() -> service.changeMemberRole(roleParams(InviteConstants.ROLE_ORG_ADMIN)))
+        assertThatThrownBy(() -> service.assignMemberRoles(1L, 10L, 2L, List.of(10L)))
                 .isInstanceOf(AppException.class)
                 .extracting("code").isEqualTo(ResultCode.UNAUTHORIZED_OPERATION.getCode());
 
-        verify(memberStatusHandler, never()).getAndValidateMember(anyLong(), anyLong());
-        verify(organizationMemberMapper, never()).update(eq(null), any());
+        verify(orgRbacService, never()).assignMemberRoles(anyLong(), anyLong(), any());
         verify(lock).close();
-    }
-
-    @Test
-    void shouldRejectAdminOperatorBeforeReadingTarget() {
-        when(organizationMemberMapper.selectOne(any())).thenReturn(operator(InviteConstants.ROLE_ORG_ADMIN, Status.ENABLED));
-
-        assertThatThrownBy(() -> service.changeMemberRole(roleParams(InviteConstants.ROLE_ORG_USER)))
-                .isInstanceOf(AppException.class)
-                .extracting("code").isEqualTo(ResultCode.UNAUTHORIZED_OPERATION.getCode());
-
-        verify(memberStatusHandler, never()).getAndValidateMember(anyLong(), anyLong());
-        verify(organizationMemberMapper, never()).update(eq(null), any());
-    }
-
-    @Test
-    void shouldRejectAssigningOrChangingOwner() {
-        when(memberStatusHandler.getAndValidateMember(2L, 1L)).thenReturn(member(InviteConstants.ROLE_ORG_ADMIN, Status.ENABLED));
-
-        assertThatThrownBy(() -> service.changeMemberRole(roleParams(InviteConstants.ROLE_ORG_OWNER)))
-                .isInstanceOf(AppException.class)
-                .hasMessageContaining("不能分配组织所有者");
-        when(memberStatusHandler.getAndValidateMember(2L, 1L)).thenReturn(member(InviteConstants.ROLE_ORG_OWNER, Status.ENABLED));
-        assertThatThrownBy(() -> service.changeMemberRole(roleParams(InviteConstants.ROLE_ORG_USER)))
-                .isInstanceOf(AppException.class)
-                .hasMessageContaining("不能修改组织所有者的角色");
-
-        verify(organizationMemberMapper, never()).update(eq(null), any());
     }
 
     @Test
@@ -192,7 +134,7 @@ class OrganizationMemberServiceTest {
         assertThatThrownBy(() -> service.changeMemberStatus(statusParams(Status.DISABLED)))
                 .isInstanceOf(AppException.class)
                 .extracting("code").isEqualTo(ResultCode.UNAUTHORIZED_OPERATION.getCode());
-        assertThatThrownBy(() -> service.changeMemberRole(roleParams(InviteConstants.ROLE_ORG_USER)))
+        assertThatThrownBy(() -> service.assignMemberRoles(1L, 10L, 2L, List.of()))
                 .isInstanceOf(AppException.class)
                 .extracting("code").isEqualTo(ResultCode.UNAUTHORIZED_OPERATION.getCode());
 
@@ -202,9 +144,10 @@ class OrganizationMemberServiceTest {
 
     @Test
     void shouldRejectDisablingMemberPromotedBeforeStatusMutation() {
-        when(memberStatusHandler.getAndValidateMember(2L, 1L)).thenReturn(member(InviteConstants.ROLE_ORG_ADMIN, Status.ENABLED));
+        when(memberStatusHandler.getAndValidateMember(2L, 1L)).thenReturn(member(InviteConstants.ROLE_ORG_USER, Status.ENABLED));
+        when(orgRbacService.hasAnyAssignedRole(1L, 2L)).thenReturn(true);
         doThrow(new AppException(ResultCode.OPERATION_FAIL, "管理员不可被禁用"))
-                .when(memberStatusHandler).validateCanChangeStatus(any(), any(), eq(Status.DISABLED), anyBoolean());
+                .when(memberStatusHandler).validateCanChangeStatus(any(), any(), eq(Status.DISABLED), eq(true));
 
         assertThatThrownBy(() -> service.changeMemberStatus(statusParams(Status.DISABLED)))
                 .isInstanceOf(AppException.class)
@@ -383,10 +326,6 @@ class OrganizationMemberServiceTest {
 
     private OrganizationMember operator(String role, Status status) {
         return OrganizationMember.builder().id(1L).orgId(1L).userId(10L).orgRole(role).status(status).build();
-    }
-
-    private OrgMemberChangeRoleParamsBO roleParams(String role) {
-        return OrgMemberChangeRoleParamsBO.builder().orgId(1L).operatorUserId(10L).memberId(2L).orgRole(online.longlian.app.common.enumeration.OrganizationRole.fromValue(role)).build();
     }
 
     private OrgMemberChangeStatusParamsBO statusParams(Status status) {

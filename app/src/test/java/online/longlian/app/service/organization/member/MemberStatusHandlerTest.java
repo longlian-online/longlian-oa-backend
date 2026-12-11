@@ -109,7 +109,7 @@ class MemberStatusHandlerTest {
     @Test
     void validateCanChangeStatus_adminEnable_noException() {
         OrganizationMember operator = OrganizationMember.builder().id(10L).userId(100L).orgRole("ORG_USER").build();
-        OrganizationMember target = OrganizationMember.builder().id(1L).userId(200L).orgRole("ORG_ADMIN").build();
+        OrganizationMember target = OrganizationMember.builder().id(1L).userId(200L).orgRole("ORG_USER").build();
         handler.validateCanChangeStatus(operator, target, Status.ENABLED, true);
     }
 

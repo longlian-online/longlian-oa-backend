@@ -55,7 +55,7 @@ class TaskInstanceAssemblerTest {
 
     @Test
     void assembleInstances_emptyList_returnsEmptyList() {
-        List<ItemTaskInstanceResultBO> result = assembler.assembleInstances(Collections.emptyList(), Map.of());
+        List<ItemTaskInstanceResultBO> result = assembler.assembleInstances(Collections.emptyList(), Map.of(), Map.of());
 
         assertTrue(result.isEmpty());
         verify(userMapper, never()).selectBatchIds(anyList());
@@ -71,7 +71,7 @@ class TaskInstanceAssemblerTest {
                 .createdAt(LocalDateTime.now())
                 .build(); // assigneeId is null
 
-        List<ItemTaskInstanceResultBO> result = assembler.assembleInstances(List.of(instance), Collections.emptyMap());
+        List<ItemTaskInstanceResultBO> result = assembler.assembleInstances(List.of(instance), Collections.emptyMap(), Collections.emptyMap());
 
         assertEquals(1, result.size());
         assertEquals("0", result.get(0).getRevision());
@@ -107,7 +107,7 @@ class TaskInstanceAssemblerTest {
                 .thenReturn(Map.of(100L, new ResourceReadUrlGetResultBO("https://cdn/avatar.png", 1L, "key")));
 
         List<ItemTaskInstanceResultBO> result = assembler.assembleInstances(
-                List.of(instance), Map.of(50L, node));
+                List.of(instance), Map.of(50L, node), Map.of());
 
         assertEquals(1, result.size());
         ItemTaskInstanceResultBO vo = result.get(0);
@@ -138,7 +138,7 @@ class TaskInstanceAssemblerTest {
 
         when(userMapper.selectBatchIds(List.of(10L))).thenReturn(List.of(assignee));
 
-        List<ItemTaskInstanceResultBO> result = assembler.assembleInstances(List.of(instance), Collections.emptyMap());
+        List<ItemTaskInstanceResultBO> result = assembler.assembleInstances(List.of(instance), Collections.emptyMap(), Collections.emptyMap());
 
         assertEquals(1, result.size());
         assertEquals("bob", result.get(0).getAssigneeNickname());
@@ -156,7 +156,7 @@ class TaskInstanceAssemblerTest {
                 .revision(0L)
                 .build();
 
-        List<ItemTaskInstanceResultBO> result = assembler.assembleInstances(List.of(instance), Map.of());
+        List<ItemTaskInstanceResultBO> result = assembler.assembleInstances(List.of(instance), Map.of(), Map.of());
 
         assertEquals(1, result.size());
         assertNull(result.get(0).getName());

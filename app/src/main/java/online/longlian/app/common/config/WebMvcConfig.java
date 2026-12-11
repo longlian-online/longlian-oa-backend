@@ -1,6 +1,7 @@
 package online.longlian.app.common.config;
 
 import lombok.RequiredArgsConstructor;
+import online.longlian.app.common.interceptor.AdminRoleInterceptor;
 import online.longlian.app.common.interceptor.CaptchaInterceptor;
 import online.longlian.app.common.interceptor.OrganizationScopeInterceptor;
 import online.longlian.app.common.resolver.UserSessionArgumentResolver;
@@ -16,6 +17,7 @@ import java.util.List;
 public class WebMvcConfig implements WebMvcConfigurer {
 
     private final UserSessionArgumentResolver userSessionArgumentResolver;
+    private final AdminRoleInterceptor adminRoleInterceptor;
     private final OrganizationScopeInterceptor organizationScopeInterceptor;
     private final CaptchaInterceptor captchaInterceptor;
 
@@ -26,6 +28,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
+        registry.addInterceptor(adminRoleInterceptor);
         registry.addInterceptor(organizationScopeInterceptor);
         registry.addInterceptor(captchaInterceptor);
     }

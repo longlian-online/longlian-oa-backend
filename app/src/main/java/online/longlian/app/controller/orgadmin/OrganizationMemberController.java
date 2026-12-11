@@ -11,7 +11,6 @@ import online.longlian.app.common.annotation.UserSession;
 import online.longlian.app.common.enumeration.OrganizationDeclaration;
 import online.longlian.app.common.resolver.SessionContext;
 import online.longlian.app.pojo.bo.organization.member.OrgMemberChangeStatusParamsBO;
-import online.longlian.app.pojo.bo.organization.member.OrgMemberChangeRoleParamsBO;
 import online.longlian.app.pojo.bo.organization.member.OrgMemberInfoResultBO;
 import online.longlian.app.pojo.bo.organization.member.OrgMemberListParamsBO;
 import online.longlian.app.pojo.bo.organization.member.OrgAdminApplicationInfoResultBO;
@@ -34,7 +33,6 @@ import online.longlian.app.pojo.dto.orgadmin.ApplicationReviewDTO;
 import online.longlian.app.pojo.dto.orgadmin.GenerateJoinInviteCodeDTO;
 import online.longlian.app.pojo.dto.orgadmin.JoinInviteCodeListDTO;
 import online.longlian.app.pojo.dto.orgadmin.OrgMemberListDTO;
-import online.longlian.app.pojo.dto.orgadmin.OrgMemberChangeRoleDTO;
 import online.longlian.app.pojo.vo.common.PageResultVO;
 import online.longlian.app.pojo.vo.orgadmin.ApplicationInfoVO;
 import online.longlian.app.pojo.vo.common.InviteCodeVO;
@@ -244,22 +242,6 @@ public class OrganizationMemberController {
                         .status(changeStatusDTO.getStatus())
                         .build()
         );
-    }
-
-    @Operation(summary = "调整成员组织角色", description = "仅组织所有者可调整。不能修改所有者，也不能把成员设为所有者。")
-    @RequireOrgOwner
-    @PatchMapping("/{memberId}/role")
-    @ResponseMessage("角色修改成功")
-    public void changeMemberRole(@UserSession(OrganizationDeclaration.REQUIRED) SessionContext sessionContext,
-                                 @PathVariable Long memberId,
-                                 @RequestBody @Valid OrgMemberChangeRoleDTO changeRoleDTO) {
-        organizationMemberService.changeMemberRole(
-                OrgMemberChangeRoleParamsBO.builder()
-                        .orgId(sessionContext.orgId())
-                        .operatorUserId(sessionContext.userId())
-                        .memberId(memberId)
-                        .orgRole(changeRoleDTO.getOrgRole())
-                        .build());
     }
 
     @Operation(summary = "分配成员自定义组织角色（多选覆盖）", description = "仅组织所有者可操作。空数组表示清空全部自定义管理角色。")

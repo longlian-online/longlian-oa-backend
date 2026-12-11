@@ -62,7 +62,7 @@ class TaskInstanceHandoverNoteTest {
         TaskInstanceAssembler assembler = new TaskInstanceAssembler(
                 userMapper, resourceService, taskFormService, taskAttachmentPresenter);
         queryHandler = new TaskInstanceQueryHandler(
-                taskInstanceMapper, taskSubmissionMapper, itemMapper, projectMapper, itemTaskNodeMapper, assembler);
+                taskInstanceMapper, taskSubmissionMapper, itemMapper, projectMapper, itemTaskNodeMapper, assembler, null);
     }
 
     private void stubVisibleInstance(TaskInstance instance) {

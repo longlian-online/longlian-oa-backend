@@ -4,7 +4,9 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import online.longlian.app.common.annotation.RequireAdminRole;
 import online.longlian.app.common.annotation.ResponseMessage;
+import online.longlian.app.common.enumeration.AdminRolePolicy;
 import online.longlian.app.pojo.bo.common.PageParamsBO;
 import online.longlian.app.pojo.bo.common.PageResultBO;
 import online.longlian.app.pojo.bo.productrelease.ProductReleaseBaselineResultBO;
@@ -33,6 +35,7 @@ import java.util.List;
 @Tag(name = "产品版本", description = "系统管理员维护面向用户的更新说明")
 @RequestMapping("/admin/product-releases")
 @RestController("adminProductReleaseController")
+@RequireAdminRole(AdminRolePolicy.ANY_ADMIN)
 @RequiredArgsConstructor
 public class ProductReleaseController {
 

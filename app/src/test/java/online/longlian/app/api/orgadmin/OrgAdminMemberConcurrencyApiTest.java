@@ -46,8 +46,8 @@ public class OrgAdminMemberConcurrencyApiTest extends BaseApiTest {
 
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             CompletableFuture<Response> staleRequest = CompletableFuture.supplyAsync(() ->
-                    authRequest(ownerToken).body(Map.of("orgRole", "ORG_ADMIN"))
-                            .patch("/orgadmin/members/2/role"), executor);
+                    authRequest(ownerToken).body(Map.of("roleIds", java.util.List.of()))
+                            .put("/orgadmin/members/2/roles"), executor);
             try {
                 assertThat(blockedBeforeLock.await(15, TimeUnit.SECONDS)).isTrue();
                 jdbcTemplate.update("UPDATE organization_member SET org_role = 'ORG_USER' WHERE id = 1");
@@ -74,6 +74,12 @@ public class OrgAdminMemberConcurrencyApiTest extends BaseApiTest {
         createOrganizationMember(2L, 1L, 2L, "ORG_USER");
         String token = loginAs("firstadmin", "123456");
 
+        String roleId = authRequest(token)
+                .body(Map.of("name", "并发管理员", "permissionCodes", java.util.List.of("org:members")))
+                .post("/orgadmin/roles")
+                .then().statusCode(200)
+                .extract().path("data.id");
+
         CountDownLatch blockedBeforeLock = new CountDownLatch(1);
         CountDownLatch resume = new CountDownLatch(1);
         AtomicBoolean blockFirst = new AtomicBoolean(true);
@@ -91,8 +97,8 @@ public class OrgAdminMemberConcurrencyApiTest extends BaseApiTest {
                             .patch("/orgadmin/members/2/status"), executor);
             try {
                 assertThat(blockedBeforeLock.await(15, TimeUnit.SECONDS)).isTrue();
-                Response promotion = authRequest(token).body(Map.of("orgRole", "ORG_ADMIN"))
-                        .patch("/orgadmin/members/2/role");
+                Response promotion = authRequest(token).body(Map.of("roleIds", java.util.List.of(roleId)))
+                        .put("/orgadmin/members/2/roles");
                 promotion.then().statusCode(200);
                 assertThat(promotion.jsonPath().getInt("code")).isEqualTo(ResultCode.SUCCESS.getCode());
             } finally {
@@ -105,7 +111,7 @@ public class OrgAdminMemberConcurrencyApiTest extends BaseApiTest {
         }
 
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT org_role FROM organization_member WHERE id = 2", String.class)).isEqualTo("ORG_ADMIN");
+                "SELECT COUNT(*) FROM org_member_role WHERE member_id = 2", Integer.class)).isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT status FROM organization_member WHERE id = 2", Integer.class)).isEqualTo(1);
     }
