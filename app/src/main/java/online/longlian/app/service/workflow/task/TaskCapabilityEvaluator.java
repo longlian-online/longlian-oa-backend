@@ -37,47 +37,59 @@ public final class TaskCapabilityEvaluator {
 
         Map<Long, TaskInstanceCapabilitiesBO> result = new HashMap<>(allInstances.size());
         for (TaskInstance instance : allInstances) {
-            ItemTaskNode node = nodeById.get(instance.getItemTaskNodeId());
-            Integer currentSort = node != null ? node.getSort() : null;
-            boolean hasRevision = instance.getRevision() != null;
-            boolean isAssignee = currentUserId != null && Objects.equals(instance.getAssigneeId(), currentUserId);
-            boolean previousStagesCompleted = arePreviousStagesCompleted(allNodes, instanceByNodeId, currentSort);
-            boolean hasLaterCompleted = hasLaterStageCompletion(allInstances, nodeById, currentSort);
-            boolean nextStageAssignee = isNextStageClaimedByUser(allNodes, allInstances, nodeById, currentSort, currentUserId);
-
-            TaskInstanceStatus status = instance.getStatus();
-            boolean canClaim = status == TaskInstanceStatus.PENDING;
-            boolean canSubmit = status == TaskInstanceStatus.CLAIMED && isAssignee && previousStagesCompleted;
-            boolean canSaveDraft = status == TaskInstanceStatus.CLAIMED && isAssignee;
-            boolean canAbandon = status == TaskInstanceStatus.CLAIMED && isAssignee && hasRevision;
-            boolean canReset = status == TaskInstanceStatus.COMPLETED && isAssignee;
-            boolean canReject = status == TaskInstanceStatus.COMPLETED
-                    && hasRevision
-                    && !hasLaterCompleted
-                    && (canManage || nextStageAssignee);
-            boolean canCancelClaim = status == TaskInstanceStatus.CLAIMED
-                    && hasRevision
-                    && canManage
-                    && !hasLaterCompleted;
-            boolean canAssign = status == TaskInstanceStatus.PENDING && hasRevision && canManage;
-            boolean canProxySubmit = status == TaskInstanceStatus.PENDING
-                    && hasRevision
-                    && canManage
-                    && previousStagesCompleted;
-
-            result.put(instance.getId(), new TaskInstanceCapabilitiesBO(
-                    canClaim,
-                    canSubmit,
-                    canSaveDraft,
-                    canAbandon,
-                    canReset,
-                    canReject,
-                    canCancelClaim,
-                    canAssign,
-                    canProxySubmit
-            ));
+            result.put(
+                    instance.getId(),
+                    evaluateOne(instance, allNodes, allInstances, nodeById, instanceByNodeId, currentUserId, canManage));
         }
         return result;
+    }
+
+    private static TaskInstanceCapabilitiesBO evaluateOne(
+            TaskInstance instance,
+            List<ItemTaskNode> allNodes,
+            List<TaskInstance> allInstances,
+            Map<Long, ItemTaskNode> nodeById,
+            Map<Long, TaskInstance> instanceByNodeId,
+            Long currentUserId,
+            boolean canManage) {
+        ItemTaskNode node = nodeById.get(instance.getItemTaskNodeId());
+        Integer currentSort = node != null ? node.getSort() : null;
+        boolean hasRevision = instance.getRevision() != null;
+        boolean isAssignee = currentUserId != null && Objects.equals(instance.getAssigneeId(), currentUserId);
+        boolean previousStagesCompleted = arePreviousStagesCompleted(allNodes, instanceByNodeId, currentSort);
+        boolean hasLaterCompleted = hasLaterStageCompletion(allInstances, nodeById, currentSort);
+        boolean nextStageAssignee = isNextStageClaimedByUser(allNodes, allInstances, nodeById, currentSort, currentUserId);
+
+        TaskInstanceStatus status = instance.getStatus();
+        boolean canClaim = status == TaskInstanceStatus.PENDING;
+        boolean canSubmit = status == TaskInstanceStatus.CLAIMED && isAssignee && previousStagesCompleted;
+        boolean canSaveDraft = status == TaskInstanceStatus.CLAIMED && isAssignee;
+        boolean canAbandon = status == TaskInstanceStatus.CLAIMED && isAssignee && hasRevision;
+        boolean canReset = status == TaskInstanceStatus.COMPLETED && isAssignee;
+        boolean canReject = status == TaskInstanceStatus.COMPLETED
+                && hasRevision
+                && !hasLaterCompleted
+                && (canManage || nextStageAssignee);
+        boolean canCancelClaim = status == TaskInstanceStatus.CLAIMED
+                && hasRevision
+                && canManage
+                && !hasLaterCompleted;
+        boolean canAssign = status == TaskInstanceStatus.PENDING && hasRevision && canManage;
+        boolean canProxySubmit = status == TaskInstanceStatus.PENDING
+                && hasRevision
+                && canManage
+                && previousStagesCompleted;
+
+        return new TaskInstanceCapabilitiesBO(
+                canClaim,
+                canSubmit,
+                canSaveDraft,
+                canAbandon,
+                canReset,
+                canReject,
+                canCancelClaim,
+                canAssign,
+                canProxySubmit);
     }
 
     private static boolean arePreviousStagesCompleted(

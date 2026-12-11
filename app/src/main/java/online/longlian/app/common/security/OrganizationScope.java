@@ -5,6 +5,7 @@ import online.longlian.app.common.enumeration.AccessMode;
 import online.longlian.app.common.enumeration.OrgPermission;
 
 import java.util.EnumSet;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
 
@@ -81,11 +82,11 @@ public final class OrganizationScope {
         }
         return orgId == that.orgId
                 && memberId == that.memberId
-                && java.util.Objects.equals(orgRole, that.orgRole);
+                && Objects.equals(orgRole, that.orgRole);
     }
 
     @Override
     public int hashCode() {
-        return java.util.Objects.hash(orgId, memberId, orgRole);
+        return Objects.hash(orgId, memberId, orgRole);
     }
 }
