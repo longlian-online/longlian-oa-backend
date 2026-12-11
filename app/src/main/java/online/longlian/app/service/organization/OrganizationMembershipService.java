@@ -7,6 +7,7 @@ import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.mapper.OrganizationMapper;
 import online.longlian.app.mapper.OrganizationMemberMapper;
+import online.longlian.app.mapper.ProjectWorkshopMapper;
 import online.longlian.app.mapper.UserMapper;
 import online.longlian.app.pojo.entity.Organization;
 import online.longlian.app.pojo.entity.OrganizationMember;
@@ -35,6 +36,7 @@ public class OrganizationMembershipService {
     private final OrganizationMapper organizationMapper;
     private final OrganizationMemberMapper organizationMemberMapper;
     private final UserMapper userMapper;
+    private final ProjectWorkshopMapper projectWorkshopMapper;
 
     public OrganizationMember requireEnabledMember(Long userId, Long orgId) {
         if (orgId == null) {
@@ -90,6 +92,10 @@ public class OrganizationMembershipService {
     }
 
     public List<OrganizationMemberProfileResultBO> listEnabledMembers(Long orgId) {
+        return listEnabledMembers(orgId, null);
+    }
+
+    public List<OrganizationMemberProfileResultBO> listEnabledMembers(Long orgId, Long projectId) {
         List<OrganizationMember> members = organizationMemberMapper.selectList(
                 new LambdaQueryWrapper<OrganizationMember>()
                         .eq(OrganizationMember::getOrgId, orgId)
@@ -97,15 +103,24 @@ public class OrganizationMembershipService {
         if (members.isEmpty()) {
             return List.of();
         }
+        Set<Long> joinedUserIds = projectId == null
+                ? null
+                : Set.copyOf(projectWorkshopMapper.selectJoinedUserIdsInOrgProject(orgId, projectId));
         List<Long> userIds = members.stream().map(OrganizationMember::getUserId).distinct().toList();
         Map<Long, User> users = userMapper.selectBatchIds(userIds).stream()
                 .collect(Collectors.toMap(User::getId, Function.identity()));
+        Comparator<OrganizationMemberProfileResultBO> comparator = Comparator
+                .comparing((OrganizationMemberProfileResultBO bo) -> !Boolean.TRUE.equals(bo.projectMember()))
+                .thenComparing(OrganizationMemberProfileResultBO::nickname, Comparator.nullsLast(String::compareTo))
+                .thenComparing(OrganizationMemberProfileResultBO::userId);
         return members.stream()
                 .map(member -> users.get(member.getUserId()))
                 .filter(Objects::nonNull)
-                .map(user -> new OrganizationMemberProfileResultBO(user.getId(), displayName(user)))
-                .sorted(Comparator.comparing(OrganizationMemberProfileResultBO::nickname, Comparator.nullsLast(String::compareTo))
-                        .thenComparing(OrganizationMemberProfileResultBO::userId))
+                .map(user -> new OrganizationMemberProfileResultBO(
+                        user.getId(),
+                        displayName(user),
+                        joinedUserIds == null ? null : joinedUserIds.contains(user.getId())))
+                .sorted(comparator)
                 .toList();
     }
 

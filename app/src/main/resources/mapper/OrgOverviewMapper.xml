@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="online.longlian.app.mapper.OrgOverviewMapper">
+
+    <!-- 查询时间窗口内新开或标记完成的项目，用于项目进展统计与趋势聚合 -->
+    <select id="selectItemsInPeriod"
+            resultType="online.longlian.app.pojo.bo.orgadmin.overview.OrgOverviewBOs$ItemPeriodRowBO">
+        SELECT i.id AS itemId,
+               i.project_id AS projectId,
+               i.status AS status,
+               i.created_at AS createdAt,
+               i.completed_at AS completedAt
+        FROM item i
+        INNER JOIN project p ON p.id = i.project_id AND p.deleted_at IS NULL
+        WHERE i.deleted_at IS NULL
+          AND p.org_id = #{orgId}
+        <if test="typeId != null">
+          AND p.type_id = #{typeId}
+        </if>
+          AND (
+                (i.created_at &gt;= #{start} AND i.created_at &lt; #{endExcl})
+             OR (i.status = 2 AND i.completed_at IS NOT NULL
+                 AND i.completed_at &gt;= #{start} AND i.completed_at &lt; #{endExcl})
+          )
+    </select>
+
+    <!-- 查询时间窗口内已完成的任务实例（status = 3-COMPLETED） -->
+    <select id="selectCompletedTasksInPeriod"
+            resultType="online.longlian.app.pojo.bo.orgadmin.overview.OrgOverviewBOs$CompletedTaskRowBO">
+        SELECT ti.id AS instanceId,
+               ti.item_id AS itemId,
+               ti.project_id AS projectId,
+               n.base_task_id AS baseTaskId,
+               COALESCE(bt.name, n.name) AS baseTaskName,
+               n.sort AS stageSort,
+               ti.assignee_id AS assigneeId,
+               ti.claimed_at AS claimedAt,
+               ti.completed_at AS completedAt,
+               ti.created_at AS createdAt
+        FROM task_instance ti
+        INNER JOIN item_task_node n ON n.id = ti.item_task_node_id AND n.deleted_at IS NULL
+        LEFT JOIN base_task bt ON bt.id = n.base_task_id AND bt.deleted_at IS NULL
+        INNER JOIN item i ON i.id = ti.item_id AND i.deleted_at IS NULL
+        INNER JOIN project p ON p.id = ti.project_id AND p.deleted_at IS NULL
+        WHERE ti.deleted_at IS NULL
+          AND ti.status = 3
+          AND ti.completed_at &gt;= #{start}
+          AND ti.completed_at &lt; #{endExcl}
+          AND p.org_id = #{orgId}
+        <if test="typeId != null">
+          AND p.type_id = #{typeId}
+        </if>
+    </select>
+
+    <!-- 批量查询存在打回记录（status = 2-REJECTED）的任务实例ID -->
+    <select id="selectRejectedInstanceIds" resultType="long">
+        SELECT DISTINCT ts.task_instance_id
+        FROM task_submission ts
+        WHERE ts.deleted_at IS NULL
+          AND ts.status = 2
+          AND ts.task_instance_id IN
+          <foreach collection="instanceIds" item="id" open="(" separator="," close=")">
+              #{id}
+          </foreach>
+    </select>
+
+    <!--
+      批量拉取启用企划下存在未完成任务的项目流程节点快照，用于统一推导：
+      1) 当前阶段待接取空位与超7天未交槽位（限定 project.status = 1 且 item.status = 1，与工坊阻塞一致）
+      2) 各成员当前可提交 / 等前置在手数与最久未交天数（限定 project.resource_status = 1，与 claimed-tasks 一致）
+    -->
+    <select id="selectActiveFlowNodes"
+            resultType="online.longlian.app.pojo.bo.orgadmin.overview.OrgOverviewBOs$ActiveFlowNodeRowBO">
+        SELECT ti.id AS instanceId,
+               ti.item_id AS itemId,
+               ti.project_id AS projectId,
+               n.id AS nodeId,
+               n.base_task_id AS baseTaskId,
+               n.sort AS stageSort,
+               ti.status AS status,
+               p.status AS projectStatus,
+               i.status AS itemStatus,
+               ti.assignee_id AS assigneeId,
+               ti.claimed_at AS claimedAt,
+               ti.completed_at AS completedAt,
+               ti.created_at AS createdAt,
+               ti.updated_at AS updatedAt
+        FROM task_instance ti
+        INNER JOIN item_task_node n ON n.id = ti.item_task_node_id AND n.deleted_at IS NULL
+        INNER JOIN item i ON i.id = ti.item_id AND i.deleted_at IS NULL
+        INNER JOIN project p ON p.id = ti.project_id AND p.deleted_at IS NULL
+        WHERE ti.deleted_at IS NULL
+          AND p.org_id = #{orgId}
+          AND p.resource_status = 1
+        <if test="typeId != null">
+          AND p.type_id = #{typeId}
+        </if>
+          AND EXISTS (
+              SELECT 1
+              FROM task_instance open_ti
+              WHERE open_ti.item_id = ti.item_id
+                AND open_ti.deleted_at IS NULL
+                AND open_ti.status IN (1, 2)
+          )
+        ORDER BY ti.item_id ASC, n.sort ASC, n.parallel_sort ASC, ti.id ASC
+    </select>
+
+    <!-- 按成员统计当前组织启用企划下的固定分工数 -->
+    <select id="selectFixedAssignmentCountsByUser"
+            resultType="online.longlian.app.pojo.bo.orgadmin.overview.OrgOverviewBOs$UserFixedCountRowBO">
+        SELECT pta.user_id AS userId,
+               COUNT(pta.id) AS count
+        FROM project_task_assignee pta
+        INNER JOIN project p ON p.id = pta.project_id AND p.deleted_at IS NULL
+        WHERE pta.org_id = #{orgId}
+          AND p.resource_status = 1
+        <if test="typeId != null">
+          AND p.type_id = #{typeId}
+        </if>
+        GROUP BY pta.user_id
+    </select>
+
+    <!-- 查询当前组织所有启用中的成员 -->
+    <select id="selectEnabledOrgMembers"
+            resultType="online.longlian.app.pojo.bo.orgadmin.overview.OrgOverviewBOs$EnabledMemberRowBO">
+        SELECT om.id AS memberId,
+               om.user_id AS userId,
+               om.last_submitted_at AS lastSubmittedAt
+        FROM organization_member om
+        WHERE om.org_id = #{orgId}
+          AND om.status = 1
+          AND om.deleted_at IS NULL
+        ORDER BY om.id ASC
+    </select>
+
+    <!-- 查询当前组织未删除的企划类型选项 -->
+    <select id="selectOrgProjectTypeOptions"
+            resultType="online.longlian.app.pojo.bo.orgadmin.overview.OrgOverviewBOs$OptionRowBO">
+        SELECT pt.id AS id,
+               pt.name AS name
+        FROM project_type pt
+        WHERE pt.org_id = #{orgId}
+          AND pt.deleted_at IS NULL
+        ORDER BY pt.priority DESC, pt.id ASC
+    </select>
+
+    <!-- 查询当前组织启用的原子任务定义 -->
+    <select id="selectEnabledBaseTasks"
+            resultType="online.longlian.app.pojo.bo.orgadmin.overview.OrgOverviewBOs$BaseTaskOptionRowBO">
+        SELECT bt.id AS id,
+               bt.name AS name,
+               bt.icon AS icon
+        FROM base_task bt
+        WHERE bt.org_id = #{orgId}
+          AND bt.status = 1
+          AND bt.deleted_at IS NULL
+        ORDER BY bt.id ASC
+    </select>
+
+</mapper>

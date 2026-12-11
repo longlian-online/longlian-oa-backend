@@ -22,6 +22,7 @@ public enum OrgPermission {
     PRESET_FIELDS("org:preset-fields", "表单字段管理", "内容与配置", "维护组织预置表单字段"),
     SITES("org:sites", "站点导航管理", "内容与配置", "维护组织站点导航分组、权重与启停配置"),
     MEMBERS("org:members", "成员管理", "成员与审核", "查看成员列表、任务统计与启停普通成员"),
+    OVERVIEW("org:overview", "协作概况", "成员与审核", "查看组织整体进度、各环节情况与成员当前在手任务"),
     INVITES("org:invites", "邀请码管理", "成员与审核", "查看、生成与吊销组织邀请码"),
     APPLICATIONS("org:applications", "入组申请审核", "成员与审核", "查看并审核成员入组申请"),
     DELETION_REQUESTS("org:deletion-requests", "删除请求审核", "成员与审核", "查看并审核企划与项目删除申请"),
