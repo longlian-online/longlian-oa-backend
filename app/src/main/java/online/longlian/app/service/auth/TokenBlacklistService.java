@@ -51,7 +51,11 @@ public class TokenBlacklistService {
     }
 
     public void blacklistAllUserTokens(TokenType tokenType, Long userId, String reason) {
-        String key = tokenType.getCode() + ":user:" + userId + ":before:" + clock.millis();
+        blacklistUserTokensBefore(tokenType, userId, clock.millis(), reason);
+    }
+
+    public void blacklistUserTokensBefore(TokenType tokenType, Long userId, long cutoffMillis, String reason) {
+        String key = tokenType.getCode() + ":user:" + userId + ":before:" + cutoffMillis;
         save(key, tokenType, userId, reason, jwtUtil.getExpirationSeconds());
     }
 

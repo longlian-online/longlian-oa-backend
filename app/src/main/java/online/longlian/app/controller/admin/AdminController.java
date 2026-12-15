@@ -16,6 +16,7 @@ import online.longlian.app.pojo.bo.common.PageResultBO;
 import online.longlian.app.pojo.bo.common.PageParamsBO;
 import online.longlian.app.pojo.dto.admin.AdminCreateDTO;
 import online.longlian.app.pojo.dto.admin.AdminListDTO;
+import online.longlian.app.pojo.dto.admin.AdminMfaResetDTO;
 import online.longlian.app.pojo.vo.admin.AdminVO;
 import online.longlian.app.pojo.vo.common.PageResultVO;
 import online.longlian.app.service.admin.account.AdminManagementService;
@@ -56,6 +57,14 @@ public class AdminController {
         adminManagementService.delete(id, currentUserContext.getAdminId());
     }
 
+    @Operation(summary = "重置管理员两步验证")
+    @PreAuthorize("hasRole('root')")
+    @PostMapping("/{id}/mfa/reset")
+    @ResponseMessage("两步验证已重置")
+    public void resetMfa(@PathVariable Long id, @RequestBody @Valid AdminMfaResetDTO dto) {
+        adminManagementService.resetMfa(id, currentUserContext.getAdminId(), dto.getReason());
+    }
+
     @Operation(summary = "分页查询管理员列表")
     @GetMapping("/")
     @ResponseMessage("ok")
@@ -74,7 +83,8 @@ public class AdminController {
                         admin.getUsername(),
                         admin.getRole(),
                         admin.getLastLoginAt(),
-                        admin.getCreatedAt())
+                        admin.getCreatedAt(),
+                        admin.isMfaEnabled())
                 )
                 .toList();
 

@@ -29,4 +29,7 @@ public class AdminVO {
 
     @Schema(description = "创建时间")
     private LocalDateTime createdAt;
+
+    @Schema(description = "是否已开启两步验证")
+    private Boolean mfaEnabled;
 }

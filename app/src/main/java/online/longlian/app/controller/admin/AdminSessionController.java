@@ -14,6 +14,7 @@ import online.longlian.app.pojo.bo.admin.AdminLoginParamsBO;
 import online.longlian.app.pojo.bo.admin.AdminLoginResultBO;
 import online.longlian.app.pojo.bo.admin.AdminLogoutParamsBO;
 import online.longlian.app.pojo.dto.admin.AdminLoginDTO;
+import online.longlian.app.pojo.dto.common.MfaLoginVerifyDTO;
 import online.longlian.app.pojo.vo.admin.AdminLoginVO;
 import online.longlian.app.service.auth.admin.AdminSessionService;
 import org.springframework.beans.BeanUtils;
@@ -39,6 +40,20 @@ public class AdminSessionController {
                         .username(dto.getUsername())
                         .password(dto.getPassword())
                         .build()
+        );
+        AdminLoginVO loginVO = new AdminLoginVO();
+        BeanUtils.copyProperties(resultBO, loginVO);
+        return loginVO;
+    }
+
+    @Operation(summary = "完成管理员登录两步验证", description = "校验动态验证码或一次性恢复码并签发管理员令牌", security = {})
+    @PostMapping("/mfa/verify")
+    @ResponseMessage("登录成功")
+    public AdminLoginVO verifyMfa(@RequestBody @Valid MfaLoginVerifyDTO dto) {
+        AdminLoginResultBO resultBO = adminSessionService.verifyMfaLogin(
+                dto.getChallengeToken(),
+                dto.getMethod(),
+                dto.getCode()
         );
         AdminLoginVO loginVO = new AdminLoginVO();
         BeanUtils.copyProperties(resultBO, loginVO);

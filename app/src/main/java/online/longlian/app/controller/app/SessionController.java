@@ -22,6 +22,7 @@ import online.longlian.app.pojo.dto.app.EmailCodeDTO;
 import online.longlian.app.pojo.dto.app.LoginByCodeDTO;
 import online.longlian.app.pojo.dto.app.LoginByPwdDTO;
 import online.longlian.app.pojo.dto.app.RefreshSessionDTO;
+import online.longlian.app.pojo.dto.common.MfaLoginVerifyDTO;
 import online.longlian.app.pojo.vo.app.LoginVO;
 import online.longlian.app.pojo.vo.app.SessionRefreshVO;
 import online.longlian.app.infra.otp.OTPServiceFactory;
@@ -68,6 +69,21 @@ public class SessionController {
                         .email(loginByCodeDTO.getEmail())
                         .code(loginByCodeDTO.getCode())
                         .build()
+        );
+        LoginVO loginVO = new LoginVO();
+        BeanUtils.copyProperties(resultBO, loginVO);
+        return loginVO;
+    }
+
+    @Operation(summary = "完成登录两步验证", description = "校验动态验证码或一次性恢复码并签发会话凭证", security = {})
+    @PostMapping("/mfa/verify")
+    @UserSession(OrganizationDeclaration.NONE)
+    @ResponseMessage("登录成功")
+    public LoginVO verifyMfa(@RequestBody @Valid MfaLoginVerifyDTO dto) {
+        SessionLoginResultBO resultBO = sessionService.verifyMfaLogin(
+                dto.getChallengeToken(),
+                dto.getMethod(),
+                dto.getCode()
         );
         LoginVO loginVO = new LoginVO();
         BeanUtils.copyProperties(resultBO, loginVO);

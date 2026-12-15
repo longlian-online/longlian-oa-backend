@@ -1,6 +1,7 @@
 package online.longlian.app.service.admin.account;
 
 import online.longlian.app.common.enumeration.AdminRole;
+import online.longlian.app.common.enumeration.MfaSubjectType;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
@@ -17,6 +18,7 @@ import online.longlian.app.pojo.bo.admin.AdminListResultBO;
 import online.longlian.app.pojo.bo.common.PageResultBO;
 import online.longlian.app.pojo.entity.Admin;
 import online.longlian.app.service.auth.TokenBlacklistService;
+import online.longlian.app.service.auth.mfa.MfaService;
 import online.longlian.common.enumeration.TokenType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -25,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 
 @Service
 @AllArgsConstructor
@@ -36,6 +39,7 @@ public class AdminManagementService {
     private final AdminMapper adminMapper;
     private final PasswordEncoder passwordEncoder;
     private final TokenBlacklistService tokenBlacklistService;
+    private final MfaService mfaService;
     private final Clock clock;
 
     @Transactional(rollbackFor = Exception.class)
@@ -126,6 +130,9 @@ public class AdminManagementService {
                 .orderByDesc(Admin::getCreatedAt)
                 .page(page);
 
+        List<Long> adminIds = adminPage.getRecords().stream().map(Admin::getId).toList();
+        Set<Long> mfaEnabledIds = mfaService.findEnabledSubjectIds(MfaSubjectType.ADMIN, adminIds);
+
         List<AdminListResultBO> list = adminPage.getRecords().stream()
                 .map(admin -> AdminListResultBO.builder()
                         .id(admin.getId())
@@ -133,9 +140,30 @@ public class AdminManagementService {
                         .role(admin.getRole())
                         .lastLoginAt(admin.getLastLoginAt())
                         .createdAt(admin.getCreatedAt())
+                        .mfaEnabled(mfaEnabledIds.contains(admin.getId()))
                         .build())
                 .toList();
 
         return new PageResultBO<>(list, adminPage.getTotal());
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void resetMfa(@NonNull Long targetAdminId, @NonNull Long operatorId, @NonNull String reason) {
+        Admin operator = adminMapper.selectById(operatorId);
+        if (operator == null) {
+            throw new AppException(ResultCode.DATA_NOT_EXIT, "操作者不存在");
+        }
+        if (!ROLE_ROOT.equals(operator.getRole())) {
+            throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "只有root管理员可以重置管理员两步验证");
+        }
+        if (targetAdminId.equals(operatorId)) {
+            throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "不能重置自己的两步验证");
+        }
+        Admin targetAdmin = adminMapper.selectById(targetAdminId);
+        if (targetAdmin == null) {
+            throw new AppException(ResultCode.DATA_NOT_EXIT, "管理员不存在");
+        }
+        mfaService.resetByAdmin(MfaSubjectType.ADMIN, targetAdminId, operatorId, reason, null, targetAdmin.getUsername());
+        tokenBlacklistService.blacklistAllUserTokens(TokenType.Admin, targetAdminId, "管理员两步验证已重置");
     }
 }
