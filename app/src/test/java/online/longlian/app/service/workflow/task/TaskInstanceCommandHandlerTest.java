@@ -621,22 +621,48 @@ class TaskInstanceCommandHandlerTest {
     }
 
     @Test
-    void saveDraft_existingDraft_skipsAlreadyReferencedFileIds() {
+    void saveDraft_existingDraft_skipsAlreadyBoundOwnedFileIds() {
         TaskInstance instance = TaskInstance.builder().revision(0L)
                 .id(1L).status(TaskInstanceStatus.CLAIMED).assigneeId(10L)
                 .projectId(2L).itemId(3L).itemTaskNodeId(4L)
-                .draftMetadata("{\"file\":{\"fileId\":\"101\"},\"nested\":{\"fileId\":\"102\"},\"bad\":{\"fileId\":\"abc\"}}")
+                .draftMetadata("{\"file\":{\"fileId\":\"101\"}}")
                 .build();
         String schema = "[{\"key\":\"file\",\"label\":\"附件\",\"type\":\"file\",\"required\":false,\"options\":[]},"
                 + "{\"key\":\"extra\",\"label\":\"说明\",\"type\":\"text\",\"required\":false,\"options\":[]}]";
         when(itemTaskNodeMapper.selectById(4L)).thenReturn(ItemTaskNode.builder().id(4L).sort(1).metaSchema(schema).build());
         when(taskInstanceMapper.update(isNull(), any())).thenReturn(1);
+        when(resourceService.findActivatedIdsForCreator("task_submit", 1L, 5L, 10L, List.of(101L)))
+                .thenReturn(java.util.Set.of(101L));
 
         handler.saveDraft(instance, 10L, 5L, Map.of("extra", "updated", "file", Map.of("fileId", "101")), null);
 
         ArgumentCaptor<ResourceBindBatchParamsBO> captor = ArgumentCaptor.forClass(ResourceBindBatchParamsBO.class);
         verify(resourceService).bindBizResources(captor.capture());
         assertThat(captor.getValue().getResourceIds()).isEmpty();
+    }
+
+    @Test
+    void submit_reusingDraftOrRejectedAttachment_skipsAlreadyBoundAndBindsOnlyNewFiles() {
+        TaskInstance instance = TaskInstance.builder().revision(0L)
+                .id(1L).status(TaskInstanceStatus.CLAIMED).assigneeId(10L)
+                .projectId(2L).itemId(3L).itemTaskNodeId(4L)
+                .draftMetadata("{\"fileA\":{\"fileId\":\"101\"}}")
+                .build();
+        String schema = "[{\"key\":\"fileA\",\"label\":\"旧附件\",\"type\":\"file\",\"required\":true,\"options\":[]},"
+                + "{\"key\":\"fileB\",\"label\":\"新附件\",\"type\":\"file\",\"required\":true,\"options\":[]}]";
+        when(itemTaskNodeMapper.selectById(4L)).thenReturn(ItemTaskNode.builder().id(4L).sort(1).metaSchema(schema).build());
+        when(taskInstanceMapper.update(isNull(), any())).thenReturn(1);
+        when(taskSubmissionMapper.insert(any(TaskSubmission.class))).thenReturn(1);
+        when(resourceService.findActivatedIdsForCreator("task_submit", 1L, 5L, 10L, List.of(101L, 102L)))
+                .thenReturn(java.util.Set.of(101L));
+
+        handler.submit(instance, 10L, 5L,
+                Map.of("fileA", Map.of("fileId", "101"), "fileB", Map.of("fileId", "102")),
+                null);
+
+        ArgumentCaptor<ResourceBindBatchParamsBO> captor = ArgumentCaptor.forClass(ResourceBindBatchParamsBO.class);
+        verify(resourceService).bindBizResources(captor.capture());
+        assertThat(captor.getValue().getResourceIds()).containsExactly(102L);
     }
 
     @Test
