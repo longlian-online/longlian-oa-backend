@@ -86,13 +86,15 @@ class CosStorageServiceTest {
         initResult.setUploadId("upload-123");
         when(client.initiateMultipartUpload(any(InitiateMultipartUploadRequest.class))).thenReturn(initResult);
 
-        String uploadId = storage.initiateMultipartUpload("task_submit/1.zip", "attachment; filename=\"a.zip\"");
+        String uploadId = storage.initiateMultipartUpload("task_submit/1.zip", "attachment; filename=\"a.zip\"", "application/zip");
         assertThat(uploadId).isEqualTo("upload-123");
         ArgumentCaptor<InitiateMultipartUploadRequest> initCaptor =
                 ArgumentCaptor.forClass(InitiateMultipartUploadRequest.class);
         verify(client).initiateMultipartUpload(initCaptor.capture());
         assertThat(initCaptor.getValue().getObjectMetadata().getContentDisposition())
                 .isEqualTo("attachment; filename=\"a.zip\"");
+        assertThat(initCaptor.getValue().getObjectMetadata().getContentType())
+                .isEqualTo("application/zip");
 
         when(client.generatePresignedUrl(any(GeneratePresignedUrlRequest.class)))
                 .thenReturn(URI.create("https://cos.example.com/task_submit/1.zip?partNumber=2&uploadId=upload-123").toURL());

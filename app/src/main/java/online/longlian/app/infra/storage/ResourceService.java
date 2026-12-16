@@ -66,7 +66,8 @@ public class ResourceService {
         StorageService storageService = storageFactory.get(file.getStorageType());
         String contentDisposition = contentDispositionFor(params);
         PresignedUploadUrlResultBO uploadBO = storageService.generatePresignedUploadUrl(
-                new PresignedUploadUrlParamsBO(file.getStorageKey(), contentDisposition));
+                new PresignedUploadUrlParamsBO(
+                        file.getStorageKey(), contentDisposition, file.getFileMime(), file.getFileSize()));
 
         resourceMapper.insert(file);
 

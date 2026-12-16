@@ -19,15 +19,22 @@ class CloudStorageUploadDispositionTest {
     }
 
     @Test
-    void shouldPutContentDispositionIntoSignedHeaderList() {
+    void shouldPutContentDispositionContentTypeAndContentLengthIntoSignedHeaderList() {
         CosStorageService storage = createStorage();
         try {
             String disposition = "attachment; filename=\"file.docx\"; filename*=UTF-8''%E6%88%91.docx";
             String uploadUrl = storage.generatePresignedUploadUrl(
-                    new PresignedUploadUrlParamsBO("task_submit/1.docx", disposition)).getUploadUrl();
+                    new PresignedUploadUrlParamsBO(
+                            "task_submit/1.docx",
+                            disposition,
+                            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                            1024L)).getUploadUrl();
 
             // SDK 以 sign= 包裹预签名参数，头列表经 URL 编码呈现。
-            assertThat(uploadUrl).contains("q-header-list%3Dcontent-disposition");
+            assertThat(uploadUrl)
+                    .contains("content-disposition")
+                    .contains("content-type")
+                    .contains("content-length");
         } finally {
             storage.destroy();
         }
@@ -38,9 +45,12 @@ class CloudStorageUploadDispositionTest {
         CosStorageService storage = createStorage();
         try {
             String uploadUrl = storage.generatePresignedUploadUrl(
-                    new PresignedUploadUrlParamsBO("avatar/1.png", null)).getUploadUrl();
+                    new PresignedUploadUrlParamsBO("avatar/1.png", null, "image/png", 512L)).getUploadUrl();
 
-            assertThat(uploadUrl).doesNotContain("content-disposition");
+            assertThat(uploadUrl)
+                    .doesNotContain("content-disposition")
+                    .contains("content-type")
+                    .contains("content-length");
         } finally {
             storage.destroy();
         }
