@@ -667,6 +667,27 @@ class TaskInstanceCommandHandlerTest {
     }
 
     @Test
+    void submit_draftFileNotActivatedForCreator_stillPassesToBindBizResources() {
+        TaskInstance instance = TaskInstance.builder().revision(0L)
+                .id(1L).status(TaskInstanceStatus.CLAIMED).assigneeId(10L)
+                .projectId(2L).itemId(3L).itemTaskNodeId(4L)
+                .draftMetadata("{\"fileA\":{\"fileId\":\"101\"}}")
+                .build();
+        String schema = "[{\"key\":\"fileA\",\"label\":\"附件\",\"type\":\"file\",\"required\":true,\"options\":[]}]";
+        when(itemTaskNodeMapper.selectById(4L)).thenReturn(ItemTaskNode.builder().id(4L).sort(1).metaSchema(schema).build());
+        when(taskInstanceMapper.update(isNull(), any())).thenReturn(1);
+        when(taskSubmissionMapper.insert(any(TaskSubmission.class))).thenReturn(1);
+        when(resourceService.findActivatedIdsForCreator("task_submit", 1L, 5L, 10L, List.of(101L)))
+                .thenReturn(java.util.Set.of());
+
+        handler.submit(instance, 10L, 5L, Map.of("fileA", Map.of("fileId", "101")), null);
+
+        ArgumentCaptor<ResourceBindBatchParamsBO> captor = ArgumentCaptor.forClass(ResourceBindBatchParamsBO.class);
+        verify(resourceService).bindBizResources(captor.capture());
+        assertThat(captor.getValue().getResourceIds()).containsExactly(101L);
+    }
+
+    @Test
     void submit_withoutDraftOrWithInvalidDraftFileNode_doesNotSkipResourceBinding() {
         TaskInstance noDraft = TaskInstance.builder().revision(0L)
                 .id(1L).status(TaskInstanceStatus.CLAIMED).assigneeId(10L)

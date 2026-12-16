@@ -226,14 +226,20 @@ class CloudStorageServiceProbeTest {
     void shouldValidateAllSupportedImageMagicHeaders() {
         assertThat(CosStorageService.matchesImageMagic(new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF}, "image/jpeg")).isTrue();
         assertThat(CosStorageService.matchesImageMagic(PNG_MAGIC, "image/png")).isTrue();
+        assertThat(CosStorageService.matchesImageMagic("GIF87a".getBytes(StandardCharsets.US_ASCII), "image/gif")).isTrue();
         assertThat(CosStorageService.matchesImageMagic("GIF89a".getBytes(StandardCharsets.US_ASCII), "image/gif")).isTrue();
         assertThat(CosStorageService.matchesImageMagic("RIFF1234WEBP".getBytes(StandardCharsets.US_ASCII), "image/webp")).isTrue();
         assertThat(CosStorageService.matchesImageMagic("BM00".getBytes(StandardCharsets.US_ASCII), "image/bmp")).isTrue();
         assertThat(CosStorageService.matchesImageMagic("0000ftypavif".getBytes(StandardCharsets.US_ASCII), "image/avif")).isTrue();
+        assertThat(CosStorageService.matchesImageMagic("0000ftypavis".getBytes(StandardCharsets.US_ASCII), "image/avif")).isTrue();
+        assertThat(CosStorageService.matchesImageMagic("0000ftypmif1".getBytes(StandardCharsets.US_ASCII), "image/avif")).isTrue();
         assertThat(CosStorageService.matchesImageMagic("0000xxxxavif".getBytes(StandardCharsets.US_ASCII), "image/avif")).isFalse();
         assertThat(CosStorageService.matchesImageMagic("0000ftypmp42".getBytes(StandardCharsets.US_ASCII), "image/avif")).isFalse();
         assertThat(CosStorageService.matchesImageMagic("<svg></svg>".getBytes(StandardCharsets.US_ASCII), "image/svg+xml")).isFalse();
         assertThat(CosStorageService.matchesImageMagic(new byte[]{0x01}, "image/png")).isFalse();
+        assertThat(CosStorageService.matchesImageMagic(new byte[]{0x01, 0x02}, "image/png")).isFalse();
+        assertThat(CosStorageService.matchesImageMagic("GIF".getBytes(StandardCharsets.US_ASCII), "image/gif")).isFalse();
+        assertThat(CosStorageService.matchesImageMagic("RIFF1234".getBytes(StandardCharsets.US_ASCII), "image/webp")).isFalse();
         assertThat(CosStorageService.matchesImageMagic(null, "image/png")).isFalse();
     }
 

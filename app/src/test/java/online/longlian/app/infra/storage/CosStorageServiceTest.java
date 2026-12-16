@@ -43,6 +43,14 @@ class CosStorageServiceTest {
         assertThat(nullStorage.findContentLength("k")).isEmpty();
         assertThatThrownBy(() -> nullStorage.initiateMultipartUpload("k", "inline", "image/png"))
                 .isInstanceOf(UnsupportedOperationException.class);
+        StorageService legacyMultipartStorage = new NullStorageService() {
+            @Override
+            public String initiateMultipartUpload(String key, String contentDisposition) {
+                return "legacy:" + key + ":" + contentDisposition;
+            }
+        };
+        assertThat(legacyMultipartStorage.initiateMultipartUpload("k", "inline", "image/png"))
+                .isEqualTo("legacy:k:inline");
 
         assertThat(ImageResizePreset.AVATAR.getParam()).isNotBlank();
 
