@@ -1,7 +1,10 @@
 package online.longlian.app.infra.webhook;
 
 import online.longlian.app.common.properties.WebhookProperties;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import javax.crypto.Cipher;
 import javax.crypto.SecretKey;
@@ -26,11 +29,45 @@ public class WebhookSecretEncryptor {
     private static final int GCM_IV_LENGTH = 12;
     private static final int GCM_TAG_BITS = 128;
 
+    private static final int MIN_PROD_SECRET_BYTES = 32;
+
     private final SecretKey aesKey;
     private final SecureRandom secureRandom = new SecureRandom();
 
+    @Autowired
+    public WebhookSecretEncryptor(WebhookProperties properties, Environment environment) {
+        String rawKey = properties.getSecretKey();
+        if (!isDevOrTestEnvironment(environment)) {
+            validateProductionSecretKey(rawKey);
+        }
+        this.aesKey = deriveAesKey(rawKey);
+    }
+
     public WebhookSecretEncryptor(WebhookProperties properties) {
         this.aesKey = deriveAesKey(properties.getSecretKey());
+    }
+
+    private static boolean isDevOrTestEnvironment(Environment environment) {
+        if (environment == null) {
+            return true;
+        }
+        for (String profile : environment.getActiveProfiles()) {
+            if ("dev".equalsIgnoreCase(profile)
+                    || "local".equalsIgnoreCase(profile)
+                    || "test".equalsIgnoreCase(profile)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void validateProductionSecretKey(String rawKey) {
+        if (!StringUtils.hasText(rawKey)
+                || WebhookProperties.DEFAULT_DEV_SECRET_KEY.equals(rawKey)
+                || rawKey.getBytes(StandardCharsets.UTF_8).length < MIN_PROD_SECRET_BYTES) {
+            throw new IllegalStateException(
+                    "生产环境必须配置不少于 32 字节且非默认值的 longlian.webhook.secret-key");
+        }
     }
 
     public String generateSecret() {

@@ -76,7 +76,12 @@ public final class WebhookUrlValidator {
     }
 
     private static boolean isLocalOrInternalHost(String host) {
-        return "localhost".equalsIgnoreCase(host) || host.endsWith(".local") || host.endsWith(".internal");
+        String normalized = host.endsWith(".") ? host.substring(0, host.length() - 1) : host;
+        String lower = normalized.toLowerCase(java.util.Locale.ROOT);
+        return "localhost".equals(lower)
+                || lower.endsWith(".localhost")
+                || lower.endsWith(".local")
+                || lower.endsWith(".internal");
     }
 
     /**
@@ -89,7 +94,7 @@ public final class WebhookUrlValidator {
         }
         for (InetAddress address : addresses) {
             if (isForbiddenAddress(address)) {
-                throw new SecurityException("目标地址被 SSRF 防护策略拒绝: " + address.getHostAddress());
+                throw new SecurityException("目标地址被 SSRF 防护策略拒绝");
             }
         }
         return Arrays.asList(addresses);
@@ -116,6 +121,7 @@ public final class WebhookUrlValidator {
     private static boolean isForbiddenIpv4(byte[] ip) {
         int b0 = ip[0] & 0xFF;
         int b1 = ip[1] & 0xFF;
+        int b2 = ip[2] & 0xFF;
         // 0.0.0.0/8 (本网络)
         if (b0 == 0) {
             return true;
@@ -128,13 +134,19 @@ public final class WebhookUrlValidator {
         if (b0 == 169 && b1 == 254) {
             return true; // skipcq: TCV-001 已由前置 isLinkLocalAddress() 拦截，此处作兜底防御
         }
-        // 192.0.0.0/24, 192.0.2.0/24, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/4+
-        if (b0 == 192 && b1 == 0) {
+        // 192.0.0.0/24 (IETF 协议保留) 与 192.0.2.0/24 (TEST-NET-1)
+        if (b0 == 192 && b1 == 0 && (b2 == 0 || b2 == 2)) {
             return true;
         }
-        if (b0 == 198 && (b1 == 18 || b1 == 19)) {
+        // 198.18.0.0/15 (基准测试) 与 198.51.100.0/24 (TEST-NET-2)
+        if (b0 == 198 && (b1 == 18 || b1 == 19 || (b1 == 51 && b2 == 100))) {
             return true;
         }
+        // 203.0.113.0/24 (TEST-NET-3)
+        if (b0 == 203 && b1 == 0 && b2 == 113) {
+            return true;
+        }
+        // 224.0.0.0/4+ (组播与保留段)
         if (b0 >= 224) {
             return true;
         }
@@ -142,15 +154,56 @@ public final class WebhookUrlValidator {
     }
 
     private static boolean isForbiddenIpv6(byte[] ip) {
-        int firstByte = ip[0] & 0xFF;
+        int b0 = ip[0] & 0xFF;
+        int b1 = ip[1] & 0xFF;
+        int b2 = ip[2] & 0xFF;
+        int b3 = ip[3] & 0xFF;
         // fc00::/7 (Unique Local Address)
-        if ((firstByte & 0xFE) == 0xFC) {
+        if ((b0 & 0xFE) == 0xFC) {
             return true;
         }
         // fe80::/10 (Link-local)
-        if (firstByte == 0xFE && (ip[1] & 0xC0) == 0x80) {
+        if (b0 == 0xFE && (b1 & 0xC0) == 0x80) {
             return true; // skipcq: TCV-001 已由前置 isLinkLocalAddress() 拦截，此处作兜底防御
         }
+        // 64:ff9b::/96 (NAT64 Well-Known) 与 64:ff9b:1::/48 (NAT64 Local-Use)
+        if (b0 == 0x00 && b1 == 0x64 && b2 == 0xFF && b3 == 0x9B) {
+            boolean wellKnown = isAllZero(ip, 4, 12);
+            boolean localUse = (ip[4] & 0xFF) == 0x00 && (ip[5] & 0xFF) == 0x01;
+            if (wellKnown || localUse) {
+                return true;
+            }
+        }
+        // 100::/64 (Discard-Only)
+        if (b0 == 0x01 && b1 == 0x00 && isAllZero(ip, 2, 8)) {
+            return true;
+        }
+        // 2001::/32 (Teredo) 与 2001:db8::/32 (Documentation)
+        if (b0 == 0x20 && b1 == 0x01 && ((b2 == 0x00 && b3 == 0x00) || (b2 == 0x0D && b3 == 0xB8))) {
+            return true;
+        }
+        // 2002::/16 (6to4)
+        if (b0 == 0x20 && b1 == 0x02) {
+            return true;
+        }
+        // ::/96 (IPv4-compatible)、::ffff:0:0/96 (IPv4-mapped)、::ffff:0:0:0/96 (IPv4-translated)
+        if (isAllZero(ip, 0, 8)) {
+            boolean ipv4Compat = isAllZero(ip, 8, 12);
+            boolean ipv4Mapped = isAllZero(ip, 8, 10) && (ip[10] & 0xFF) == 0xFF && (ip[11] & 0xFF) == 0xFF;
+            boolean ipv4Translated = (ip[8] & 0xFF) == 0xFF && (ip[9] & 0xFF) == 0xFF && isAllZero(ip, 10, 12);
+            if (ipv4Compat || ipv4Mapped || ipv4Translated) {
+                return true;
+            }
+        }
         return false;
+    }
+
+    private static boolean isAllZero(byte[] bytes, int fromInclusive, int toExclusive) {
+        for (int i = fromInclusive; i < toExclusive; i++) {
+            if (bytes[i] != 0) {
+                return false;
+            }
+        }
+        return true;
     }
 }
