@@ -838,6 +838,59 @@ public class ItemApiTest extends BaseApiTest {
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM item", Long.class)).isZero();
     }
 
+    @Test
+    void shouldUpdateItemTitleAndSyncPendingDeletionRequestAndEnforcePermissions() {
+        createUserWithOrganization(1L, "leader", "123456", "leader@example.com", 1L, 1L, "ORG_USER");
+        createTestUser(2L, "member", "123456", "member@example.com");
+        createOrganizationMember(2L, 1L, 2L, "ORG_USER");
+        String leaderToken = loginAs("leader", "123456");
+        String memberToken = loginAs("member", "123456");
+
+        jdbcTemplate.update("INSERT INTO project_type (id, org_id, name, status, creator_id) VALUES (1, 1, '类型', 1, 1)");
+        jdbcTemplate.update("INSERT INTO project (id, org_id, type_id, title, creator_id, leader_id) VALUES (1, 1, 1, '企划', 1, 1)");
+        jdbcTemplate.update("INSERT INTO item (id, project_id, title, sort, task_template_id, creator_id) VALUES (1, 1, '第12话', 1, 0, 1)");
+        jdbcTemplate.update(
+                "INSERT INTO deletion_request (id, org_id, target_type, target_id, project_id, target_title, reason, requester_id, status) " +
+                        "VALUES (100, 1, 2, 1, 1, '第12话', '测试', 1, 1)");
+
+        // 普通成员拒绝修改
+        authRequest(memberToken, 1L)
+                .body(Map.of("title", "越权修改"))
+                .put("/app/projects/1/items/1")
+                .then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.UNAUTHORIZED_OPERATION.getCode()));
+
+        // 空白标题校验拒绝
+        authRequest(leaderToken)
+                .body(Map.of("title", "   "))
+                .put("/app/projects/1/items/1")
+                .then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.PARAM_ERROR.getCode()));
+
+        // 不存在的项目返回 DATA_NOT_EXIT
+        authRequest(leaderToken)
+                .body(Map.of("title", "第12话（修）"))
+                .put("/app/projects/1/items/999")
+                .then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.DATA_NOT_EXIT.getCode()));
+
+        // 企划负责人成功修改并同步待审核删除申请标题快照
+        authRequest(leaderToken)
+                .body(Map.of("title", "  第12话（修）  "))
+                .put("/app/projects/1/items/1")
+                .then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
+
+        assertThat(jdbcTemplate.queryForObject("SELECT title FROM item WHERE id = 1", String.class))
+                .isEqualTo("第12话（修）");
+        assertThat(jdbcTemplate.queryForObject("SELECT target_title FROM deletion_request WHERE id = 100", String.class))
+                .isEqualTo("第12话（修）");
+    }
+
     private void assertProjectNotFound(Response response) {
         response.then()
                 .statusCode(200)
