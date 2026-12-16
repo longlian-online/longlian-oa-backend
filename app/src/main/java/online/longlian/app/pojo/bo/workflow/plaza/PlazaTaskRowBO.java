@@ -34,6 +34,8 @@ public class PlazaTaskRowBO {
 
     private TaskInstanceStatus status;
 
+    private Long revision;
+
     private LocalDateTime createdAt;
 
     private Boolean isCurrentStage;

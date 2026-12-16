@@ -45,11 +45,17 @@ public class OpenTaskCommandService {
                         .instanceId(instanceId)
                         .userId(userId)
                         .orgId(orgId)
+                        .allowAdminOverride(false)
                         .expectedRevision(expectedRevision.toString())
                         .build());
     }
 
     public OpenTaskSubmitVO submitTask(Long instanceId, Long userId, Long orgId, Map<String, Object> values) {
+        return submitTask(instanceId, userId, orgId, values, null);
+    }
+
+    public OpenTaskSubmitVO submitTask(Long instanceId, Long userId, Long orgId,
+                                       Map<String, Object> values, String handoverNote) {
         taskInstanceReadSupport.requireOrgVisibleInstance(instanceId, orgId);
         taskInstanceService.submitTask(
                 TaskInstanceSubmitParamsBO.builder()
@@ -57,6 +63,7 @@ public class OpenTaskCommandService {
                         .userId(userId)
                         .orgId(orgId)
                         .values(values)
+                        .handoverNote(handoverNote)
                         .build());
         int versionNo = taskInstanceReadSupport.requireLatestSubmissionVersionNoForUpdate(instanceId);
         OpenTaskSubmitVO vo = new OpenTaskSubmitVO();

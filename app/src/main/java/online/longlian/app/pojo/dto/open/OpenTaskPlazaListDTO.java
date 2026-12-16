@@ -16,6 +16,10 @@ public class OpenTaskPlazaListDTO {
     @Schema(type = "string", description = "原子任务ID，空表示全部任务类型")
     private Long baseTaskId;
 
+    @Positive(message = "企划类型ID必须为正整数")
+    @Schema(type = "string", description = "企划类型ID，空表示全部企划类型")
+    private Long typeId;
+
     @Size(max = 50, message = "搜索关键词长度不能超过50")
     @Schema(description = "搜索关键词（匹配企划名、条目名、任务名）")
     private String keyword;

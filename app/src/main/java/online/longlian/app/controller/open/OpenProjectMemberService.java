@@ -50,6 +50,7 @@ public class OpenProjectMemberService {
         vo.setNickname(item.nickname());
         vo.setJoinedAt(item.joinedAt());
         vo.setCreator(item.creator());
+        vo.setLeader(item.leader());
         vo.setCompletedCount(item.completedCount());
         vo.setLastSubmittedAt(item.lastSubmittedAt());
         return vo;

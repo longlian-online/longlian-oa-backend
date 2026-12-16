@@ -29,7 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 返回类型为 Object：幂等回放时 data 是快照反序列化结果，不能再按 VO 强转。
  */
 @RequiredArgsConstructor
-@Tag(name = "开放接口-文件", description = "密钥认证的任务提交文件上传资源创建")
+@Tag(name = "开放接口-文件", description = "密钥认证的文件预签名直传与分块上传")
 @SecurityRequirement(name = "XApiKey")
 @RequestMapping("/open/v1/files")
 @RestController
@@ -39,7 +39,7 @@ public class OpenFileController {
     private final OpenFileService openFileService;
 
     @Operation(summary = "创建上传资源，返回预签名直传地址",
-            description = "业务类型支持 task_submit（任务提交附件）、cover（企划封面）、thumbnail（企划缩略图）；"
+            description = "业务类型支持 task_submit（任务提交附件）、project_attachment（企划公共附件）、cover（企划封面）、thumbnail（企划缩略图）；"
                     + "大小上限与类型校验同站内；拿到 uploadUrl 后直接向存储服务 PUT 文件内容（不走密钥），"
                     + "完成后将 fileId 传给对应业务接口",
             parameters = @Parameter(name = "X-Idempotency-Key", in = ParameterIn.HEADER, required = true,

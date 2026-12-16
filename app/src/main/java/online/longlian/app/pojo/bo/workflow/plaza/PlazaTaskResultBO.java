@@ -21,7 +21,11 @@ public class PlazaTaskResultBO {
 
     private String nodeName;
 
+    private Long baseTaskId;
+
     private String baseTaskIcon;
+
+    private Long revision;
 
     private Integer stageIndex;
 

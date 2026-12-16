@@ -1,6 +1,7 @@
 package online.longlian.app.controller.open;
 
 import lombok.RequiredArgsConstructor;
+import online.longlian.app.pojo.bo.common.TaskFormFieldBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskAttachmentResultBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskInstanceDetailParamsBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskInstanceDetailResultBO;
@@ -8,7 +9,9 @@ import online.longlian.app.pojo.bo.workflow.task.TaskSubmissionVersionResultBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskSubmissionVersionsParamsBO;
 import online.longlian.app.pojo.entity.TaskInstance;
 import online.longlian.app.pojo.vo.open.OpenSubmissionVersionVO;
+import online.longlian.app.pojo.vo.open.OpenSubmitFieldVO;
 import online.longlian.app.pojo.vo.open.OpenTaskDetailVO;
+import online.longlian.app.pojo.vo.open.OpenUserRefVO;
 import online.longlian.app.service.workflow.task.TaskInstanceReadSupport;
 import online.longlian.app.service.workflow.task.TaskInstanceService;
 import org.springframework.stereotype.Service;
@@ -41,7 +44,10 @@ public class OpenTaskQueryService {
 
         OpenTaskDetailVO vo = new OpenTaskDetailVO();
         vo.setTaskInstanceId(instanceId);
+        vo.setBaseTaskId(task.baseTaskId());
         vo.setName(task.name());
+        vo.setSubmitFields(task.submitFields() == null ? List.of()
+                : task.submitFields().stream().map(this::toSubmitFieldVO).toList());
         vo.setStage(task.stage());
         vo.setSlotIndex(meta.slot().slotIndex());
         vo.setSlotTotal(meta.slot().slotTotal());
@@ -53,8 +59,11 @@ public class OpenTaskQueryService {
         vo.setStatus(instance.getStatus());
         vo.setRevision(instance.getRevision());
         vo.setAssignee(toAssigneeVO(task.assignee()));
+        vo.setClaimedAt(instance.getClaimedAt());
+        vo.setCompletedAt(instance.getCompletedAt());
         vo.setSubmission(new OpenTaskDetailVO.TaskSubmissionVO(
-                submission.state(), submission.submittedAt(), toFieldVOs(submission.fields())));
+                submission.state(), submission.versionNo(), submission.submittedAt(),
+                submission.handoverNote(), toFieldVOs(submission.fields())));
         vo.setSubmissionCount(meta.submissionCount());
         return vo;
     }
@@ -73,10 +82,27 @@ public class OpenTaskQueryService {
     private OpenSubmissionVersionVO toVersionVO(TaskSubmissionVersionResultBO version) {
         OpenSubmissionVersionVO vo = new OpenSubmissionVersionVO();
         vo.setVersionNo(version.getVersionNo());
+        vo.setStatus(version.getStatus());
         vo.setSubmittedAt(version.getSubmittedAt());
         vo.setSubmitter(toSubmitterVO(version.getSubmitter()));
+        vo.setHandoverNote(version.getHandoverNote());
+        vo.setReviewedAt(version.getReviewedAt());
+        vo.setReviewer(toUserRefVO(version.getReviewer()));
+        vo.setReviewComment(version.getReviewComment());
+        vo.setUnreadable(version.isUnreadable());
         vo.setValues(toFieldVOs(version.getFields()));
         return vo;
+    }
+
+    private OpenSubmitFieldVO toSubmitFieldVO(TaskFormFieldBO field) {
+        return new OpenSubmitFieldVO(field.key(), field.label(), field.type(), field.required(), field.options());
+    }
+
+    private OpenUserRefVO toUserRefVO(TaskSubmissionVersionResultBO.TaskParticipantResultBO participant) {
+        if (participant == null) {
+            return null;
+        }
+        return new OpenUserRefVO(parseUserId(participant.id()), participant.nickname());
     }
 
     private OpenTaskDetailVO.TaskAssigneeVO toAssigneeVO(
@@ -128,6 +154,10 @@ public class OpenTaskQueryService {
             return null;
         }
         return new OpenTaskDetailVO.TaskFileValueVO(
-                attachment.getId(), attachment.getName(), attachment.getSizeText());
+                attachment.getId(),
+                attachment.getName(),
+                attachment.getSizeText(),
+                attachment.getSizeBytes(),
+                !"unavailable".equals(attachment.getAvailability()));
     }
 }

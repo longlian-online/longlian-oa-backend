@@ -2,6 +2,7 @@ package online.longlian.app.pojo.dto.open;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 import java.util.Map;
@@ -21,4 +22,8 @@ public class OpenTaskSubmitDTO {
             example = "{\"title\":\"第1话初稿\",\"wordCount\":\"3500\",\"level\":\"A\",\"attachment\":{\"fileId\":\"1860000000000000001\"}}",
             requiredMode = Schema.RequiredMode.REQUIRED)
     private Map<String, Object> values;
+
+    @Size(max = 500, message = "交接备注不能超过500字")
+    @Schema(description = "可选的交接备注，供下一阶段执行人查看，最多 500 字")
+    private String handoverNote;
 }

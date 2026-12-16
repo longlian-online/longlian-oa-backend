@@ -116,8 +116,10 @@ class OpenTaskQueryServiceTest {
 
         LocalDateTime submittedAt = LocalDateTime.of(2026, 3, 2, 10, 0, 0);
         when(taskInstanceService.listSubmissionVersions(any(TaskSubmissionVersionsParamsBO.class))).thenReturn(List.of(
-                TaskSubmissionVersionResultBO.builder().versionNo(3).submittedAt(submittedAt)
+                TaskSubmissionVersionResultBO.builder().versionNo(3).status("REJECTED").submittedAt(submittedAt)
                         .submitter(new TaskSubmissionVersionResultBO.TaskParticipantResultBO("11", "译者A", null))
+                        .reviewer(new TaskSubmissionVersionResultBO.TaskParticipantResultBO("12", "审核B", null))
+                        .reviewComment("漏页").handoverNote("注意第3页")
                         .fields(List.of(new TaskInstanceDetailResultBO.TaskTextFieldResultBO("k", "L", "text", "v")))
                         .build(),
                 TaskSubmissionVersionResultBO.builder().versionNo(2).submitter(null).fields(null).build(),

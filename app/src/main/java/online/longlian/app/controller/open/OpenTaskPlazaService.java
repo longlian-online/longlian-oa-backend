@@ -46,7 +46,7 @@ public class OpenTaskPlazaService {
         LocalDateTime afterUpdatedAt = cursor == null ? null : toDateTime(cursor.afterUpdatedAtMillis());
         Long afterProjectId = cursor == null ? null : cursor.afterId();
         TaskPlazaKeysetResultBO page = taskPlazaService.getTaskPlazaKeyset(new TaskPlazaKeysetParamsBO(
-                orgId, dto.getBaseTaskId(), dto.getKeyword(), dto.getStageScope(),
+                orgId, dto.getBaseTaskId(), dto.getTypeId(), dto.getKeyword(), dto.getStageScope(),
                 afterUpdatedAt, afterProjectId, limit));
         List<OpenPlazaProjectGroupVO> groups = page.groups().stream().map(this::toGroupVO).toList();
         if (!page.hasMore() || page.lastProjectId() == null) {
@@ -61,6 +61,7 @@ public class OpenTaskPlazaService {
         OpenPlazaProjectGroupVO vo = new OpenPlazaProjectGroupVO();
         vo.setProjectId(bo.getProjectId());
         vo.setTitle(bo.getTitle());
+        vo.setTypeId(bo.getTypeId());
         vo.setTypeName(bo.getTypeName());
         vo.setCoverUrl(bo.getCoverUrl());
         vo.setThumbnailUrl(bo.getThumbnailUrl());
@@ -77,6 +78,8 @@ public class OpenTaskPlazaService {
         vo.setItemId(bo.getItemId());
         vo.setItemTitle(bo.getItemTitle());
         vo.setNodeName(bo.getNodeName());
+        vo.setBaseTaskId(bo.getBaseTaskId());
+        vo.setRevision(bo.getRevision());
         vo.setStageIndex(bo.getStageIndex());
         vo.setStageTotal(bo.getStageTotal());
         vo.setParallelTotal(bo.getParallelTotal());

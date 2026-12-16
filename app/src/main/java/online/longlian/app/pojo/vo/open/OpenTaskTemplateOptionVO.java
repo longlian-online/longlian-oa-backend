@@ -24,6 +24,13 @@ public class OpenTaskTemplateOptionVO {
     @Schema(description = "模板名称")
     private String name;
 
+    @Schema(description = "模板说明")
+    private String description;
+
     @Schema(description = "模板节点列表")
     private List<OpenTaskTemplateNodeVO> nodes;
+
+    public OpenTaskTemplateOptionVO(Long id, String name, List<OpenTaskTemplateNodeVO> nodes) {
+        this(id, name, null, nodes);
+    }
 }

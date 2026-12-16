@@ -114,21 +114,24 @@ public class TaskInstanceAssembler {
                         user.getId().toString(), user.getNickname(), avatarUrl);
             }
         }
+        List<TaskFormFieldBO> fields = org.springframework.util.StringUtils.hasText(node.getMetaSchema())
+                ? taskFormService.parseFields(node.getMetaSchema())
+                : List.of();
         result.setTask(new TaskInstanceDetailResultBO.TaskSummaryResultBO(
-                instance.getId().toString(), node.getName(), node.getSort(), instance.getStatus().name(), assignee));
+                instance.getId().toString(), node.getName(), node.getSort(), instance.getStatus().name(),
+                assignee, node.getBaseTaskId(), fields));
         if (submission == null) {
             result.setSubmission(new TaskInstanceDetailResultBO.TaskSubmissionResultBO(
                     "not_submitted", null, List.of()));
             return result;
         }
 
-        List<TaskFormFieldBO> fields = taskFormService.parseFields(node.getMetaSchema());
         TaskFormValuesResultBO validated = taskFormService.parseValues(fields, submission.getMetadata());
         Map<Long, TaskAttachmentResultBO> attachments = taskAttachmentPresenter.present(
                 instance.getId(), orgId, validated.resourceIds());
         List<TaskInstanceDetailResultBO.TaskDisplayFieldResultBO> detailFields = displayFields(fields, validated, attachments);
         result.setSubmission(new TaskInstanceDetailResultBO.TaskSubmissionResultBO(
-                "submitted", submission.getCreatedAt(), detailFields, submission.getHandoverNote()));
+                "submitted", submission.getVersionNo(), submission.getCreatedAt(), detailFields, submission.getHandoverNote()));
         return result;
     }
 
