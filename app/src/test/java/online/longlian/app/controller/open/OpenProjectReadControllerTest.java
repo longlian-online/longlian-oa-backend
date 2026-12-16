@@ -124,7 +124,7 @@ class OpenProjectReadControllerTest {
 
         when(projectWorkflowPresetService.getPreset(any())).thenReturn(ProjectWorkflowPresetResultBO.builder()
                 .defaultTaskTemplateId(201L)
-                .defaultTaskTemplateName("原负责人个人模板")
+                .defaultTaskTemplateName("不可用流程模板")
                 .templateUsable(false)
                 .assignees(List.of())
                 .build());

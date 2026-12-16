@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * 开放面流程模板查询。返回当前用户在密钥组织内可用的组织通用模板与个人模板。
+ * 开放面流程模板查询。返回密钥组织内启用中的组织通用模板。
  */
 @RequiredArgsConstructor
 @Tag(name = "开放接口-流程模板", description = "密钥认证的可用流程模板查询")
@@ -31,7 +31,7 @@ public class OpenTaskTemplateController {
     private final TaskTemplateOptionService taskTemplateOptionService;
 
     @Operation(summary = "查询可用流程模板列表",
-            description = "返回当前组织通用模板与当前密钥用户的个人模板及节点定义，供创建项目使用")
+            description = "返回当前组织启用中的组织通用模板及节点定义，供创建项目使用")
     @GetMapping
     public List<OpenTaskTemplateOptionVO> listTaskTemplates(
             @AuthenticationPrincipal OpenApiPrincipal principal) {

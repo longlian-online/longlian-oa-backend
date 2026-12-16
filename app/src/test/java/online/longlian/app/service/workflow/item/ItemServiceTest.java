@@ -277,26 +277,21 @@ class ItemServiceTest {
     }
 
     @Test
-    void createProjectItem_ownPersonalTemplate_succeeds() {
-        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), TaskTemplate.class);
+    void createProjectItem_ownPersonalTemplate_rejects() {
         when(taskTemplateMapper.selectById(1L)).thenReturn(
-                TaskTemplate.builder().id(1L).name("我的个人模板").status(Status.ENABLED)
+                TaskTemplate.builder().id(1L).name("已废弃个人模板").status(Status.ENABLED)
                         .scope(TaskTemplateScope.PERSONAL).orgId(1L).creatorId(1L).build());
-        when(taskTemplateNodeMapper.selectList(any())).thenReturn(List.of(
-                TaskTemplateNode.builder().id(11L).baseTaskId(22L).sort(1).parallelSort(1).build()));
-        when(baseTaskMapper.selectList(any())).thenReturn(List.of(
-                BaseTask.builder().id(22L).orgId(1L).name("启用任务").status(Status.ENABLED).metaSchema("[]").build()));
-        when(itemMapper.selectOne(any())).thenReturn(Item.builder().sort(40L).build());
 
-        service.createProjectItem(ItemCreateParamsBO.builder()
+        assertThatThrownBy(() -> service.createProjectItem(ItemCreateParamsBO.builder()
                 .projectId(1L).orgId(1L).creatorId(1L).taskTemplateId(1L).title("项目")
                 .nodes(List.of(node(22L, 1, 1, null, null)))
-                .build());
+                .build()))
+                .isInstanceOf(AppException.class)
+                .hasMessageContaining("任务模板作用域无效");
 
-        ArgumentCaptor<Item> created = ArgumentCaptor.forClass(Item.class);
-        verify(itemMapper).insert(created.capture());
-        assertThat(created.getValue().getSort()).isEqualTo(41L);
-        verify(taskTemplateMapper).update(isNull(), any());
+        verify(itemMapper, never()).insert(any(Item.class));
+        verify(taskTemplateMapper, never()).update(isNull(), any());
+        verifyNoInteractions(taskTemplateNodeMapper, itemTaskFlowMapper, itemTaskNodeMapper, taskInstanceMapper);
     }
 
     @Test

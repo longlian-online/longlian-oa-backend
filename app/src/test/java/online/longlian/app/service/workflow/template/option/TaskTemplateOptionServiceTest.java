@@ -23,6 +23,8 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -53,7 +55,7 @@ class TaskTemplateOptionServiceTest {
     void listOptions_missingBaseTask_leavesNameAndStatusEmpty() {
         when(taskTemplateMapper.selectList(any())).thenReturn(List.of(
                 TaskTemplate.builder().id(1L).name("模板").status(Status.ENABLED)
-                        .scope(TaskTemplateScope.ORGANIZATION).build()), List.of());
+                        .scope(TaskTemplateScope.ORGANIZATION).build()));
         when(taskTemplateNodeMapper.selectList(any())).thenReturn(List.of(
                 TaskTemplateNode.builder().id(11L).taskTemplateId(1L).baseTaskId(null).sort(1).parallelSort(1).build(),
                 TaskTemplateNode.builder().id(12L).taskTemplateId(1L).baseTaskId(22L).sort(2).parallelSort(1).build()));
@@ -62,6 +64,7 @@ class TaskTemplateOptionServiceTest {
         List<TaskTemplateOptionResultBO> options = service.listOptions(
                 TaskTemplateOptionsParamsBO.builder().orgId(1L).userId(1L).build());
 
+        verify(taskTemplateMapper, times(1)).selectList(any());
         assertThat(options).hasSize(1);
         assertThat(options.get(0).getNodes()).hasSize(2);
         assertThat(options.get(0).getNodes().get(1).getBaseTaskName()).isNull();

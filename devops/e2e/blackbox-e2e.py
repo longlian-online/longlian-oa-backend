@@ -255,20 +255,20 @@ def run_all(runner: BlackboxRunner) -> int:
             tpl_name = f"{runner.run_tag}-流程模板"
             runner.expect_ok(
                 "POST",
-                "/app/workshop/task-template",
+                "/orgadmin/task/template",
                 {
                     "name": tpl_name,
                     "description": "E2E 串行模板",
                     "nodes": [
-                        {"baseTaskId": int(created_base_task_ids[0]), "customName": "初翻", "sort": 1, "parallelSort": 1},
-                        {"baseTaskId": int(created_base_task_ids[1]), "customName": "终校", "sort": 2, "parallelSort": 1},
+                        {"baseTaskId": int(created_base_task_ids[0]), "sort": 1, "parallelSort": 1},
+                        {"baseTaskId": int(created_base_task_ids[1]), "sort": 2, "parallelSort": 1},
                     ],
                 },
                 headers=org_headers,
             )
             page = runner.expect_ok(
                 "POST",
-                "/app/workshop/task-template/list",
+                "/orgadmin/task/template/list",
                 {"pageNum": 1, "pageSize": 100},
                 headers=org_headers,
             )

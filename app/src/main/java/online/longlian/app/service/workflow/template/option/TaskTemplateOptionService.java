@@ -16,7 +16,6 @@ import online.longlian.common.enumeration.TaskTemplateScope;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,23 +35,13 @@ public class TaskTemplateOptionService {
                 new LambdaQueryWrapper<TaskTemplate>()
                         .eq(TaskTemplate::getOrgId, params.getOrgId())
                         .eq(TaskTemplate::getScope, TaskTemplateScope.ORGANIZATION)
-                        .eq(TaskTemplate::getStatus, Status.ENABLED));
+                        .eq(TaskTemplate::getStatus, Status.ENABLED)
+                        .orderByDesc(TaskTemplate::getCreatedAt));
 
-        List<TaskTemplate> personalTemplates = taskTemplateMapper.selectList(
-                new LambdaQueryWrapper<TaskTemplate>()
-                        .eq(TaskTemplate::getCreatorId, params.getUserId())
-                        .eq(TaskTemplate::getScope, TaskTemplateScope.PERSONAL)
-                        .eq(TaskTemplate::getStatus, Status.ENABLED));
-
-        List<TaskTemplate> allTemplates = new ArrayList<>();
-        allTemplates.addAll(orgTemplates);
-        allTemplates.addAll(personalTemplates);
-        allTemplates.sort(Comparator.comparing(TaskTemplate::getCreatedAt).reversed());
-
-        Map<Long, List<TaskTemplateNode>> nodesByTemplate = nodesByTemplate(allTemplates);
+        Map<Long, List<TaskTemplateNode>> nodesByTemplate = nodesByTemplate(orgTemplates);
         Map<Long, BaseTask> baseTasks = baseTasks(nodesByTemplate);
 
-        return allTemplates.stream()
+        return orgTemplates.stream()
                 .map(template -> {
                     TaskTemplateOptionResultBO option = new TaskTemplateOptionResultBO();
                     option.setId(template.getId());

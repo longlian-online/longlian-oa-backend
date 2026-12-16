@@ -25,7 +25,7 @@ public class BaseTaskController {
 
     @Operation(
             summary = "查询可添加的原子任务",
-            description = "当前组织未删除且启用的原子任务，供编辑项目工作流和个人模板使用。不含提交字段，不要求组织管理员。"
+            description = "当前组织未删除且启用的原子任务，供编辑项目工作流使用。不含提交字段，不要求组织管理员。"
     )
     @GetMapping("/options")
     @ResponseMessage("查询成功")

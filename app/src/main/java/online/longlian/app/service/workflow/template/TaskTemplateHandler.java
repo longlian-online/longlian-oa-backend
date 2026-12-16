@@ -11,12 +11,14 @@ import online.longlian.app.pojo.bo.workflow.template.TaskTemplateUpdateParamsBO;
 import online.longlian.app.pojo.entity.TaskTemplate;
 import online.longlian.app.pojo.entity.TaskTemplateNode;
 import online.longlian.common.enumeration.Status;
+import online.longlian.common.enumeration.TaskTemplateScope;
 import online.longlian.app.service.workflow.basetask.BaseTaskService;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.Objects;
 
 @Component
 @RequiredArgsConstructor
@@ -33,7 +35,8 @@ public class TaskTemplateHandler {
         if (template == null) {
             throw new AppException(ResultCode.DATA_NOT_EXIT, "任务模板不存在");
         }
-        if (!template.getOrgId().equals(params.getOrgId())) {
+        if (!Objects.equals(template.getOrgId(), params.getOrgId())
+                || template.getScope() != TaskTemplateScope.ORGANIZATION) {
             throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "无权操作该任务模板");
         }
         if (template.getStatus() == Status.DISABLED) {

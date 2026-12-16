@@ -69,8 +69,9 @@ class ProjectQueryBuilderTest {
                 .orgId(1L).sortBy(BaseTaskSortBy.CREATED_AT).orderDir(SortDirection.ASC).build())).isNotNull();
 
         TaskTemplateQueryBuilder tqb = new TaskTemplateQueryBuilder();
-        assertThat(tqb.buildListQuery(TaskTemplateListParamsBO.builder()
-                .orgId(1L).sortBy(TaskTemplateSortBy.CREATED_AT).orderDir(SortDirection.ASC).build())).isNotNull();
+        var templateQuery = tqb.buildListQuery(TaskTemplateListParamsBO.builder()
+                .orgId(1L).sortBy(TaskTemplateSortBy.CREATED_AT).orderDir(SortDirection.ASC).build());
+        assertThat(templateQuery.getCustomSqlSegment()).contains("scope =");
 
         ProjectListDTO left = new ProjectListDTO();
         ProjectListDTO right = new ProjectListDTO();
