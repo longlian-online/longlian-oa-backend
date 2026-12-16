@@ -24,6 +24,12 @@ class ProjectMetadataCodecTest {
                 .isEqualTo(new ProjectMetadataCodec.ParsedMetadata(List.of(), List.of()));
         assertThat(ProjectMetadataCodec.parse("[]"))
                 .isEqualTo(new ProjectMetadataCodec.ParsedMetadata(List.of(), List.of()));
+        assertThat(ProjectMetadataCodec.parse("{\"tags\":\"bad\",\"fields\":\"bad\"}"))
+                .isEqualTo(new ProjectMetadataCodec.ParsedMetadata(List.of(), List.of()));
+        assertThat(ProjectMetadataCodec.parse(
+                "{\"tags\":[123,{\"key\":123}],\"fields\":[123,{\"name\":123}]}"))
+                .isEqualTo(new ProjectMetadataCodec.ParsedMetadata(List.of(), List.of()));
+        assertThat(ProjectMetadataCodec.encode(null, null)).isEqualTo("{\"tags\":[]}");
     }
 
     @Test
