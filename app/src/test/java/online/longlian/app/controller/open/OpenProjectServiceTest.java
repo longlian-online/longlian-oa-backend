@@ -173,5 +173,13 @@ class OpenProjectServiceTest {
         OpenProjectListDTO outWorkshopDto = new OpenProjectListDTO();
         outWorkshopDto.setInWorkshop(false);
         assertThat(fullService.listProjects(11L, 22L, outWorkshopDto).getList()).hasSize(1);
+
+        Project nullRefs = new Project();
+        nullRefs.setId(99L);
+        nullRefs.setTitle("无引用企划");
+        nullRefs.setStatus(ProjectStatus.IN_PROGRESS);
+        nullRefs.setUpdatedAt(java.time.LocalDateTime.of(2026, 12, 1, 10, 0));
+        when(projectMapper.selectList(any())).thenReturn(List.of(nullRefs));
+        assertThat(fullService.listProjects(11L, 22L, new OpenProjectListDTO()).getList()).hasSize(1);
     }
 }

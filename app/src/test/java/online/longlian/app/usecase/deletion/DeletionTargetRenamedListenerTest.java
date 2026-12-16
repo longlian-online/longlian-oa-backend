@@ -1,6 +1,7 @@
 package online.longlian.app.usecase.deletion;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import online.longlian.app.mapper.DeletionRequestMapper;
 import online.longlian.app.pojo.bo.common.DeletionTargetRenamedEvent;
@@ -9,16 +10,21 @@ import online.longlian.common.enumeration.DeletionTargetType;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDateTime;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
+@ExtendWith(MockitoExtension.class)
 class DeletionTargetRenamedListenerTest {
 
     @BeforeEach
@@ -36,7 +42,10 @@ class DeletionTargetRenamedListenerTest {
         listener.onTargetRenamed(new DeletionTargetRenamedEvent(
                 10L, DeletionTargetType.ITEM, 20L, "第12话（修）", now));
 
-        verify(mapper).updatePendingTargetTitle(10L, DeletionTargetType.ITEM, 20L, "第12话（修）", now);
-        verify(mapper).update(isNull(), any());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<LambdaUpdateWrapper<DeletionRequest>> captor =
+                ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
+        verify(mapper).update(isNull(), captor.capture());
+        assertThat(captor.getValue().getSqlSet()).contains("target_title");
     }
 }

@@ -44,38 +44,51 @@ public final class ProjectMetadataCodec {
 
     public static String encode(List<ProjectTagBO> tags, List<ProjectCustomFieldBO> customFields) {
         ObjectNode root = OBJECT_MAPPER.createObjectNode();
-        ArrayNode tagsNode = root.putArray("tags");
-        if (tags != null) {
-            for (ProjectTagBO tag : tags) {
-                if (tag == null) {
-                    throw new AppException(ResultCode.PARAM_ERROR, "标签项不能为空");
-                }
-                ObjectNode tagNode = tagsNode.addObject();
-                tagNode.put("key", tag.key() == null ? "" : tag.key());
-                if (tag.value() != null) {
-                    tagNode.put("value", tag.value());
-                }
-                if (tag.color() != null && !tag.color().isBlank()) {
-                    tagNode.put("color", tag.color());
-                }
-            }
+        appendTags(root.putArray("tags"), tags);
+        appendCustomFields(root, customFields);
+        return root.toString();
+    }
+
+    private static void appendTags(ArrayNode tagsNode, List<ProjectTagBO> tags) {
+        if (tags == null) {
+            return;
         }
-        if (customFields != null && !customFields.isEmpty()) {
-            ArrayNode fieldsNode = root.putArray("fields");
-            for (ProjectCustomFieldBO field : customFields) {
-                if (field == null) {
-                    throw new AppException(ResultCode.PARAM_ERROR, "自定义字段项不能为空");
-                }
-                ObjectNode fieldNode = fieldsNode.addObject();
-                fieldNode.put("name", field.name() == null ? "" : field.name());
-                fieldNode.put("value", field.value() == null ? "" : field.value());
-            }
+        for (ProjectTagBO tag : tags) {
+            appendTag(tagsNode, tag);
         }
-        try {
-            return OBJECT_MAPPER.writeValueAsString(root);
-        } catch (JsonProcessingException exception) { // skipcq: TCV-001 ObjectNode 序列化不会在运行期触发
-            throw new IllegalStateException("企划 metadata 序列化失败", exception); // skipcq: TCV-001
+    }
+
+    private static void appendTag(ArrayNode tagsNode, ProjectTagBO tag) {
+        if (tag == null) {
+            throw new AppException(ResultCode.PARAM_ERROR, "标签项不能为空");
         }
+        ObjectNode tagNode = tagsNode.addObject();
+        tagNode.put("key", tag.key() == null ? "" : tag.key());
+        if (tag.value() != null) {
+            tagNode.put("value", tag.value());
+        }
+        if (tag.color() != null && !tag.color().isBlank()) {
+            tagNode.put("color", tag.color());
+        }
+    }
+
+    private static void appendCustomFields(ObjectNode root, List<ProjectCustomFieldBO> customFields) {
+        if (customFields == null || customFields.isEmpty()) {
+            return;
+        }
+        ArrayNode fieldsNode = root.putArray("fields");
+        for (ProjectCustomFieldBO field : customFields) {
+            appendCustomField(fieldsNode, field);
+        }
+    }
+
+    private static void appendCustomField(ArrayNode fieldsNode, ProjectCustomFieldBO field) {
+        if (field == null) {
+            throw new AppException(ResultCode.PARAM_ERROR, "自定义字段项不能为空");
+        }
+        ObjectNode fieldNode = fieldsNode.addObject();
+        fieldNode.put("name", field.name() == null ? "" : field.name());
+        fieldNode.put("value", field.value() == null ? "" : field.value());
     }
 
     public static String merge(String existingMetadata,

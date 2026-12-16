@@ -72,10 +72,6 @@ class TaskInstanceMutationSupport {
     private final TaskDomainEventPublisher taskDomainEventPublisher;
     private final Clock clock;
 
-    boolean managesPlanning(Project project, Long userId) {
-        return managesPlanning(project, userId, true);
-    }
-
     boolean managesPlanning(Project project, Long userId, boolean allowAdminOverride) {
         return planningAccessPolicy.canManage(project, userId, allowAdminOverride);
     }

@@ -547,10 +547,6 @@ public class ProjectService {
         return planningAccessPolicy.isManager(creatorId, userId, orgId);
     }
 
-    public boolean canManagePlanning(Long leaderId, Long userId, Long orgId, boolean allowAdminOverride) {
-        return planningAccessPolicy.canManage(leaderId, userId, orgId, allowAdminOverride);
-    }
-
     private void requirePlanningManager(Long creatorId, Long userId, Long orgId, boolean allowAdminOverride,
                                         String deniedMessage) {
         planningAccessPolicy.requireManager(creatorId, userId, orgId, allowAdminOverride, deniedMessage);

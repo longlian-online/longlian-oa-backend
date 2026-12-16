@@ -151,5 +151,10 @@ class OpenProjectItemLifecycleControllerTest {
         assertThat(captor.getValue().isAllowAdminOverride()).isFalse();
         assertThat(captor.getValue().getNodes()).hasSize(2);
         assertThat(captor.getValue().getRemoved()).hasSize(1);
+
+        OpenItemFlowUpdateDTO noRemovedDto = new OpenItemFlowUpdateDTO();
+        noRemovedDto.setNodes(List.of(newNode));
+        noRemovedDto.setRemoved(null);
+        assertThat(flowController.updateItemTaskFlow(req(), principal, 200L, noRemovedDto)).isNull();
     }
 }

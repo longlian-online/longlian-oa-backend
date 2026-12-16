@@ -182,11 +182,7 @@ public class TaskInstanceService {
 
     public void resetTask(TaskInstanceOperateParamsBO params) {
         mutationSupport.mutateTask(params.getInstanceId(), params.getOrgId(), null, (instance, project) -> {
-            if (params.getExpectedRevision() == null) {
-                taskInstanceCommandHandler.reset(instance, params.getUserId());
-            } else {
-                taskInstanceCommandHandler.reset(instance, params.getUserId(), params.getExpectedRevision());
-            }
+            taskInstanceCommandHandler.reset(instance, params.getUserId());
             mutationSupport.reopenCompletedItem(instance.getItemId());
             operationLogService.log(params.getUserId(), instance.getProjectId(),
                     instance.getItemId(), UserOperationType.TASK_RESET, params);

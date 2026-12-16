@@ -85,6 +85,14 @@ class OpenProjectLifecycleControllerTest {
         assertThat(updateCaptor.getValue().getTitle()).isEqualTo("新企划");
         assertThat(updateCaptor.getValue().getMetadata()).contains("\"tags\"").contains("\"fields\"");
 
+        OpenProjectUpdateDTO nullMetaDto = new OpenProjectUpdateDTO();
+        nullMetaDto.setTitle("无元数据企划");
+        nullMetaDto.setAlias("");
+        nullMetaDto.setDescription("");
+        nullMetaDto.setTags(null);
+        nullMetaDto.setCustomFields(null);
+        assertThat(controller.updateProject(req(), principal, 100L, nullMetaDto)).isNull();
+
         assertThatThrownBy(() -> controller.patchProject(req(), principal, 100L, new OpenProjectPatchDTO()))
                 .isInstanceOf(AppException.class);
 

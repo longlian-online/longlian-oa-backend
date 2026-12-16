@@ -26,8 +26,4 @@ public class OpenProjectTypeVO {
 
     @Schema(description = "该类型关联的预置自定义字段及必填规则")
     private List<OpenProjectTypeCustomFieldVO> customFields;
-
-    public OpenProjectTypeVO(Long id, String name) {
-        this(id, name, List.of());
-    }
 }
