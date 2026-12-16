@@ -53,15 +53,21 @@ class OpenApiExportApiTest extends BaseApiTest {
 
         assertThat(body)
                 .contains("/open/v1/me")
+                .contains("/open/v1/members")
+                .contains("/open/v1/base-tasks")
                 .contains("/open/v1/my-submissions")
                 .contains("/open/v1/task-templates")
+                .contains("/open/v1/workshop/blockers")
+                .contains("/open/v1/notifications")
+                .contains("/open/v1/files/multipart/init")
                 .contains("X-Idempotency-Key")
                 .contains("OpenTaskClaimVO")
                 .contains("OpenTaskSubmitVO")
                 .contains("OpenFileCreateVO")
                 .contains("OpenResourceCreatedVO")
                 .contains("XApiKey")
-                .doesNotContain("\"Authorization\"");
+                .doesNotContain("\"Authorization\"")
+                .doesNotContain("龙联");
 
         writeSpec(System.getProperty("openapi.open.output", DEFAULT_OPEN_OUTPUT), body);
     }

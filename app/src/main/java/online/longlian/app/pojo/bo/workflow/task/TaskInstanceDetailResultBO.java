@@ -33,11 +33,6 @@ public class TaskInstanceDetailResultBO {
     /** 当前生效的提交；已重置或已打回的提交不作为当前提交返回。 */
     public record TaskSubmissionResultBO(String state, Integer versionNo, LocalDateTime submittedAt,
                                          List<TaskDisplayFieldResultBO> fields, String handoverNote) {
-        public TaskSubmissionResultBO(String state, LocalDateTime submittedAt,
-                                      List<TaskDisplayFieldResultBO> fields, String handoverNote) {
-            this(state, null, submittedAt, fields, handoverNote);
-        }
-
         public TaskSubmissionResultBO(String state, LocalDateTime submittedAt, List<TaskDisplayFieldResultBO> fields) {
             this(state, null, submittedAt, fields, null);
         }

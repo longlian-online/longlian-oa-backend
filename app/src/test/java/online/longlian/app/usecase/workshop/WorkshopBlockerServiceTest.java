@@ -113,6 +113,28 @@ class WorkshopBlockerServiceTest {
     }
 
     @Test
+    void shouldValidateExplicitTypeIdWhenProvided() {
+        when(orgRbacService.hasPermission(1L, 10L, OrgPermission.PLANNING_OVERRIDE)).thenReturn(false);
+        when(workshopProjectHandler.requireEnabledTypeId(1L, 18L)).thenReturn(18L);
+        when(taskInstanceMapper.selectWorkshopBlockerNodeRows(1L, 10L, 18L)).thenReturn(List.of());
+
+        WorkshopBlockerPageResultBO result = service.getWorkshopBlockers(WorkshopBlockerListParamsBO.builder()
+                .userId(10L)
+                .orgId(1L)
+                .scope(WorkshopBlockerScope.MINE)
+                .typeId(18L)
+                .blockerType(WorkshopBlockerType.ALL)
+                .minStaleDays(0)
+                .onlyRejected(false)
+                .sortBy(WorkshopBlockerSortBy.STALE_DESC)
+                .page(new PageParamsBO(1, 8))
+                .build());
+
+        assertThat(result.total()).isZero();
+        verify(workshopProjectHandler).requireEnabledTypeId(1L, 18L);
+    }
+
+    @Test
     void shouldQueryOrgScopeAndResolveThumbnailFallbackAndRejections() {
         LocalDateTime now = LocalDateTime.now(fixedClock);
         when(orgRbacService.hasPermission(1L, 1L, OrgPermission.PLANNING_OVERRIDE)).thenReturn(true);

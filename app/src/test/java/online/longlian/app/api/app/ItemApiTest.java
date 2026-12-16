@@ -851,7 +851,7 @@ public class ItemApiTest extends BaseApiTest {
         jdbcTemplate.update("INSERT INTO item (id, project_id, title, sort, task_template_id, creator_id) VALUES (1, 1, '第12话', 1, 0, 1)");
         jdbcTemplate.update(
                 "INSERT INTO deletion_request (id, org_id, target_type, target_id, project_id, target_title, reason, requester_id, status) " +
-                        "VALUES (100, 1, 2, 1, 1, '第12话', '测试', 1, 1)");
+                        "VALUES (100, 1, 2, 1, 1, '第12话', '待审申请', 1, 0), (101, 1, 2, 1, 1, '第12话', '已审申请', 1, 1)");
 
         // 普通成员拒绝修改
         authRequest(memberToken, 1L)
@@ -889,6 +889,8 @@ public class ItemApiTest extends BaseApiTest {
                 .isEqualTo("第12话（修）");
         assertThat(jdbcTemplate.queryForObject("SELECT target_title FROM deletion_request WHERE id = 100", String.class))
                 .isEqualTo("第12话（修）");
+        assertThat(jdbcTemplate.queryForObject("SELECT target_title FROM deletion_request WHERE id = 101", String.class))
+                .isEqualTo("第12话");
     }
 
     private void assertProjectNotFound(Response response) {

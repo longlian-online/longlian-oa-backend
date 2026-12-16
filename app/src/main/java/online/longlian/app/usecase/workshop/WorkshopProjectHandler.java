@@ -50,6 +50,19 @@ class WorkshopProjectHandler {
         return projectType.getId();
     }
 
+    public Long requireEnabledTypeId(Long orgId, Long typeId) {
+        ProjectType projectType = projectTypeMapper.selectOne(
+                new LambdaQueryWrapper<ProjectType>()
+                        .eq(ProjectType::getId, typeId)
+                        .eq(ProjectType::getOrgId, orgId)
+                        .eq(ProjectType::getStatus, Status.ENABLED)
+                        .last("LIMIT 1"));
+        if (projectType == null) {
+            throw new AppException(ResultCode.PARAM_ERROR, "企划类型不存在或已禁用");
+        }
+        return projectType.getId();
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public void updateWorkshopTaskTemplate(WorkshopTaskTemplateUpdateParamsBO params) {
         TaskTemplate template = taskTemplateMapper.selectById(params.getTemplateId());
