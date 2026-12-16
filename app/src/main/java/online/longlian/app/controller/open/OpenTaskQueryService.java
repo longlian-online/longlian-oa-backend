@@ -3,14 +3,19 @@ package online.longlian.app.controller.open;
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.pojo.bo.common.TaskFormFieldBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskAttachmentResultBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskDraftValuesResultBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskHandoverNoteResultBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskInstanceDetailParamsBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskInstanceDetailResultBO;
+import online.longlian.app.pojo.bo.workflow.task.TaskInstanceOperateParamsBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskSubmissionVersionResultBO;
 import online.longlian.app.pojo.bo.workflow.task.TaskSubmissionVersionsParamsBO;
 import online.longlian.app.pojo.entity.TaskInstance;
 import online.longlian.app.pojo.vo.open.OpenSubmissionVersionVO;
 import online.longlian.app.pojo.vo.open.OpenSubmitFieldVO;
 import online.longlian.app.pojo.vo.open.OpenTaskDetailVO;
+import online.longlian.app.pojo.vo.open.OpenTaskDraftVO;
+import online.longlian.app.pojo.vo.open.OpenTaskHandoverNoteVO;
 import online.longlian.app.pojo.vo.open.OpenUserRefVO;
 import online.longlian.app.service.workflow.task.TaskInstanceReadSupport;
 import online.longlian.app.service.workflow.task.TaskInstanceService;
@@ -77,6 +82,35 @@ public class OpenTaskQueryService {
         return versions.stream()
                 .map(this::toVersionVO)
                 .toList();
+    }
+
+    public List<OpenTaskHandoverNoteVO> listHandoverNotes(Long instanceId, Long userId, Long orgId) {
+        List<TaskHandoverNoteResultBO> notes = taskInstanceService.listPreviousStageHandoverNotes(
+                TaskInstanceOperateParamsBO.builder()
+                        .instanceId(instanceId)
+                        .userId(userId)
+                        .orgId(orgId)
+                        .build());
+        return notes.stream()
+                .map(note -> new OpenTaskHandoverNoteVO(
+                        parseUserId(note.taskInstanceId()),
+                        note.taskName(),
+                        toUserRefVO(note.submitter()),
+                        note.submittedAt(),
+                        note.handoverNote()))
+                .toList();
+    }
+
+    public OpenTaskDraftVO getTaskDraft(Long instanceId, Long userId, Long orgId) {
+        TaskDraftValuesResultBO draft = taskInstanceService.getTaskDraft(
+                TaskInstanceOperateParamsBO.builder()
+                        .instanceId(instanceId)
+                        .userId(userId)
+                        .orgId(orgId)
+                        .build());
+        return new OpenTaskDraftVO(
+                draft.values() == null ? java.util.Map.of() : draft.values(),
+                draft.handoverNote());
     }
 
     private OpenSubmissionVersionVO toVersionVO(TaskSubmissionVersionResultBO version) {
