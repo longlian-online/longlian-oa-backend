@@ -642,18 +642,19 @@ class TaskInstanceCommandHandlerTest {
     }
 
     @Test
-    void submit_reusingDraftOrRejectedAttachment_skipsAlreadyBoundAndBindsOnlyNewFiles() {
+    void submit_reusingDraftAttachment_skipsAlreadyBoundAndBindsOnlyNewFiles() {
         TaskInstance instance = TaskInstance.builder().revision(0L)
                 .id(1L).status(TaskInstanceStatus.CLAIMED).assigneeId(10L)
                 .projectId(2L).itemId(3L).itemTaskNodeId(4L)
-                .draftMetadata("{\"fileA\":{\"fileId\":\"101\"}}")
+                .draftMetadata("{\"fileA\":{\"fileId\":\"101\"},\"note\":{\"fileId\":\"102\"}}")
                 .build();
         String schema = "[{\"key\":\"fileA\",\"label\":\"旧附件\",\"type\":\"file\",\"required\":true,\"options\":[]},"
-                + "{\"key\":\"fileB\",\"label\":\"新附件\",\"type\":\"file\",\"required\":true,\"options\":[]}]";
+                + "{\"key\":\"fileB\",\"label\":\"新附件\",\"type\":\"file\",\"required\":true,\"options\":[]},"
+                + "{\"key\":\"note\",\"label\":\"说明\",\"type\":\"text\",\"required\":false,\"options\":[]}]";
         when(itemTaskNodeMapper.selectById(4L)).thenReturn(ItemTaskNode.builder().id(4L).sort(1).metaSchema(schema).build());
         when(taskInstanceMapper.update(isNull(), any())).thenReturn(1);
         when(taskSubmissionMapper.insert(any(TaskSubmission.class))).thenReturn(1);
-        when(resourceService.findActivatedIdsForCreator("task_submit", 1L, 5L, 10L, List.of(101L, 102L)))
+        when(resourceService.findActivatedIdsForCreator("task_submit", 1L, 5L, 10L, List.of(101L)))
                 .thenReturn(java.util.Set.of(101L));
 
         handler.submit(instance, 10L, 5L,
@@ -663,6 +664,54 @@ class TaskInstanceCommandHandlerTest {
         ArgumentCaptor<ResourceBindBatchParamsBO> captor = ArgumentCaptor.forClass(ResourceBindBatchParamsBO.class);
         verify(resourceService).bindBizResources(captor.capture());
         assertThat(captor.getValue().getResourceIds()).containsExactly(102L);
+    }
+
+    @Test
+    void submit_withoutDraftOrWithInvalidDraftFileNode_doesNotSkipResourceBinding() {
+        TaskInstance noDraft = TaskInstance.builder().revision(0L)
+                .id(1L).status(TaskInstanceStatus.CLAIMED).assigneeId(10L)
+                .projectId(2L).itemId(3L).itemTaskNodeId(4L)
+                .draftMetadata(null)
+                .build();
+        String schema = "[{\"key\":\"fileA\",\"label\":\"附件\",\"type\":\"file\",\"required\":true,\"options\":[]}]";
+        when(itemTaskNodeMapper.selectById(4L)).thenReturn(ItemTaskNode.builder().id(4L).sort(1).metaSchema(schema).build());
+        when(taskInstanceMapper.update(isNull(), any())).thenReturn(1);
+        when(taskSubmissionMapper.insert(any(TaskSubmission.class))).thenReturn(1);
+
+        handler.submit(noDraft, 10L, 5L, Map.of("fileA", Map.of("fileId", "101")), null);
+
+        ArgumentCaptor<ResourceBindBatchParamsBO> captor = ArgumentCaptor.forClass(ResourceBindBatchParamsBO.class);
+        verify(resourceService).bindBizResources(captor.capture());
+        assertThat(captor.getValue().getResourceIds()).containsExactly(101L);
+        verify(resourceService, never()).findActivatedIdsForCreator(any(), any(), any(), any(), any());
+
+        TaskInstance nonObjectDraft = TaskInstance.builder().revision(0L)
+                .id(1L).status(TaskInstanceStatus.CLAIMED).assigneeId(10L)
+                .projectId(2L).itemId(3L).itemTaskNodeId(4L)
+                .draftMetadata("[1,2]")
+                .build();
+        handler.saveDraft(nonObjectDraft, 10L, 5L, Map.of("fileA", Map.of("fileId", "102")), null);
+
+        TaskInstance badFileIdDraft = TaskInstance.builder().revision(0L)
+                .id(1L).status(TaskInstanceStatus.CLAIMED).assigneeId(10L)
+                .projectId(2L).itemId(3L).itemTaskNodeId(4L)
+                .draftMetadata("{\"fileA\":{\"fileId\":\"abc\"}}")
+                .build();
+        handler.saveDraft(badFileIdDraft, 10L, 5L, Map.of("fileA", Map.of("fileId", "103")), null);
+
+        TaskInstance nonTextFileIdDraft = TaskInstance.builder().revision(0L)
+                .id(1L).status(TaskInstanceStatus.CLAIMED).assigneeId(10L)
+                .projectId(2L).itemId(3L).itemTaskNodeId(4L)
+                .draftMetadata("{\"fileA\":{\"fileId\":104}}")
+                .build();
+        handler.saveDraft(nonTextFileIdDraft, 10L, 5L, Map.of("fileA", Map.of("fileId", "104")), null);
+
+        TaskInstance scalarFieldDraft = TaskInstance.builder().revision(0L)
+                .id(1L).status(TaskInstanceStatus.CLAIMED).assigneeId(10L)
+                .projectId(2L).itemId(3L).itemTaskNodeId(4L)
+                .draftMetadata("{\"fileA\":\"not-an-object\"}")
+                .build();
+        handler.saveDraft(scalarFieldDraft, 10L, 5L, Map.of("fileA", Map.of("fileId", "105")), null);
     }
 
     @Test

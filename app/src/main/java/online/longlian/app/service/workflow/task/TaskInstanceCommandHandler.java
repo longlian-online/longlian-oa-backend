@@ -34,9 +34,11 @@ import org.springframework.stereotype.Component;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -159,8 +161,8 @@ class TaskInstanceCommandHandler {
         }
         requireAssignee(instance, userId, "仅接取人可暂存任务");
         ItemTaskNode node = requireNode(instance);
-        TaskFormValuesResultBO validated = taskFormService.validateDraftValues(
-                taskFormService.parseFields(node.getMetaSchema()), values);
+        List<TaskFormFieldBO> fields = taskFormService.parseFields(node.getMetaSchema());
+        TaskFormValuesResultBO validated = taskFormService.validateDraftValues(fields, values);
         LocalDateTime now = LocalDateTime.now(clock);
         requireUpdated(taskInstanceMapper.update(null, new LambdaUpdateWrapper<TaskInstance>()
                 .eq(TaskInstance::getId, instance.getId())
@@ -169,7 +171,8 @@ class TaskInstanceCommandHandler {
                 .set(TaskInstance::getDraftMetadata, validated.serialize())
                 .set(TaskInstance::getDraftHandoverNote, normalizeHandoverNote(handoverNote))
                 .set(TaskInstance::getDraftUpdatedAt, now)));
-        List<Long> addedFileIds = filterUnboundFileIds(instance.getId(), orgId, userId, validated.resourceIds());
+        List<Long> addedFileIds = filterUnboundFileIds(
+                instance, fields, orgId, userId, validated.resourceIds());
         resourceService.bindBizResources(ResourceBindBatchParamsBO.builder()
                 .resourceIds(addedFileIds).bizType("task_submit").bizId(instance.getId())
                 .orgId(orgId).creatorId(userId).build());
@@ -203,17 +206,63 @@ class TaskInstanceCommandHandler {
         clearDraft(instance);
     }
 
-    private List<Long> filterUnboundFileIds(Long instanceId, Long orgId, Long resourceOwnerId,
-                                            List<Long> resourceIds) {
+    /**
+     * 仅允许复用当前任务实例暂存草稿的文件字段中已记录、且数据库核实归属当前操作人并已激活的附件；
+     * 重置后的旧提交附件不在草稿中，仍交由 bindBizResources 拒绝。
+     */
+    private List<Long> filterUnboundFileIds(TaskInstance instance, List<TaskFormFieldBO> fields,
+                                            Long orgId, Long resourceOwnerId, List<Long> resourceIds) {
         if (resourceIds == null || resourceIds.isEmpty()) {
             return List.of();
         }
+        Set<Long> draftFileIds = extractDraftFileIds(fields, instance.getDraftMetadata());
+        List<Long> reusedCandidates = resourceIds.stream().filter(draftFileIds::contains).toList();
+        if (reusedCandidates.isEmpty()) {
+            return resourceIds;
+        }
         Set<Long> alreadyBound = resourceService.findActivatedIdsForCreator(
-                "task_submit", instanceId, orgId, resourceOwnerId, resourceIds);
+                "task_submit", instance.getId(), orgId, resourceOwnerId, reusedCandidates);
         if (alreadyBound == null || alreadyBound.isEmpty()) {
             return resourceIds;
         }
         return resourceIds.stream().filter(id -> !alreadyBound.contains(id)).toList();
+    }
+
+    private Set<Long> extractDraftFileIds(List<TaskFormFieldBO> fields, String draftMetadata) {
+        if (draftMetadata == null || draftMetadata.isBlank()) {
+            return Set.of();
+        }
+        JsonNode root;
+        try {
+            root = objectMapper.readTree(draftMetadata);
+        } catch (JsonProcessingException ignored) {
+            return Set.of();
+        }
+        if (root == null || !root.isObject()) {
+            return Set.of();
+        }
+        Set<Long> ids = new HashSet<>();
+        for (TaskFormFieldBO field : fields) {
+            if ("file".equals(field.type())) {
+                parseDraftFileId(root.get(field.key())).ifPresent(ids::add);
+            }
+        }
+        return ids;
+    }
+
+    private static Optional<Long> parseDraftFileId(JsonNode fieldNode) {
+        if (fieldNode == null || !fieldNode.isObject()) {
+            return Optional.empty();
+        }
+        JsonNode fileId = fieldNode.get("fileId");
+        if (fileId == null || !fileId.isTextual()) {
+            return Optional.empty();
+        }
+        String text = fileId.asText();
+        if (text.isEmpty() || text.length() > 19 || !text.chars().allMatch(Character::isDigit)) {
+            return Optional.empty();
+        }
+        return Optional.of(Long.valueOf(text));
     }
 
     /** 没有暂存、空内容或存的是 JSON null 时返回空对象，不当成读取失败。 */
@@ -286,7 +335,7 @@ class TaskInstanceCommandHandler {
         List<TaskFormFieldBO> fields = taskFormService.parseFields(node.getMetaSchema());
         TaskFormValuesResultBO validated = taskFormService.validateValues(fields, values);
         List<Long> unboundFileIds = filterUnboundFileIds(
-                instance.getId(), orgId, resourceOwnerId, validated.resourceIds());
+                instance, fields, orgId, resourceOwnerId, validated.resourceIds());
         resourceService.bindBizResources(ResourceBindBatchParamsBO.builder()
                 .resourceIds(unboundFileIds)
                 .bizType("task_submit")
