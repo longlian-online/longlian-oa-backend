@@ -41,6 +41,8 @@ class CosStorageServiceTest {
         NullStorageService nullStorage = new NullStorageService();
         assertThat(nullStorage.getResourceReadUrl("k", "a.txt")).isEmpty();
         assertThat(nullStorage.findContentLength("k")).isEmpty();
+        assertThatThrownBy(() -> nullStorage.initiateMultipartUpload("k", "inline", "image/png"))
+                .isInstanceOf(UnsupportedOperationException.class);
 
         assertThat(ImageResizePreset.AVATAR.getParam()).isNotBlank();
 

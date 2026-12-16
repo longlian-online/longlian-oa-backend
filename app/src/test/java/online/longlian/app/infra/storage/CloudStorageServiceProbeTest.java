@@ -192,6 +192,33 @@ class CloudStorageServiceProbeTest {
             assertThatThrownBy(() -> cloud.storage().probe(PROBE))
                     .isInstanceOf(AppException.class)
                     .hasMessageContaining("文件内容不是有效图片");
+
+            // Range GET 返回空对象或底层异常时按未完成上传拒绝
+            when(cloud.client().getObject(any(GetObjectRequest.class))).thenReturn(null);
+            assertThatThrownBy(() -> cloud.storage().probe(PROBE))
+                    .isInstanceOf(AppException.class)
+                    .hasMessageContaining("文件未完成上传或内容不匹配");
+
+            when(cloud.client().getObject(any(GetObjectRequest.class))).thenThrow(new IllegalStateException("io boom"));
+            assertThatThrownBy(() -> cloud.storage().probe(PROBE))
+                    .isInstanceOf(AppException.class)
+                    .hasMessageContaining("文件未完成上传或内容不匹配");
+
+            // 期望大小为 0 字节的图片直接判为无效图片
+            ObjectMetadata emptyImgMeta = new ObjectMetadata();
+            emptyImgMeta.setContentLength(0L);
+            emptyImgMeta.setContentType("image/png");
+            when(cloud.client().getObjectMetadata(cloud.bucket(), PROBE.storageKey())).thenReturn(emptyImgMeta);
+            assertThatThrownBy(() -> cloud.storage().probe(
+                    new ResourceProbeParamsBO(PROBE.storageKey(), 0L, "image/png")))
+                    .isInstanceOf(AppException.class)
+                    .hasMessageContaining("文件内容不是有效图片");
+
+            // 空白 expectedMimeType 时仅校验大小，不做类型与图片魔数检查
+            ObjectMetadata plainMeta = new ObjectMetadata();
+            plainMeta.setContentLength(8L);
+            when(cloud.client().getObjectMetadata(cloud.bucket(), PROBE.storageKey())).thenReturn(plainMeta);
+            cloud.storage().probe(new ResourceProbeParamsBO(PROBE.storageKey(), 8L, "   "));
         }
     }
 
@@ -203,8 +230,11 @@ class CloudStorageServiceProbeTest {
         assertThat(CosStorageService.matchesImageMagic("RIFF1234WEBP".getBytes(StandardCharsets.US_ASCII), "image/webp")).isTrue();
         assertThat(CosStorageService.matchesImageMagic("BM00".getBytes(StandardCharsets.US_ASCII), "image/bmp")).isTrue();
         assertThat(CosStorageService.matchesImageMagic("0000ftypavif".getBytes(StandardCharsets.US_ASCII), "image/avif")).isTrue();
+        assertThat(CosStorageService.matchesImageMagic("0000xxxxavif".getBytes(StandardCharsets.US_ASCII), "image/avif")).isFalse();
+        assertThat(CosStorageService.matchesImageMagic("0000ftypmp42".getBytes(StandardCharsets.US_ASCII), "image/avif")).isFalse();
         assertThat(CosStorageService.matchesImageMagic("<svg></svg>".getBytes(StandardCharsets.US_ASCII), "image/svg+xml")).isFalse();
         assertThat(CosStorageService.matchesImageMagic(new byte[]{0x01}, "image/png")).isFalse();
+        assertThat(CosStorageService.matchesImageMagic(null, "image/png")).isFalse();
     }
 
     @Test

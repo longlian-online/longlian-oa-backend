@@ -23,6 +23,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Optional;
 
 /**
  * /open/** 写请求的请求体缓存：运行在 {@link OpenApiKeyAuthFilter} 之后，仅对已认证的 OpenAPI 写请求
@@ -62,17 +63,18 @@ public class OpenApiRequestBodyCachingFilter extends OncePerRequestFilter {
             return;
         }
 
-        byte[] body = readBoundedBody(request.getInputStream(), maxBytes);
-        if (body == null) {
+        Optional<byte[]> body = readBoundedBody(request.getInputStream(), maxBytes);
+        if (body.isEmpty()) {
             writePayloadTooLarge(response);
             return;
         }
 
-        request.setAttribute(OpenApiConstants.BODY_HASH_ATTRIBUTE, Sha256Util.sha256Hex(body));
-        filterChain.doFilter(new OpenApiCachedBodyRequestWrapper(request, body), response);
+        byte[] payload = body.get();
+        request.setAttribute(OpenApiConstants.BODY_HASH_ATTRIBUTE, Sha256Util.sha256Hex(payload));
+        filterChain.doFilter(new OpenApiCachedBodyRequestWrapper(request, payload), response);
     }
 
-    private static byte[] readBoundedBody(InputStream inputStream, int maxBytes) throws IOException {
+    private static Optional<byte[]> readBoundedBody(InputStream inputStream, int maxBytes) throws IOException {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         byte[] buffer = new byte[Math.min(READ_CHUNK_SIZE, maxBytes + 1)];
         int total = 0;
@@ -80,11 +82,11 @@ public class OpenApiRequestBodyCachingFilter extends OncePerRequestFilter {
         while ((read = inputStream.read(buffer)) != -1) {
             total += read;
             if (total > maxBytes) {
-                return null;
+                return Optional.empty();
             }
             output.write(buffer, 0, read);
         }
-        return output.toByteArray();
+        return Optional.of(output.toByteArray());
     }
 
     private void writePayloadTooLarge(HttpServletResponse response) throws IOException {

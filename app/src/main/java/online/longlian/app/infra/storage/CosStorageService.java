@@ -181,33 +181,54 @@ class CosStorageService implements StorageService, DisposableBean {
             return false;
         }
         return switch (expectedMime) {
-            case "image/jpeg" -> header.length >= 3
-                    && (header[0] & 0xFF) == 0xFF
-                    && (header[1] & 0xFF) == 0xD8
-                    && (header[2] & 0xFF) == 0xFF;
-            case "image/png" -> header.length >= 8
-                    && (header[0] & 0xFF) == 0x89
-                    && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47
-                    && header[4] == 0x0D && header[5] == 0x0A && header[6] == 0x1A && header[7] == 0x0A;
-            case "image/gif" -> header.length >= 6
-                    && header[0] == 'G' && header[1] == 'I' && header[2] == 'F' && header[3] == '8'
-                    && (header[4] == '7' || header[4] == '9') && header[5] == 'a';
-            case "image/webp" -> header.length >= 12
-                    && header[0] == 'R' && header[1] == 'I' && header[2] == 'F' && header[3] == 'F'
-                    && header[8] == 'W' && header[9] == 'E' && header[10] == 'B' && header[11] == 'P';
-            case "image/bmp" -> header[0] == 'B' && header[1] == 'M';
+            case "image/jpeg" -> matchesBytesAt(header, 0, 0xFF, 0xD8, 0xFF);
+            case "image/png" -> matchesBytesAt(header, 0, 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A);
+            case "image/gif" -> isGifHeader(header);
+            case "image/webp" -> isWebpHeader(header);
+            case "image/bmp" -> matchesAsciiAt(header, 0, "BM");
             case "image/avif" -> isAvifHeader(header);
             default -> false;
         };
     }
 
+    private static boolean isGifHeader(byte[] header) {
+        return matchesAsciiAt(header, 0, "GIF87a") || matchesAsciiAt(header, 0, "GIF89a");
+    }
+
+    private static boolean isWebpHeader(byte[] header) {
+        return matchesAsciiAt(header, 0, "RIFF") && matchesAsciiAt(header, 8, "WEBP");
+    }
+
     private static boolean isAvifHeader(byte[] header) {
-        if (header.length < 12
-                || header[4] != 'f' || header[5] != 't' || header[6] != 'y' || header[7] != 'p') {
+        if (header.length < 12 || !matchesAsciiAt(header, 4, "ftyp")) {
             return false;
         }
         String brandRegion = new String(header, 8, header.length - 8, StandardCharsets.US_ASCII);
         return brandRegion.contains("avif") || brandRegion.contains("avis") || brandRegion.contains("mif1");
+    }
+
+    private static boolean matchesBytesAt(byte[] data, int offset, int... expected) {
+        if (data.length < offset + expected.length) {
+            return false;
+        }
+        for (int i = 0; i < expected.length; i++) {
+            if ((data[offset + i] & 0xFF) != expected[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean matchesAsciiAt(byte[] data, int offset, String ascii) {
+        if (data.length < offset + ascii.length()) {
+            return false;
+        }
+        for (int i = 0; i < ascii.length(); i++) {
+            if ((data[offset + i] & 0xFF) != ascii.charAt(i)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static String normalizeMime(String mime) {

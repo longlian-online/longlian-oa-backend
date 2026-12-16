@@ -75,6 +75,7 @@ class WebhookSecretEncryptorAndClientTest {
         MockEnvironment testEnv = new MockEnvironment();
         testEnv.setActiveProfiles("test");
         assertThat(new WebhookSecretEncryptor(defaultProps, testEnv).generateSecret()).startsWith("whsec_");
+        assertThat(new WebhookSecretEncryptor(defaultProps, null).generateSecret()).startsWith("whsec_");
     }
 
     @Test
