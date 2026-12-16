@@ -1,18 +1,18 @@
-# 两种发布，互不覆盖对方的标签，也不互相部署：
-# 1. 推送 semver tag（v*.*.*）：只构建版本镜像，不部署。
+# 两种发布，互不覆盖对方的标签，构建并推送完成后统一通知 longlian-online/longlian-deploy：
+# 1. 推送 semver tag（v*.*.*）：构建版本镜像，并通知部署仓库 prod 环境（等待人工 Approve）。
 #    应用：:<version> :<major>.<minor> :latest
 #    迁移：:<version>-migration :<major>.<minor>-migration :migration-latest
-# 2. 推送到 sit（含合并）：只构建固定 tag，并部署测试服。不打版本号或 :latest。
-#    应用：:sit
-#    迁移：:sit-migration
+# 2. 推送到 sit（含合并）：只构建不可变 SHA 标签镜像，并通知部署仓库 sit 环境自动更新。不打 :sit 或 :latest。
+#    应用：:sit-<7位SHA>
+#    迁移：:sit-<7位SHA>-migration
 # 镜像（linux/amd64）:
 #   ghcr.io/<owner>/<repo>
 #   docker.cnb.cool/longlian.online/longlian-oa-backend
 #
-# CNB 推送需仓库 Secrets: GIT_PASSWORD（CNB 访问令牌，用户名固定 cnb；需制品库写权限）
-# 测试服部署读 GitHub Environment `sit` 的 Secrets（名称与 production 相同，值必须是测试服）：
-#   DEPLOY_SCRIPT_PATH、DEPLOY_SSH_HOST、DEPLOY_SSH_PORT、DEPLOY_SSH_USER、DEPLOY_SSH_KEY
-# 测试服脚本应拉取 :sit 与 :sit-migration。这些 Secret 不要只放在仓库级，否则 sit 作业会回落到生产配置。
+# 仓库 Secrets:
+#   CNB_REGISTRY_TOKEN    CNB 访问令牌（用户名固定 cnb；最小权限 registry-package:rw），用于推送镜像
+#   DEPLOY_TRIGGER_TOKEN  GitHub Fine-grained PAT（仅 longlian-online/longlian-deploy 的 Actions: Read and write）
+# 安全约束：仅监听受保护的 push（sit 分支与 v*.*.* 标签），严禁使用 pull_request_target。
 #
 # 依赖来自 main 上 maven-cache.yml（或 All Tests）写入的 Actions cache（本工作流只 restore，写出去的下一发读不到）。
 # 不再用 type=gha,mode=max：层缓存会被 pom 版本打穿，导出本身要数分钟，而且仓库 cache 配额只有 10GB。
@@ -30,6 +30,8 @@ env:
   CNB_REGISTRY: docker.cnb.cool
   GHCR_IMAGE: ${{ github.repository }}
   CNB_IMAGE: longlian.online/longlian-oa-backend
+  PROJECT_NAME: shirohako
+  DEPLOY_REPO: longlian-online/longlian-deploy
 
 jobs:
   build-and-push:
@@ -44,12 +46,38 @@ jobs:
     concurrency:
       group: docker-publish-${{ github.ref }}
       cancel-in-progress: false
+    outputs:
+      env: ${{ steps.target.outputs.env }}
+      tag: ${{ steps.target.outputs.tag }}
     steps:
       - name: Checkout
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
           fetch-tags: true
+
+      - name: Determine target env and tag
+        id: target
+        run: |
+          set -Eeuo pipefail
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            target_env="prod"
+            target_tag="${GITHUB_REF_NAME#v}"
+          elif [[ "$GITHUB_REF" == "refs/heads/sit" ]]; then
+            target_env="sit"
+            target_tag="sit-${GITHUB_SHA:0:7}"
+          else
+            echo "Unsupported ref: ${GITHUB_REF}" >&2
+            exit 1
+          fi
+          if [[ ! "$target_tag" =~ ^[a-zA-Z0-9._-]+$ ]]; then
+            echo "Invalid image tag: ${target_tag}" >&2
+            exit 1
+          fi
+          {
+            echo "env=${target_env}"
+            echo "tag=${target_tag}"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
         id: buildx
@@ -96,7 +124,7 @@ jobs:
         with:
           registry: ${{ env.CNB_REGISTRY }}
           username: cnb
-          password: ${{ secrets.GIT_PASSWORD }}
+          password: ${{ secrets.CNB_REGISTRY_TOKEN }}
 
       - name: Extract Docker metadata (app)
         id: meta
@@ -105,13 +133,12 @@ jobs:
           images: |
             ${{ env.GHCR_REGISTRY }}/${{ env.GHCR_IMAGE }}
             ${{ env.CNB_REGISTRY }}/${{ env.CNB_IMAGE }}
-          # sit 不能带上 latest，否则测试分支会覆盖生产浮动标签。
+          # sit 与预发布标签不能带上 latest，避免覆盖生产浮动标签。
           flavor: |
-            latest=${{ github.ref_type == 'tag' }}
+            latest=${{ github.ref_type == 'tag' && !contains(github.ref_name, '-') }}
           tags: |
-            type=semver,pattern={{version}},enable=${{ github.ref_type == 'tag' }}
+            type=raw,value=${{ steps.target.outputs.tag }}
             type=semver,pattern={{major}}.{{minor}},enable=${{ github.ref_type == 'tag' }}
-            type=raw,value=sit,enable=${{ github.ref == 'refs/heads/sit' }}
 
       - name: Build and push app image
         uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7
@@ -138,10 +165,9 @@ jobs:
           flavor: |
             latest=false
           tags: |
-            type=semver,pattern={{version}}-migration,enable=${{ github.ref_type == 'tag' }}
+            type=raw,value=${{ steps.target.outputs.tag }}-migration
             type=semver,pattern={{major}}.{{minor}}-migration,enable=${{ github.ref_type == 'tag' }}
-            type=raw,value=migration-latest,enable=${{ github.ref_type == 'tag' }}
-            type=raw,value=sit-migration,enable=${{ github.ref == 'refs/heads/sit' }}
+            type=raw,value=migration-latest,enable=${{ github.ref_type == 'tag' && !contains(github.ref_name, '-') }}
 
       - name: Build and push migration image
         uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7
@@ -156,31 +182,33 @@ jobs:
           labels: ${{ steps.meta-migration.outputs.labels }}
           annotations: ${{ steps.meta-migration.outputs.annotations }}
 
-  deploy-sit:
-    name: Deploy sit
+  notify-deploy:
+    name: Notify deploy repo
     needs: build-and-push
-    if: github.ref == 'refs/heads/sit'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    environment: sit
-    permissions:
-      contents: none
+    timeout-minutes: 5
+    permissions: {}
     concurrency:
-      group: sit-deploy
+      group: deploy-notify-${{ needs.build-and-push.outputs.env }}
       cancel-in-progress: false
     steps:
-      - name: Run sit deployment script
+      - name: Trigger longlian-deploy workflow_dispatch
         env:
-          DEPLOY_SCRIPT_PATH: ${{ secrets.DEPLOY_SCRIPT_PATH }}
-        uses: appleboy/ssh-action@2ead5e36573f08b82fbfce1504f1a4b05a647c6f # v1.2.2
-        with:
-          host: ${{ secrets.DEPLOY_SSH_HOST }}
-          port: ${{ secrets.DEPLOY_SSH_PORT }}
-          username: ${{ secrets.DEPLOY_SSH_USER }}
-          key: ${{ secrets.DEPLOY_SSH_KEY }}
-          command_timeout: 15m
-          envs: DEPLOY_SCRIPT_PATH
-          script: |
-            set -Eeuo pipefail
-            : "${DEPLOY_SCRIPT_PATH:?DEPLOY_SCRIPT_PATH is required}"
-            "${DEPLOY_SCRIPT_PATH}"
+          GH_TOKEN: ${{ secrets.DEPLOY_TRIGGER_TOKEN }}
+          TARGET_ENV: ${{ needs.build-and-push.outputs.env }}
+          TARGET_TAG: ${{ needs.build-and-push.outputs.tag }}
+        run: |
+          set -Eeuo pipefail
+          : "${GH_TOKEN:?DEPLOY_TRIGGER_TOKEN is required}"
+          payload=$(jq -n \
+            --arg ref "main" \
+            --arg env "$TARGET_ENV" \
+            --arg project "$PROJECT_NAME" \
+            --arg tag "$TARGET_TAG" \
+            '{ref: $ref, inputs: {env: $env, project: $project, tag: $tag}}')
+          curl -sS -L --fail-with-body -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/${DEPLOY_REPO}/actions/workflows/deploy-dispatch.yml/dispatches" \
+            -d "$payload"
