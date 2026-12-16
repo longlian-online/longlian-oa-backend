@@ -1,5 +1,5 @@
-# 基础镜像：Maven + JDK21
-FROM maven:3.9-eclipse-temurin-21
+# 基础镜像：Maven + JDK25
+FROM maven:3.9-eclipse-temurin-25
 
 # 设置工作目录
 WORKDIR /app
