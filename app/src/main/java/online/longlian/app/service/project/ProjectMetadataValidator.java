@@ -1,9 +1,10 @@
 package online.longlian.app.service.project;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
 
@@ -12,8 +13,9 @@ import java.util.Set;
 final class ProjectMetadataValidator {
 
     private static final Set<String> TAG_COLORS = Set.of("blue", "green", "amber", "rose", "violet");
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper()
-            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+    private static final ObjectMapper OBJECT_MAPPER = JsonMapper.builder()
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .build();
 
     private ProjectMetadataValidator() {
     }
@@ -22,7 +24,7 @@ final class ProjectMetadataValidator {
         JsonNode parsed;
         try {
             parsed = OBJECT_MAPPER.readTree(metadata);
-        } catch (JsonProcessingException exception) {
+        } catch (JacksonException exception) {
             throw new AppException(ResultCode.PARAM_ERROR, "metadata 必须是合法 JSON");
         }
         if (parsed == null || !parsed.isObject()) {

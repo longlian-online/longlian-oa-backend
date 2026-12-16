@@ -2,7 +2,8 @@ package online.longlian.app.infra.event;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import online.longlian.app.mapper.DomainEventMapper;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
@@ -32,7 +33,7 @@ class DomainEventBusTest {
         DomainEventMapper mapper = mock(DomainEventMapper.class);
         ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
         Clock fixed = Clock.fixed(Instant.parse("2026-11-30T12:00:00Z"), ZoneOffset.UTC);
-        DomainEventBus bus = new DomainEventBus(mapper, publisher, new ObjectMapper(), fixed);
+        DomainEventBus bus = new DomainEventBus(mapper, publisher, JsonMapper.builder().build(), fixed);
 
         bus.publish(DomainEvent.builder()
                 .orgId(10L)

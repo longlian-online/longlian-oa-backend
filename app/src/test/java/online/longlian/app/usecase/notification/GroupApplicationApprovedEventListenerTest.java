@@ -1,6 +1,7 @@
 package online.longlian.app.usecase.notification;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import online.longlian.app.infra.outbox.OutboxService;
 import online.longlian.app.pojo.entity.OutboxMessage;
 import online.longlian.app.service.organization.member.GroupApplicationApprovedEvent;
@@ -22,7 +23,7 @@ import static org.mockito.Mockito.verify;
 class GroupApplicationApprovedEventListenerTest {
 
     @Mock private OutboxService outboxService;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper = JsonMapper.builder().build();
 
     @Test
     void shouldEnqueueOutboxMessageWhenApplicationApproved() throws Exception {

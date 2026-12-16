@@ -1,8 +1,8 @@
 package online.longlian.app.infra.idempotency;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
@@ -86,7 +86,7 @@ class IdempotencyService {
         try {
             JsonNode node = objectMapper.readTree(snapshot);
             return node == null || node.isNull() || node.isMissingNode() ? null : node;
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("幂等快照反序列化失败", e);
         }
     }
@@ -94,7 +94,7 @@ class IdempotencyService {
     private String writeSnapshot(Object resultData) {
         try {
             return objectMapper.writeValueAsString(resultData);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("幂等快照序列化失败", e);
         }
     }

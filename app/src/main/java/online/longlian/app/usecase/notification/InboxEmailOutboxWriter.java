@@ -1,7 +1,7 @@
 package online.longlian.app.usecase.notification;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.pojo.entity.OutboxMessage;
 import online.longlian.app.pojo.entity.UserNotification;
@@ -44,7 +44,7 @@ class InboxEmailOutboxWriter {
                     notification.getRecipientUserId(),
                     notification.getKind(),
                     notification.getSourceId()));
-        } catch (JsonProcessingException exception) {
+        } catch (JacksonException exception) {
             throw new IllegalStateException("站内通知邮件 payload 序列化失败", exception);
         }
     }

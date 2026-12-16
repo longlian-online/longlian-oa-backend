@@ -1,7 +1,7 @@
 package online.longlian.app.common.handler;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.ServletException;
 import online.longlian.app.common.config.JacksonConfig;
 import online.longlian.app.common.metrics.ApiResultMetrics;

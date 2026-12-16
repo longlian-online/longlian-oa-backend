@@ -1,10 +1,11 @@
 package online.longlian.app.service.workflow.task.form;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.pojo.bo.common.TaskFormValuesResultBO;
@@ -23,8 +24,9 @@ import java.util.regex.Pattern;
 /** The task HTTP boundary and stored snapshots share one strict form contract. */
 @Component
 public class TaskFormService {
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper()
-            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+    private static final ObjectMapper OBJECT_MAPPER = JsonMapper.builder()
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .build();
     private static final TypeReference<Map<String, Object>> VALUES_MAP_TYPE = new TypeReference<>() {
     };
     private static final Set<String> TYPES = Set.of("text", "textarea", "file", "number", "select");
@@ -86,7 +88,7 @@ public class TaskFormService {
     public String serializeFields(List<TaskFormFieldBO> fields) {
         try {
             return OBJECT_MAPPER.writeValueAsString(validateFields(fields));
-        } catch (JsonProcessingException exception) { // skipcq: TCV-001 TaskFormFieldBO 仅含校验后的标量与字符串列表
+        } catch (JacksonException exception) { // skipcq: TCV-001 TaskFormFieldBO 仅含校验后的标量与字符串列表
             throw new IllegalStateException("提交字段定义序列化失败", exception); // skipcq: TCV-001
         }
     }
@@ -108,7 +110,7 @@ public class TaskFormService {
             return validateFields(fields);
         } catch (AppException exception) {
             throw exception;
-        } catch (JsonProcessingException | RuntimeException exception) {
+        } catch (RuntimeException exception) {
             throw invalid("提交字段存储无效");
         }
     }
@@ -151,9 +153,7 @@ public class TaskFormService {
     }
 
     private static Set<String> fieldNames(JsonNode node) {
-        Set<String> names = new HashSet<>();
-        node.fieldNames().forEachRemaining(names::add);
-        return names;
+        return new HashSet<>(node.propertyNames());
     }
 
     /** Checks submitted values against the server-owned definition and collects authorized file candidates. */
@@ -256,7 +256,7 @@ public class TaskFormService {
                 throw invalid("提交内容存储无效");
             }
             return OBJECT_MAPPER.convertValue(parsed, VALUES_MAP_TYPE);
-        } catch (JsonProcessingException | IllegalArgumentException exception) {
+        } catch (JacksonException | IllegalArgumentException exception) {
             throw invalid("提交内容存储无效");
         }
     }

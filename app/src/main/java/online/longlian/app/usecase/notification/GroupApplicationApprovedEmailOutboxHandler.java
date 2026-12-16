@@ -1,7 +1,7 @@
 package online.longlian.app.usecase.notification;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import online.longlian.app.common.util.MailUtil;
 import online.longlian.app.infra.outbox.OutboxHandler;
 import online.longlian.app.infra.outbox.OutboxPermanentException;
@@ -91,7 +91,7 @@ public class GroupApplicationApprovedEmailOutboxHandler implements OutboxHandler
         GroupApplicationApprovedPayload payload;
         try {
             payload = objectMapper.readValue(json, GroupApplicationApprovedPayload.class);
-        } catch (JsonProcessingException exception) {
+        } catch (JacksonException exception) {
             throw new OutboxPermanentException("payload 无法解析");
         }
         if (payload.applicationId() == null || payload.orgId() == null || payload.userId() == null) {

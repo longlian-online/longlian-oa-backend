@@ -1,7 +1,7 @@
 package online.longlian.app.common.interceptor;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import online.longlian.app.common.annotation.RequireOrgOwner;
 import online.longlian.app.common.annotation.RequireOrgPermission;
 import online.longlian.app.common.enumeration.OrgPermission;

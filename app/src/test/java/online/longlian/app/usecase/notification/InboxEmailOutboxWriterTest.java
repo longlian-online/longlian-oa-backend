@@ -1,8 +1,9 @@
 package online.longlian.app.usecase.notification;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import online.longlian.app.pojo.entity.OutboxMessage;
 import online.longlian.app.pojo.entity.UserNotification;
 import online.longlian.app.infra.outbox.OutboxService;
@@ -29,7 +30,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class InboxEmailOutboxWriterTest {
     @Mock OutboxService outboxService;
-    final ObjectMapper objectMapper = new ObjectMapper();
+    final ObjectMapper objectMapper = JsonMapper.builder().build();
 
     @Test
     void shouldEnqueueOneInboxEmailPerNotification() throws Exception {
@@ -51,7 +52,7 @@ class InboxEmailOutboxWriterTest {
     @Test
     void shouldNotSwallowPayloadSerializationFailure() throws Exception {
         ObjectMapper failing = mock(ObjectMapper.class);
-        when(failing.writeValueAsString(any())).thenThrow(new JsonProcessingException("bad") {
+        when(failing.writeValueAsString(any())).thenThrow(new JacksonException("bad") {
         });
         InboxEmailOutboxWriter writer = new InboxEmailOutboxWriter(outboxService, failing);
 

@@ -5,10 +5,10 @@ import online.longlian.app.service.workflow.task.stage.StageUnlockPolicy;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
@@ -211,7 +211,7 @@ class TaskInstanceCommandHandler {
         List<Long> ids = new ArrayList<>();
         try {
             collectFileIds(objectMapper.readTree(metadata), ids);
-        } catch (JsonProcessingException ignored) {
+        } catch (JacksonException ignored) {
             return List.of();
         }
         return ids.stream().distinct().toList();
@@ -229,7 +229,7 @@ class TaskInstanceCommandHandler {
                 return;
             }
         }
-        value.elements().forEachRemaining(child -> collectFileIds(child, ids));
+        value.values().forEach(child -> collectFileIds(child, ids));
     }
 
     /** 没有暂存、空内容或存的是 JSON null 时返回空对象，不当成读取失败。 */
@@ -244,7 +244,7 @@ class TaskInstanceCommandHandler {
                 return new LinkedHashMap<>();
             }
             return objectMapper.convertValue(root, DRAFT_VALUES_TYPE);
-        } catch (JsonProcessingException | IllegalArgumentException exception) {
+        } catch (JacksonException | IllegalArgumentException exception) {
             return new LinkedHashMap<>();
         }
     }

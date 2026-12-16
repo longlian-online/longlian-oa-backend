@@ -281,7 +281,7 @@ class TaskDetailApiTest extends BaseApiTest {
         assertThat(Long.parseLong(timestamp) % 240L).isZero();
         String storedValues = jdbcTemplate.queryForObject(
                 "SELECT metadata FROM task_submission WHERE task_instance_id = 1 AND status = 1", String.class);
-        assertThat(readJson(storedValues).get("attachment").fieldNames()).toIterable()
+        assertThat(readJson(storedValues).get("attachment").propertyNames())
                 .containsExactly("fileId");
     }
 

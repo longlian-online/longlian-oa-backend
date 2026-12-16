@@ -4,7 +4,6 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
@@ -59,11 +58,11 @@ public class JwtUtil {
     public String generateToken(Long id, String type, String use, String sessionId, long ttlSeconds) {
         long issuedAt = clock.millis();
         var builder = Jwts.builder()
-                .setSubject(id.toString())
-                .setId(UUID.randomUUID().toString())
-                .setIssuedAt(new Date(issuedAt))
+                .subject(id.toString())
+                .id(UUID.randomUUID().toString())
+                .issuedAt(new Date(issuedAt))
                 .claim("issuedAtMillis", issuedAt)
-                .setExpiration(new Date(issuedAt + ttlSeconds * 1000L));
+                .expiration(new Date(issuedAt + ttlSeconds * 1000L));
         if (type != null && !type.isEmpty()) {
             builder.claim("type", type);
         }
@@ -73,16 +72,16 @@ public class JwtUtil {
         if (sessionId != null && !sessionId.isEmpty()) {
             builder.claim("sid", sessionId);
         }
-        return builder.signWith(signingKey, SignatureAlgorithm.HS256).compact();
+        return builder.signWith(signingKey, Jwts.SIG.HS256).compact();
     }
 
     public Claims parseToken(String token) {
-        return Jwts.parserBuilder()
-                .setSigningKey(signingKey)
-                .setClock(() -> Date.from(clock.instant()))
+        return Jwts.parser()
+                .verifyWith(signingKey)
+                .clock(() -> Date.from(clock.instant()))
                 .build()
-                .parseClaimsJws(token)
-                .getBody();
+                .parseSignedClaims(token)
+                .getPayload();
     }
 
     public boolean validateToken(String token) {

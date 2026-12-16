@@ -1,6 +1,6 @@
 package online.longlian.app.api.mcp;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import io.restassured.response.Response;
 import io.restassured.specification.RequestSpecification;
 import online.longlian.app.api.BaseApiTest;

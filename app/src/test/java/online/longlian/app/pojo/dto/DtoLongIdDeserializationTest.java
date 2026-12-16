@@ -1,6 +1,6 @@
 package online.longlian.app.pojo.dto;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import online.longlian.app.common.config.JacksonConfig;
 import online.longlian.app.pojo.dto.app.OrgIdDTO;
 import online.longlian.app.pojo.dto.app.ProjectItemNodeCreateDTO;

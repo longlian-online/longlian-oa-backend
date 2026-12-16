@@ -1,8 +1,9 @@
 package online.longlian.app.infra.captcha;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import online.longlian.app.common.exception.AppException;
@@ -117,7 +118,7 @@ public class CaptchaService {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new AppException(ResultCode.CAPTCHA_UNAVAILABLE);
-        } catch (IOException e) {
+        } catch (IOException | JacksonException e) {
             log.warn("人机验证服务请求失败 | type={}", e.getClass().getSimpleName());
             throw new AppException(ResultCode.CAPTCHA_UNAVAILABLE);
         }

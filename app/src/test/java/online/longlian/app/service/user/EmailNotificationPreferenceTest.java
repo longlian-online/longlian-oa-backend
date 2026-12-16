@@ -1,6 +1,7 @@
 package online.longlian.app.service.user;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import online.longlian.app.pojo.bo.user.OrganizationEmailNotificationPreferenceBO;
 import online.longlian.common.enumeration.InboxNotificationKind;
 import org.junit.jupiter.api.Test;
@@ -8,7 +9,7 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class EmailNotificationPreferenceTest {
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private static final ObjectMapper OBJECT_MAPPER = JsonMapper.builder().build();
 
     @Test
     void shouldDefaultToEnabledWithNoDisabledEntriesOnBlankOrMalformedConfig() {

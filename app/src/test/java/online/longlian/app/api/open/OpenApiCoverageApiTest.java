@@ -451,17 +451,19 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/open/v1/tasks/1/claim");
 
         // 枚举反序列化失败分支：InvalidFormatException 指向枚举目标
-        com.fasterxml.jackson.databind.exc.InvalidFormatException ife =
-                mock(com.fasterxml.jackson.databind.exc.InvalidFormatException.class);
+        tools.jackson.databind.exc.InvalidFormatException ife =
+                mock(tools.jackson.databind.exc.InvalidFormatException.class);
         when(ife.getTargetType()).thenReturn((Class) online.longlian.app.common.enumeration.MyTaskBucket.class);
         when(ife.getValue()).thenReturn("BAD");
+        org.springframework.http.HttpInputMessage emptyInput =
+                new org.springframework.mock.http.MockHttpInputMessage(new byte[0]);
         handler.handleHttpMessageNotReadableException(
-                new org.springframework.http.converter.HttpMessageNotReadableException("解析失败", ife), request);
+                new org.springframework.http.converter.HttpMessageNotReadableException("解析失败", ife, emptyInput), request);
 
         // 消息含 enum 的兜底分支
         handler.handleHttpMessageNotReadableException(
                 new org.springframework.http.converter.HttpMessageNotReadableException(
-                        "cannot deserialize enum", (Throwable) null),
+                        "cannot deserialize enum", (Throwable) null, emptyInput),
                 request);
     }
 

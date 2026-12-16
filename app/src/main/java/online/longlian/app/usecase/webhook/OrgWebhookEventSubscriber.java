@@ -1,8 +1,8 @@
 package online.longlian.app.usecase.webhook;
 
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.infra.event.DomainEvent;
 import online.longlian.app.infra.outbox.OutboxService;
@@ -78,7 +78,7 @@ public class OrgWebhookEventSubscriber {
     private String serializeOutboxPayload(Long deliveryId, Long orgId) {
         try {
             return objectMapper.writeValueAsString(new OrgWebhookOutboxPayload(deliveryId, orgId));
-        } catch (JsonProcessingException exception) { // skipcq: TCV-001 标量 record 序列化不会失败
+        } catch (JacksonException exception) { // skipcq: TCV-001 标量 record 序列化不会失败
             throw new IllegalStateException("Webhook outbox payload 序列化失败", exception); // skipcq: TCV-001
         }
     }

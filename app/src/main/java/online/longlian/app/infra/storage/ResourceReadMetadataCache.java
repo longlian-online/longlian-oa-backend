@@ -1,8 +1,7 @@
 package online.longlian.app.infra.storage;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import online.longlian.app.common.constants.RedisConstants;
@@ -85,7 +84,7 @@ class ResourceReadMetadataCache {
                     resource.getFileName());
             try {
                 redis.opsForValue().set(cacheKey(resource.getId()), objectMapper.writeValueAsString(payload), CACHE_TTL);
-            } catch (RuntimeException | JsonProcessingException exception) {
+            } catch (RuntimeException exception) {
                 log.warn("回填资源元数据缓存失败 resourceId={}", resource.getId(), exception);
             }
         }
@@ -137,7 +136,7 @@ class ResourceReadMetadataCache {
                     .bizType(metadata.bizType())
                     .fileName(metadata.fileName())
                     .build();
-        } catch (JsonProcessingException | RuntimeException exception) {
+        } catch (RuntimeException exception) {
             log.warn("反序列化资源元数据缓存失败，降级直查数据库 resourceId={}", expectedId, exception);
             return null;
         }

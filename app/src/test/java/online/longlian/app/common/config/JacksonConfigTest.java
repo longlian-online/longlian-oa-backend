@@ -1,8 +1,8 @@
 package online.longlian.app.common.config;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.exc.InvalidFormatException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.exc.InvalidFormatException;
 import io.opentelemetry.api.OpenTelemetry;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -35,7 +35,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.converter.ByteArrayHttpMessageConverter;
 import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.http.converter.StringHttpMessageConverter;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.mock.http.MockHttpInputMessage;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -66,7 +66,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class JacksonConfigTest {
 
-    private final ObjectMapper objectMapper = JacksonConfig.createObjectMapper();
+    private final JsonMapper objectMapper = JacksonConfig.createObjectMapper();
 
     @Test
     void shouldSerializeAnnotatedLongIdsAcrossClassRecordNestedVoAndCollections() throws Exception {
@@ -287,6 +287,15 @@ class JacksonConfigTest {
     }
 
     @Test
+    void shouldPreserveFieldDefaultsAndDeclarationOrderInJackson3() {
+        DefaultedInput parsed = objectMapper.readValue("{}", DefaultedInput.class);
+        assertThat(parsed.getPageNum()).isEqualTo(1);
+        assertThat(parsed.getPageSize()).isEqualTo(20);
+        assertThat(objectMapper.writeValueAsString(Result.success("ok", "val")))
+                .isEqualTo("{\"code\":0,\"msg\":\"ok\",\"data\":\"val\"}");
+    }
+
+    @Test
     void shouldPreserveProjectStatusAndCodeEnumContracts() throws Exception {
         assertThat(objectMapper.writeValueAsString(ProjectStatus.IN_PROGRESS)).isEqualTo("\"进行中\"");
         assertThat(objectMapper.writeValueAsString(ProjectStatus.COMPLETED)).isEqualTo("\"已完成\"");
@@ -316,7 +325,7 @@ class JacksonConfigTest {
         OpenTaskCommandService openTaskCommandService = mock(OpenTaskCommandService.class);
         when(openWriteCommandService.execute(any(), any())).thenReturn(null);
 
-        MappingJackson2HttpMessageConverter jacksonConverter = new MappingJackson2HttpMessageConverter(objectMapper);
+        JacksonJsonHttpMessageConverter jacksonConverter = new JacksonJsonHttpMessageConverter(objectMapper);
         assertThat(jacksonConverter.canWrite(Object.class, MediaType.APPLICATION_JSON)).isTrue();
         assertThat(objectMapper.writeValueAsString(new Object())).isEqualTo("{}");
 
@@ -443,5 +452,13 @@ class JacksonConfigTest {
     @NoArgsConstructor
     private static class TimeInput {
         private LocalDateTime dateTime;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    private static class DefaultedInput {
+        private Integer pageNum = 1;
+        private Integer pageSize = 20;
     }
 }

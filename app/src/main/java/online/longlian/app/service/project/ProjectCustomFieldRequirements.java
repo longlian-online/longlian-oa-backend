@@ -1,8 +1,9 @@
 package online.longlian.app.service.project;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
 
@@ -13,7 +14,7 @@ import java.util.Set;
 
 final class ProjectCustomFieldRequirements {
 
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private static final ObjectMapper OBJECT_MAPPER = JsonMapper.builder().build();
 
     private ProjectCustomFieldRequirements() {
     }
@@ -56,7 +57,7 @@ final class ProjectCustomFieldRequirements {
         JsonNode root;
         try {
             root = OBJECT_MAPPER.readTree(metadata);
-        } catch (JsonProcessingException exception) {
+        } catch (JacksonException exception) {
             return null;
         }
         if (root == null || !root.isObject()) {
