@@ -85,7 +85,7 @@ public class TaskInstanceService {
 
     public TaskClaimResultBO assignTask(TaskInstanceAssignParamsBO params) {
         return mutationSupport.mutateTask(params.getInstanceId(), params.getOrgId(), params.getUserId(), (instance, project) -> {
-            if (!mutationSupport.managesPlanning(project, params.getUserId())) {
+            if (!mutationSupport.managesPlanning(project, params.getUserId(), params.isAllowAdminOverride())) {
                 throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "仅企划负责人可分配任务");
             }
             organizationMembershipService.requireAssignableMember(params.getAssigneeId(), params.getOrgId());
@@ -112,7 +112,8 @@ public class TaskInstanceService {
 
     public void abandonTask(TaskInstanceAbandonParamsBO params) {
         mutationSupport.mutateTask(params.getInstanceId(), params.getOrgId(), params.getUserId(), (instance, project) -> {
-            boolean projectCreator = mutationSupport.managesPlanning(project, params.getUserId());
+            boolean projectCreator = mutationSupport.managesPlanning(
+                    project, params.getUserId(), params.isAllowAdminOverride());
             Long previousAssigneeId = instance.getAssigneeId();
             taskInstanceCommandHandler.abandon(instance, params.getUserId(), projectCreator,
                     params.getExpectedRevision());
@@ -157,7 +158,7 @@ public class TaskInstanceService {
         mutationSupport.submitAndRecord(params.getInstanceId(), params.getOrgId(), params.getUserId(),
                 params.getUserId(), true,
                 (instance, project) -> {
-                    if (!mutationSupport.managesPlanning(project, params.getUserId())) {
+                    if (!mutationSupport.managesPlanning(project, params.getUserId(), params.isAllowAdminOverride())) {
                         throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "仅企划负责人可代提交");
                     }
                     organizationMembershipService.requireAssignableMember(params.getAssigneeId(), params.getOrgId());
@@ -181,7 +182,11 @@ public class TaskInstanceService {
 
     public void resetTask(TaskInstanceOperateParamsBO params) {
         mutationSupport.mutateTask(params.getInstanceId(), params.getOrgId(), null, (instance, project) -> {
-            taskInstanceCommandHandler.reset(instance, params.getUserId());
+            if (params.getExpectedRevision() == null) {
+                taskInstanceCommandHandler.reset(instance, params.getUserId());
+            } else {
+                taskInstanceCommandHandler.reset(instance, params.getUserId(), params.getExpectedRevision());
+            }
             mutationSupport.reopenCompletedItem(instance.getItemId());
             operationLogService.log(params.getUserId(), instance.getProjectId(),
                     instance.getItemId(), UserOperationType.TASK_RESET, params);
@@ -191,7 +196,8 @@ public class TaskInstanceService {
 
     public void rejectTask(TaskInstanceRejectParamsBO params) {
         mutationSupport.mutateTask(params.getInstanceId(), params.getOrgId(), params.getUserId(), (instance, project) -> {
-            boolean projectCreator = mutationSupport.managesPlanning(project, params.getUserId());
+            boolean projectCreator = mutationSupport.managesPlanning(
+                    project, params.getUserId(), params.isAllowAdminOverride());
             Long previousAssigneeId = instance.getAssigneeId();
             TaskInstanceRejectResultBO result = taskInstanceCommandHandler.reject(instance, params.getUserId(),
                     projectCreator, params.getExpectedRevision(), params.getReviewComment());

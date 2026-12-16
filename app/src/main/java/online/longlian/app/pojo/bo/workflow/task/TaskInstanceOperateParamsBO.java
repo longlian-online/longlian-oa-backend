@@ -13,4 +13,5 @@ public class TaskInstanceOperateParamsBO {
     private Long instanceId;
     private Long userId;
     private Long orgId;
+    private String expectedRevision;
 }

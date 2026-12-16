@@ -15,4 +15,6 @@ public class TaskInstanceRejectParamsBO {
     private Long orgId;
     private String expectedRevision;
     private String reviewComment;
+    @Builder.Default
+    private boolean allowAdminOverride = true;
 }

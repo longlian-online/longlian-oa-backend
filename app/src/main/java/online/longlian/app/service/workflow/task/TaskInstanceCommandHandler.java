@@ -423,6 +423,13 @@ class TaskInstanceCommandHandler {
      * 重置任务：COMPLETED -> CLAIMED，提交记录标记 RESET 并回退成员提交计数。
      */
     public void reset(TaskInstance instance, Long userId) {
+        reset(instance, userId, null);
+    }
+
+    public void reset(TaskInstance instance, Long userId, String expectedRevision) {
+        if (expectedRevision != null && !expectedRevision.isBlank()) {
+            requireRevision(instance, expectedRevision);
+        }
         if (instance.getStatus() != TaskInstanceStatus.COMPLETED) {
             throw new AppException(ResultCode.OPERATION_FAIL, "该任务不可重置");
         }

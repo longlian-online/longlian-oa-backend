@@ -17,6 +17,8 @@ public class ProjectWorkflowPresetUpdateParamsBO {
     private Long orgId;
     private Long operatorId;
     private boolean allowAdminOverride;
+    @Builder.Default
+    private boolean allowPersonalTemplate = true;
     private Long defaultTaskTemplateId;
     private List<TaskAssigneeParamsBO> assignees;
 

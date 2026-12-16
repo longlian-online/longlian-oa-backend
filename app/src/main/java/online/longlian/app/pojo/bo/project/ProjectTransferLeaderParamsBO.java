@@ -14,4 +14,6 @@ public class ProjectTransferLeaderParamsBO {
     private Long orgId;
     private Long operatorId;
     private Long newLeaderId;
+    @Builder.Default
+    private boolean allowAdminOverride = true;
 }

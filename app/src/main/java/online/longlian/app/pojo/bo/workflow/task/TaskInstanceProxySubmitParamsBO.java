@@ -21,4 +21,6 @@ public class TaskInstanceProxySubmitParamsBO {
     private String expectedRevision;
     private Map<String, Object> values;
     private String handoverNote;
+    @Builder.Default
+    private boolean allowAdminOverride = true;
 }

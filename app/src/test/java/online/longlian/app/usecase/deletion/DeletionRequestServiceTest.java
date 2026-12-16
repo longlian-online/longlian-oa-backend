@@ -93,4 +93,22 @@ class DeletionRequestServiceTest {
         verify(notifications).publish(eq(1L), eq(InboxNotificationKind.DELETION_REQUEST), eq(56L),
                 eq(java.time.LocalDateTime.of(2026, 10, 25, 0, 0)), eq(2L));
     }
+
+    @Test
+    void createWithAdminOverrideDisabledCallsStrictLeaderCheck() {
+        when(projectService.requireCreatorProjectTitle(9L, 2L, 1L, false)).thenReturn("作品");
+        when(itemService.hasProjectItems(9L)).thenReturn(true);
+        when(itemService.requireItemTitle(9L, 8L)).thenReturn("第一章");
+        when(itemService.hasSubmissionRecord(8L)).thenReturn(true);
+        when(requestMapper.insert(any(DeletionRequest.class))).thenAnswer(invocation -> {
+            DeletionRequest request = invocation.getArgument(0);
+            request.setId(request.getTargetType() == DeletionTargetType.PROJECT ? 65L : 66L);
+            return 1;
+        });
+
+        service.createProjectRequest(9L, 2L, 1L, "OpenAPI申请", false);
+        service.createItemRequest(9L, 8L, 2L, 1L, "OpenAPI项目申请", false);
+
+        verify(projectService, org.mockito.Mockito.times(2)).requireCreatorProjectTitle(9L, 2L, 1L, false);
+    }
 }

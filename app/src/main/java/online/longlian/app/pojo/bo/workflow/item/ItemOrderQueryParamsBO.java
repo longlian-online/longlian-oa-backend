@@ -13,4 +13,6 @@ public class ItemOrderQueryParamsBO {
     private Long projectId;
     private Long orgId;
     private Long operatorId;
+    @Builder.Default
+    private boolean allowAdminOverride = true;
 }

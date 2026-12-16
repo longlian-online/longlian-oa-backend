@@ -14,4 +14,6 @@ public class ProjectAttachmentCreateParamsBO {
     private Long fileId;
     private Long userId;
     private Long orgId;
+    @Builder.Default
+    private boolean allowAdminOverride = true;
 }

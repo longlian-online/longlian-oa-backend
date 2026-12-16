@@ -73,7 +73,11 @@ class TaskInstanceMutationSupport {
     private final Clock clock;
 
     boolean managesPlanning(Project project, Long userId) {
-        return planningAccessPolicy.isManager(project, userId);
+        return managesPlanning(project, userId, true);
+    }
+
+    boolean managesPlanning(Project project, Long userId, boolean allowAdminOverride) {
+        return planningAccessPolicy.canManage(project, userId, allowAdminOverride);
     }
 
     /**
