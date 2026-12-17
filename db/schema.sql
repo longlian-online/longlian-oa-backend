@@ -208,7 +208,7 @@ CREATE TABLE `organization_member` (
   `id` bigint NOT NULL,
   `org_id` bigint NOT NULL COMMENT "组织ID",
   `user_id` bigint NOT NULL COMMENT "用户ID",
-  `org_role` varchar(20) NOT NULL DEFAULT "ORG_USER" COMMENT "组织内角色：ORG_OWNER/ORG_ADMIN/ORG_USER",
+  `org_role` varchar(20) NOT NULL DEFAULT "ORG_USER" COMMENT "组织内角色：ORG_OWNER/ORG_USER",
   `joined_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT "入组时间",
   `last_submitted_at` datetime NULL COMMENT "上次提交任务时间",
   `submit_count` int NOT NULL DEFAULT 0 COMMENT "任务提交总数",
@@ -263,22 +263,6 @@ CREATE TABLE `outbox_message` (
   INDEX `idx_outbox_message_pending` (`status`, `available_at`, `id`),
   INDEX `idx_outbox_message_processing` (`status`, `locked_until`, `id`)
 ) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "通用 outbox。一种 type 对应一个投递器";
--- Create "permission" table
-CREATE TABLE `permission` (
-  `id` bigint NOT NULL COMMENT "权限ID",
-  `perm_code` varchar(100) NOT NULL COMMENT "权限编码（如：org:member:disable）",
-  `perm_name` varchar(50) NOT NULL COMMENT "权限名称",
-  `perm_type` tinyint NOT NULL COMMENT "类型 1-菜单 2-按钮 3-接口",
-  `path` varchar(200) NULL DEFAULT "" COMMENT "前端路由/接口路径",
-  `parent_id` bigint NULL DEFAULT 0 COMMENT "父权限ID（用于菜单层级）",
-  `sort` int NULL DEFAULT 0 COMMENT "排序（前端展示顺序）",
-  `status` tinyint NOT NULL DEFAULT 1 COMMENT "状态 1-启用 0-禁用",
-  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT "创建时间",
-  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT "更新时间",
-  `deleted_at` datetime NULL COMMENT "软删除时间",
-  PRIMARY KEY (`id`),
-  UNIQUE INDEX `uk_perm_code` (`perm_code`) COMMENT "权限编码唯一"
-) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "权限表（冻结：当前授权使用 organization_member.org_role）";
 -- Create "project" table
 CREATE TABLE `project` (
   `id` bigint NOT NULL,
@@ -400,30 +384,6 @@ CREATE TABLE `resource` (
   INDEX `idx_resource_org_usage` (`org_id`, `biz_type`, `process_status`, `storage_cleaned_at`),
   INDEX `idx_resource_size_check` (`storage_cleaned_at`, `size_checked_at`)
 ) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "通用文件存储表";
--- Create "role" table
-CREATE TABLE `role` (
-  `id` bigint NOT NULL COMMENT "角色ID",
-  `role_code` varchar(50) NOT NULL COMMENT "角色编码（如：ORG_ADMIN）",
-  `role_name` varchar(50) NOT NULL COMMENT "角色名称",
-  `description` varchar(200) NULL DEFAULT "" COMMENT "角色描述",
-  `status` tinyint NOT NULL DEFAULT 1 COMMENT "状态 1-启用 0-禁用",
-  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  `deleted_at` datetime NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE INDEX `uk_role_code` (`role_code`) COMMENT "角色编码唯一"
-) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "角色表（冻结：当前授权使用 organization_member.org_role）";
--- Create "role_permission" table
-CREATE TABLE `role_permission` (
-  `id` bigint NOT NULL COMMENT "主键ID",
-  `role_id` bigint NOT NULL COMMENT "角色ID",
-  `permission_id` bigint NOT NULL COMMENT "权限ID",
-  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  `deleted_at` datetime NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE INDEX `uk_role_perm` (`role_id`, `permission_id`) COMMENT "角色-权限唯一"
-) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "角色权限关联表（冻结：当前授权使用 organization_member.org_role）";
 -- Create "scheduled_task_log" table
 CREATE TABLE `scheduled_task_log` (
   `id` bigint NOT NULL COMMENT "日志ID",
@@ -563,17 +523,6 @@ CREATE TABLE `user_operation_log` (
   `deleted_at` datetime NULL,
   PRIMARY KEY (`id`)
 ) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "用户操作记录表";
--- Create "user_role" table
-CREATE TABLE `user_role` (
-  `id` bigint NOT NULL COMMENT "主键ID",
-  `user_id` bigint NOT NULL COMMENT "用户ID",
-  `role_id` bigint NOT NULL COMMENT "角色ID",
-  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  `deleted_at` datetime NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE INDEX `uk_user_role` (`user_id`, `role_id`) COMMENT "用户-角色唯一"
-) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "用户角色关联表（冻结：当前授权使用 organization_member.org_role）";
 -- Create "deletion_request" table
 CREATE TABLE `deletion_request` (
   `id` bigint NOT NULL,

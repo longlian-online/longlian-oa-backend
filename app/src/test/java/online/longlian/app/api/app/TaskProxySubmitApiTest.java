@@ -86,7 +86,7 @@ public class TaskProxySubmitApiTest extends BaseApiTest {
 
     /** 本组织管理员和 owner 无需成为创建者即可代提交，且不转移企划归属。 */
     @ParameterizedTest
-    @ValueSource(strings = {"ORG_ADMIN", "ORG_OWNER"})
+    @ValueSource(strings = {"ORG_USER", "ORG_OWNER"})
     void shouldAllowProxySubmitFromNonCreatorOrganizationAdministrator(String role) {
         seedPendingTask("[]");
         jdbcTemplate.update("UPDATE organization_member SET org_role = ? WHERE user_id = 3", role);

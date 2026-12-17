@@ -153,13 +153,13 @@ class OrganizationMembershipServiceTest {
     void shouldReturnEnabledDefaultOrganization() {
         when(userMapper.selectById(1L)).thenReturn(User.builder().id(1L).defaultOrgId(10L).build());
         when(organizationMapper.selectById(10L)).thenReturn(enabledOrg(10L));
-        OrganizationMember member = member(100L, 10L, Status.ENABLED, "ORG_ADMIN");
+        OrganizationMember member = member(100L, 10L, Status.ENABLED, "ORG_OWNER");
         when(organizationMemberMapper.selectOne(any())).thenReturn(member);
 
         DefaultOrganizationResultBO result = service.findDefault(1L);
 
         assertThat(result.orgId()).isEqualTo(10L);
-        assertThat(result.orgRole()).isEqualTo("ORG_ADMIN");
+        assertThat(result.orgRole()).isEqualTo("ORG_OWNER");
         verify(organizationMemberMapper, never()).selectList(any());
     }
 
@@ -290,70 +290,6 @@ class OrganizationMembershipServiceTest {
                 new OrganizationMemberProfileResultBO(2L, "Zoe", true),
                 new OrganizationMemberProfileResultBO(1L, "Alpha", false),
                 new OrganizationMemberProfileResultBO(3L, "Beta", false));
-    }
-
-    @Test
-    void shouldListEnabledOwnerAndAdministratorsByUserId() {
-        when(organizationMemberMapper.selectList(any())).thenReturn(List.of(
-                OrganizationMember.builder().userId(8L).build(),
-                OrganizationMember.builder().userId(2L).build(),
-                OrganizationMember.builder().userId(8L).build(),
-                OrganizationMember.builder().userId(null).build()));
-
-        assertThat(service.listEnabledAdministratorIds(10L)).containsExactly(2L, 8L);
-
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<LambdaQueryWrapper<OrganizationMember>> query =
-                ArgumentCaptor.forClass(LambdaQueryWrapper.class);
-        verify(organizationMemberMapper).selectList(query.capture());
-        assertThat(query.getValue().getSqlSegment()).contains("org_role");
-        assertThat(query.getValue().getSqlSegment()).contains("status");
-    }
-
-    /** 缺失身份或非法组织不能触发管理员查询。 */
-    @Test
-    void shouldReturnFalseForAdministratorCheckWithoutValidIdentity() {
-        assertThat(service.isEnabledAdministrator(null, 10L)).isFalse();
-        assertThat(service.isEnabledAdministrator(1L, null)).isFalse();
-        assertThat(service.isEnabledAdministrator(1L, 0L)).isFalse();
-        assertThat(service.isEnabledAdministrator(1L, -1L)).isFalse();
-        verifyNoInteractions(organizationMapper, organizationMemberMapper, userMapper);
-    }
-
-    /** 组织不存在或停用时，即使有成员记录也不能获得管理员权限。 */
-    @Test
-    void shouldReturnFalseForAdministratorOfUnavailableOrganization() {
-        when(organizationMapper.selectById(10L)).thenReturn(null,
-                Organization.builder().id(10L).status(Status.DISABLED).build());
-        assertThat(service.isEnabledAdministrator(1L, 10L)).isFalse();
-        assertThat(service.isEnabledAdministrator(1L, 10L)).isFalse();
-        verifyNoInteractions(organizationMemberMapper, userMapper);
-    }
-
-    /** 管理员查询必须同时约束用户、当前组织、启用状态和 owner/admin 角色。 */
-    @Test
-    void shouldScopeEnabledAdministratorCheckToCurrentUserOrganizationStatusAndRoles() {
-        when(organizationMapper.selectById(10L)).thenReturn(enabledOrg(10L));
-        when(organizationMemberMapper.selectCount(any())).thenReturn(1L);
-        assertThat(service.isEnabledAdministrator(7L, 10L)).isTrue();
-
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<LambdaQueryWrapper<OrganizationMember>> query =
-                ArgumentCaptor.forClass(LambdaQueryWrapper.class);
-        verify(organizationMemberMapper).selectCount(query.capture());
-        LambdaQueryWrapper<OrganizationMember> wrapper = query.getValue();
-        assertThat(wrapper.getSqlSegment()).contains("user_id", "org_id", "status", "org_role");
-        assertThat(wrapper.getParamNameValuePairs().values()).containsExactlyInAnyOrder(
-                7L, 10L, Status.ENABLED, "ORG_OWNER", "ORG_ADMIN");
-        verifyNoInteractions(userMapper);
-    }
-
-    /** 普通成员、停用成员或跨组织管理员均不能匹配当前组织的管理员查询。 */
-    @Test
-    void shouldReturnFalseWhenNoEnabledAdministratorMatches() {
-        when(organizationMapper.selectById(10L)).thenReturn(enabledOrg(10L));
-        when(organizationMemberMapper.selectCount(any())).thenReturn(0L);
-        assertThat(service.isEnabledAdministrator(7L, 10L)).isFalse();
     }
 
     private Organization enabledOrg(long orgId) {

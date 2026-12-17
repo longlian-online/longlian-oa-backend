@@ -6,8 +6,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import online.longlian.app.common.annotation.RequireAdminRole;
 import online.longlian.app.common.annotation.RequireCaptcha;
 import online.longlian.app.common.annotation.ResponseMessage;
+import online.longlian.app.common.enumeration.AdminRolePolicy;
 import online.longlian.app.common.enumeration.CaptchaAction;
 import online.longlian.app.common.security.CurrentUserContext;
 import online.longlian.app.pojo.bo.admin.AdminLoginParamsBO;
@@ -30,6 +32,7 @@ public class AdminSessionController {
     private final CurrentUserContext currentUserContext;
 
     @Operation(summary = "管理员登录", description = "使用用户名+密码登录", security = {})
+    @RequireAdminRole(AdminRolePolicy.PUBLIC)
     @PostMapping("")
     @RequireCaptcha(CaptchaAction.ADMIN_LOGIN)
     @ResponseMessage("登录成功")
@@ -46,6 +49,7 @@ public class AdminSessionController {
     }
 
     @Operation(summary = "管理员登出")
+    @RequireAdminRole(AdminRolePolicy.ANY_ADMIN)
     @DeleteMapping("")
     @ResponseMessage("登出成功")
     public void logout(HttpServletRequest request) {

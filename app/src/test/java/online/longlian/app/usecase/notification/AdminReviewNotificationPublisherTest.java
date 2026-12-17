@@ -2,7 +2,6 @@ package online.longlian.app.usecase.notification;
 
 import online.longlian.app.common.enumeration.OrgPermission;
 import online.longlian.app.pojo.bo.notification.NotificationBatchCreateParamsBO;
-import online.longlian.app.service.organization.OrganizationMembershipService;
 import online.longlian.app.service.rbac.OrgRbacService;
 import online.longlian.common.enumeration.InboxNotificationKind;
 import org.junit.jupiter.api.Test;
@@ -23,8 +22,6 @@ import static org.mockito.Mockito.when;
 class AdminReviewNotificationPublisherTest {
 
     @Mock
-    private OrganizationMembershipService organizationMembershipService;
-    @Mock
     private OrgRbacService orgRbacService;
     @Mock
     private InboxNotificationService inboxNotificationService;
@@ -32,7 +29,7 @@ class AdminReviewNotificationPublisherTest {
     @Test
     void shouldRejectNullSourceId() {
         AdminReviewNotificationPublisher publisher = new AdminReviewNotificationPublisher(
-                organizationMembershipService, orgRbacService, inboxNotificationService);
+                orgRbacService, inboxNotificationService);
         assertThatThrownBy(() -> publisher.publish(1L, InboxNotificationKind.JOIN_APPLICATION, null, LocalDateTime.now(), null))
                 .isInstanceOf(IllegalStateException.class);
     }
@@ -40,7 +37,7 @@ class AdminReviewNotificationPublisherTest {
     @Test
     void shouldRouteJoinApplicationToApplicationReviewers() {
         AdminReviewNotificationPublisher publisher = new AdminReviewNotificationPublisher(
-                organizationMembershipService, orgRbacService, inboxNotificationService);
+                orgRbacService, inboxNotificationService);
         when(orgRbacService.listEnabledMemberUserIdsWithPermission(10L, OrgPermission.APPLICATIONS))
                 .thenReturn(List.of(1L, 3L));
 
@@ -56,7 +53,7 @@ class AdminReviewNotificationPublisherTest {
     @Test
     void shouldRouteDeletionRequestToDeletionReviewersExcludingRequester() {
         AdminReviewNotificationPublisher publisher = new AdminReviewNotificationPublisher(
-                organizationMembershipService, orgRbacService, inboxNotificationService);
+                orgRbacService, inboxNotificationService);
         when(orgRbacService.listEnabledMemberUserIdsWithPermission(10L, OrgPermission.DELETION_REQUESTS))
                 .thenReturn(List.of(1L, 4L));
 
@@ -70,17 +67,12 @@ class AdminReviewNotificationPublisherTest {
     }
 
     @Test
-    void shouldFallbackToEnabledAdministratorsForOtherKinds() {
+    void shouldRejectUnsupportedReviewNotificationKind() {
         AdminReviewNotificationPublisher publisher = new AdminReviewNotificationPublisher(
-                organizationMembershipService, orgRbacService, inboxNotificationService);
-        when(organizationMembershipService.listEnabledAdministratorIds(10L)).thenReturn(List.of(7L));
+                orgRbacService, inboxNotificationService);
 
         LocalDateTime now = LocalDateTime.of(2026, 12, 6, 6, 0);
-        publisher.publish(10L, InboxNotificationKind.ITEM_COMPLETED, 55L, now, 99L);
-
-        ArgumentCaptor<NotificationBatchCreateParamsBO> captor = ArgumentCaptor.forClass(NotificationBatchCreateParamsBO.class);
-        verify(inboxNotificationService).createBatch(captor.capture());
-        assertThat(captor.getValue().getActorUserId()).isEqualTo(99L);
-        assertThat(captor.getValue().getNotifications()).extracting("recipientUserId").containsExactly(7L);
+        assertThatThrownBy(() -> publisher.publish(10L, InboxNotificationKind.ITEM_COMPLETED, 55L, now, 99L))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }

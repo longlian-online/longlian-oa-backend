@@ -17,9 +17,10 @@
 ### 角色与权限解析规则
 
 - **`ORG_OWNER`（组织所有者）**：每个组织唯一一名，不可修改角色、不可被停用。鉴权与权限查询不查 `org_member_role`，默认拥有 `OrgPermission` 中的全部权限，并**独占**组织角色管理与成员角色分配能力。
-- **`ORG_USER`（普通成员）**：管理端权限完全由 `org_member_role` → `org_role`（未删除）→ `org_role_permission.permission_code` 的并集决定，并过滤掉不在当前 `OrgPermission` 枚举中的历史编码。
-- **OpenAPI 边界**：`/open/v1/**` 仅按普通成员身份执行，不加载组织管理角色或权限。
-- **系统管理端边界**：`/admin/**` 仍由 `admin.role` 与 Spring Security 控制，不参与组织 RBAC。
+- **`ORG_USER`（普通成员）**：管理端权限完全由 `org_member_role` → `org_role`（未删除）→ `org_role_permission.permission_code` 的并集决定，并过滤掉不在当前 `OrgPermission` 枚举中的历史编码。历史 `ORG_ADMIN` 基础角色值及兼容接口 `PATCH /orgadmin/members/{memberId}/role` 已彻底移除。
+- **OpenAPI 边界**：`/open/v1/**` 仅按普通成员身份执行；`RequestAccessContext.isOpenApi()` 在权限链路全局禁用组织管理权限与 `PLANNING_OVERRIDE` 代管权，不依赖调用点手动关闭。
+- **系统管理端边界**：`/admin/**` 通过 `@RequireAdminRole(PUBLIC | ANY_ADMIN | ROOT_ONLY)` 与 `AdminRoleInterceptor` 统一鉴权，不再使用 `@PreAuthorize`，由 `ArchitectureRulesTest` 强制守门。
+- **资源动作能力下发**：任务实例列表接口（`GET /app/task/instance/item/{itemId}`）由 `TaskCapabilityEvaluator` 按当前用户、管理权与流程状态统一计算并下发 `capabilities`（`canClaim`、`canSubmit`、`canSaveDraft`、`canAbandon`、`canReset`、`canReject`、`canCancelClaim`、`canAssign`、`canProxySubmit`），前端不再维护第二套状态机权限逻辑。
 
 ---
 
@@ -78,17 +79,18 @@ sequenceDiagram
 | `org_role_permission` | 角色与权限码的多对多关联（`permission_code VARCHAR(64)`） | `uk_org_role_perm (role_id, permission_code)`、`idx_org_role_perm_org_code (org_id, permission_code)`；硬删除同步 |
 | `org_member_role` | 成员与角色的多对多关联 | `uk_org_member_role (member_id, role_id)`、`idx_org_member_role_org_role (org_id, role_id)`；硬删除同步 |
 
-> 历史遗留的 `role`、`permission`、`role_permission`、`user_role` 表仍保持冻结状态，不参与本套授权链路。
+> 历史冻结的 `role`、`permission`、`role_permission`、`user_role` 表及对应死代码已彻底移除（生产环境通过 `db/operations/drop_legacy_rbac_tables.sql` 清理，存量 `ORG_ADMIN` 通过 `db/data-migrations/org_admin_role_cleanup.sql` 归并为 `ORG_USER`）。
 
 ### 核心类与职责
 
 | 模块 | 类 | 职责 |
 | --- | --- | --- |
 | 权限枚举 | `common/enumeration/OrgPermission` | 维护全部 16 项组织管理权限编码、名称、分组与说明 |
-| 注解与拦截 | `common/annotation/RequireOrgPermission`<br>`common/annotation/RequireOrgOwner`<br>`common/interceptor/OrganizationScopeInterceptor` | 声明接口权限要求并在请求进入 Controller 前统一校验 |
+| 注解与拦截 | `common/annotation/RequireOrgPermission`<br>`common/annotation/RequireOrgOwner`<br>`common/annotation/RequireAdminRole`<br>`common/interceptor/OrganizationScopeInterceptor`<br>`common/interceptor/AdminRoleInterceptor`<br>`common/security/OrganizationScope`<br>`common/security/RequestAccessContext` | 声明组织端与平台管理端接口权限并在进入 Controller 前统一校验；`OrganizationScope` 在单请求内懒加载缓存有效权限，`RequestAccessContext` 识别 `AccessMode.OPEN_API` 防止越权代管 |
+| 任务能力评估 | `service/workflow/task/TaskCapabilityEvaluator` | 统一计算任务实例的 9 项操作能力并随 `ItemTaskInstanceVO.capabilities` 下发 |
 | 组织角色 | `controller/orgadmin/OrgRoleController`<br>`service/rbac/OrgRoleService`<br>`mapper/OrgRoleMapper`<br>`mapper/OrgRolePermissionMapper` | 组织所有者查询权限目录、维护自定义角色与权限绑定、建组默认角色初始化 |
-| 权限解析与授权 | `service/rbac/OrgRbacService`<br>`mapper/OrgMemberRoleMapper` | 解析成员有效权限、校验单/多权限、按权限反查启用成员、覆盖写成员角色绑定 |
-| 架构守门 | `arch/ArchitectureRulesTest` | 校验 `controller/orgadmin/**` 下所有端点必须声明 `@RequireOrgPermission` 或 `@RequireOrgOwner`，且禁止出现 `@PreAuthorize` |
+| 权限解析与授权 | `service/rbac/OrgRbacService`<br>`mapper/OrgMemberRoleMapper` | 解析成员有效权限（优先复用请求级 `OrganizationScope` 缓存）、校验单/多权限、按权限反查启用成员、覆盖写成员角色绑定 |
+| 架构守门 | `arch/ArchitectureRulesTest` | 校验 `controller/orgadmin/**` 必须声明 `@RequireOrgPermission` 或 `@RequireOrgOwner`，`controller/admin/**` 必须声明 `@RequireAdminRole`，禁止 `@PreAuthorize`；校验 `controller/open/**` 不混用 `@UserSession` 或组织/平台管理注解 |
 
 ---
 
@@ -154,5 +156,5 @@ sequenceDiagram
 
 1. **新增枚举项**：在 `common/enumeration/OrgPermission.java` 中追加枚举常量（编码、名称、分组与说明）。
 2. **标注后端接口**：在对应 `controller/orgadmin/` 类或方法上标注 `@RequireOrgPermission(OrgPermission.YOUR_CODE)`，并确保方法参数或类声明了 `@UserSession(OrganizationDeclaration.REQUIRED)`。
-3. **配置前端入口**：在前端 `src/components/layout/AppSidebar.tsx` 为新菜单项声明 `permission: "org:your-code"`，侧栏显隐与 `/dashboard/org-admin` 默认跳转会自动生效。
+3. **配置前端入口**：在前端 `src/lib/permissions.ts` 追加权限码常量，并在 `src/lib/routeAccess.ts` 为新路由声明对应权限要求，侧栏菜单、Layout 级细粒度守卫、Route Loader 与 `/dashboard/org-admin` 默认跳转会自动生效。
 4. **运行守门测试**：执行 `./mvnw test -pl app -Dtest=ArchitectureRulesTest`，确认新端点已通过组织管理端鉴权注解完整性检查。

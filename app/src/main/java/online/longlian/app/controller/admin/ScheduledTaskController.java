@@ -4,7 +4,9 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import online.longlian.app.common.annotation.RequireAdminRole;
 import online.longlian.app.common.annotation.ResponseMessage;
+import online.longlian.app.common.enumeration.AdminRolePolicy;
 import online.longlian.app.pojo.bo.common.ScheduledTaskDefinitionBO;
 import online.longlian.app.pojo.dto.admin.ScheduleTriggerDTO;
 import online.longlian.app.pojo.vo.admin.ScheduledTaskVO;
@@ -21,6 +23,7 @@ import java.util.Map;
 @Tag(name = "定时任务管理", description = "查看、手动触发定时任务")
 @RequestMapping("/admin/scheduled-tasks")
 @RestController
+@RequireAdminRole(AdminRolePolicy.ANY_ADMIN)
 @RequiredArgsConstructor
 public class ScheduledTaskController {
 

@@ -51,4 +51,7 @@ public class ItemTaskInstanceVO {
 
     @Schema(description = "完成时间，null 表示未完成")
     private LocalDateTime completedAt;
+
+    @Schema(description = "当前用户对该任务实例可执行的操作能力")
+    private TaskInstanceCapabilitiesVO capabilities;
 }

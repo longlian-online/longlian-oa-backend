@@ -1,5 +1,6 @@
 package online.longlian.app.common.config;
 
+import online.longlian.app.common.interceptor.AdminRoleInterceptor;
 import online.longlian.app.common.interceptor.CaptchaInterceptor;
 import online.longlian.app.common.interceptor.OrganizationScopeInterceptor;
 import online.longlian.app.common.resolver.UserSessionArgumentResolver;
@@ -21,20 +22,22 @@ class WebMvcConfigTest {
         List<HandlerMethodArgumentResolver> resolvers = new ArrayList<>();
         UserSessionArgumentResolver resolver = mock(UserSessionArgumentResolver.class);
 
-        new WebMvcConfig(resolver, null, null).addArgumentResolvers(resolvers);
+        new WebMvcConfig(resolver, null, null, null).addArgumentResolvers(resolvers);
 
         assertThat(resolvers).containsExactly(resolver);
     }
 
     @Test
     void shouldRegisterOrganizationScopeAndCaptchaInterceptors() {
+        AdminRoleInterceptor adminInterceptor = mock(AdminRoleInterceptor.class);
         OrganizationScopeInterceptor orgInterceptor = mock(OrganizationScopeInterceptor.class);
         CaptchaInterceptor captchaInterceptor = mock(CaptchaInterceptor.class);
         InterceptorRegistry registry = mock(InterceptorRegistry.class);
 
-        new WebMvcConfig(null, orgInterceptor, captchaInterceptor).addInterceptors(registry);
+        new WebMvcConfig(null, adminInterceptor, orgInterceptor, captchaInterceptor).addInterceptors(registry);
 
         var order = inOrder(registry);
+        order.verify(registry).addInterceptor(adminInterceptor);
         order.verify(registry).addInterceptor(orgInterceptor);
         order.verify(registry).addInterceptor(captchaInterceptor);
     }

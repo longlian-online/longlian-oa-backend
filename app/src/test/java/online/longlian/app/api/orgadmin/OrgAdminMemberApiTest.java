@@ -483,82 +483,61 @@ public class OrgAdminMemberApiTest extends BaseApiTest {
                 .body("code", equalTo(ResultCode.UNAUTHORIZED.getCode()));
     }
     @Test
-    void shouldPromoteAndDemoteMemberWithinOrganization() {
+    void shouldAssignAndClearCustomRolesWithinOrganization() {
         createUserWithOrganization(1L, "owner", "123456", "owner@example.com", 1L, 1L, "ORG_OWNER");
         createTestUser(2L, "member", "123456", "member@example.com");
         createOrganizationMember(2L, 1L, 2L, "ORG_USER");
-        createTestUser(3L, "secondadmin", "123456", "secondadmin@example.com");
+        createTestUser(3L, "otherorgmember", "123456", "otherorg@example.com");
         createOrganization(3L, "其他组织");
-        createOrganizationMember(3L, 3L, 3L, "ORG_ADMIN");
+        createOrganizationMember(3L, 3L, 3L, "ORG_USER");
         createTestUser(4L, "orgadmin", "123456", "orgadmin@example.com");
         createOrganizationMember(4L, 1L, 4L, "ORG_ADMIN");
         String token = loginAs("owner", "123456");
 
-        authRequest(token).body(Map.of("orgRole", "ORG_ADMIN")).patch("/orgadmin/members/2/role")
+        String roleId = authRequest(token)
+                .body(Map.of("name", "成员管理员", "permissionCodes", java.util.List.of("org:members")))
+                .post("/orgadmin/roles")
+                .then().statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .extract().path("data.id");
+
+        authRequest(token).body(Map.of("roleIds", java.util.List.of(roleId)))
+                .put("/orgadmin/members/2/roles")
                 .then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode()));
         String promotedToken = loginAs("member", "123456");
         authRequest(promotedToken).body(Map.of("pageNum", 1, "pageSize", 10)).post("/orgadmin/members")
                 .then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode()));
 
-        authRequest(token).body(Map.of("orgRole", "ORG_USER")).patch("/orgadmin/members/2/role")
+        authRequest(token).body(Map.of("roleIds", java.util.List.of()))
+                .put("/orgadmin/members/2/roles")
                 .then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode()));
-        authRequest(token).body(Map.of("orgRole", "ORG_USER")).patch("/orgadmin/members/3/role")
+        authRequest(token).body(Map.of("roleIds", java.util.List.of(roleId)))
+                .put("/orgadmin/members/3/roles")
                 .then().statusCode(200).body("code", not(equalTo(ResultCode.SUCCESS.getCode())));
-        authRequest(token).body(Map.of("orgRole", "ORG_USER")).patch("/orgadmin/members/1/role")
+        authRequest(token).body(Map.of("roleIds", java.util.List.of(roleId)))
+                .put("/orgadmin/members/1/roles")
                 .then().statusCode(200)
-                .body("code", equalTo(ResultCode.OPERATION_FAIL.getCode()))
-                .body("msg", equalTo("操作失败，不能修改组织所有者的角色"));
-        authRequest(token).body(Map.of("orgRole", "ORG_OWNER")).patch("/orgadmin/members/2/role")
-                .then().statusCode(200)
-                .body("code", equalTo(ResultCode.OPERATION_FAIL.getCode()))
-                .body("msg", equalTo("操作失败，不能分配组织所有者"));
-        authRequest(loginAs("orgadmin", "123456")).body(Map.of("orgRole", "ORG_USER"))
-                .patch("/orgadmin/members/2/role")
+                .body("code", equalTo(ResultCode.OPERATION_FAIL.getCode()));
+        authRequest(loginAs("orgadmin", "123456")).body(Map.of("roleIds", java.util.List.of()))
+                .put("/orgadmin/members/2/roles")
                 .then().statusCode(200)
                 .body("code", equalTo(ResultCode.UNAUTHORIZED_OPERATION.getCode()));
-        authRequest(token).body(Map.of("orgRole", "ORG_USER")).patch("/orgadmin/members/4/role")
-                .then().statusCode(200).body("code", equalTo(ResultCode.SUCCESS.getCode()));
 
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT org_role FROM organization_member WHERE id = 1", String.class)).isEqualTo("ORG_OWNER");
-        assertThat(jdbcTemplate.queryForObject(
-                "SELECT org_role FROM organization_member WHERE id = 2", String.class)).isEqualTo("ORG_USER");
-        assertThat(jdbcTemplate.queryForObject(
-                "SELECT org_role FROM organization_member WHERE id = 3", String.class)).isEqualTo("ORG_ADMIN");
-        assertThat(jdbcTemplate.queryForObject(
-                "SELECT org_role FROM organization_member WHERE id = 4", String.class)).isEqualTo("ORG_USER");
+                "SELECT COUNT(*) FROM org_member_role WHERE member_id = 2", Integer.class)).isZero();
     }
 
     @Test
-    void shouldRejectInvalidRoleRequest() {
+    void shouldRejectOrdinaryMemberAssigningRoles() {
         createUserWithOrganization(1L, "orgowner", "123456", "orgowner@example.com", 1L, 1L, "ORG_OWNER");
-        createTestUser(2L, "member", "123456", "member@example.com");
-        createOrganizationMember(2L, 1L, 2L, "ORG_USER");
-        String token = loginAs("orgowner", "123456");
-
-        authRequest(token).body(Map.of("orgRole", "SUPER_ADMIN"))
-                .patch("/orgadmin/members/2/role")
-                .then().statusCode(200)
-                .body("code", equalTo(ResultCode.PARAM_ERROR.getCode()));
-
-        assertThat(jdbcTemplate.queryForObject(
-                "SELECT org_role FROM organization_member WHERE id = 2", String.class)).isEqualTo("ORG_USER");
-    }
-
-    @Test
-    void shouldRejectOrdinaryMemberChangingRole() {
-        createUserWithOrganization(1L, "orgadmin", "123456", "orgadmin@example.com", 1L, 1L, "ORG_ADMIN");
         createTestUser(2L, "member", "123456", "member@example.com");
         createOrganizationMember(2L, 1L, 2L, "ORG_USER");
         String token = loginAs("member", "123456");
 
-        authRequest(token).body(Map.of("orgRole", "ORG_ADMIN"))
-                .patch("/orgadmin/members/2/role")
+        authRequest(token).body(Map.of("roleIds", java.util.List.of()))
+                .put("/orgadmin/members/2/roles")
                 .then().statusCode(200)
                 .body("code", equalTo(ResultCode.UNAUTHORIZED_OPERATION.getCode()));
-
-        assertThat(jdbcTemplate.queryForObject(
-                "SELECT org_role FROM organization_member WHERE id = 2", String.class)).isEqualTo("ORG_USER");
     }
 
     private void insertJoinInvite(long id, long otpId, String code, long orgId, LocalDateTime createdAt,

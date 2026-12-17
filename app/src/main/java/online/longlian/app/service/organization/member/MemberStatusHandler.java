@@ -44,7 +44,7 @@ class MemberStatusHandler {
         if (operator != null && member.getUserId() != null && member.getUserId().equals(operator.getUserId())) {
             throw new AppException(ResultCode.OPERATION_FAIL, "不能禁用自己");
         }
-        if (targetHasAssignedRoles || InviteConstants.ROLE_ORG_ADMIN.equals(member.getOrgRole())) {
+        if (targetHasAssignedRoles) {
             throw new AppException(ResultCode.OPERATION_FAIL, "管理员不可被禁用");
         }
     }

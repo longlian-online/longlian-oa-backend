@@ -5,6 +5,8 @@ import online.longlian.app.common.constants.InviteConstants;
 import online.longlian.app.common.enumeration.OrgPermission;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
+import online.longlian.app.common.security.OrganizationScope;
+import online.longlian.app.common.security.RequestAccessContext;
 import online.longlian.app.mapper.OrgMemberRoleMapper;
 import online.longlian.app.mapper.OrgRoleMapper;
 import online.longlian.app.mapper.OrganizationMapper;
@@ -46,6 +48,22 @@ public class OrgRbacService {
         return member != null && InviteConstants.ROLE_ORG_OWNER.equals(member.getOrgRole());
     }
 
+    public boolean hasAnyPermission(OrganizationScope scope, Collection<OrgPermission> permissions) {
+        if (scope == null || permissions == null || permissions.isEmpty()) {
+            return false;
+        }
+        if (scope.isOwner()) {
+            return true;
+        }
+        Set<OrgPermission> effective = scope.resolvePermissions(() -> loadMemberPermissions(scope.orgId(), scope.memberId()));
+        for (OrgPermission permission : permissions) {
+            if (effective.contains(permission)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public boolean hasAnyPermission(Long orgId, OrganizationMember member, Collection<OrgPermission> permissions) {
         if (orgId == null || member == null || permissions == null || permissions.isEmpty()) {
             return false;
@@ -61,6 +79,13 @@ public class OrgRbacService {
         if (orgId == null || orgId <= 0 || userId == null || permission == null) {
             return false;
         }
+        if (RequestAccessContext.isOpenApi()) {
+            return false;
+        }
+        OrganizationScope scope = RequestAccessContext.currentOrganizationScope();
+        if (scope != null && scope.orgId() == orgId && scope.userId() == userId) {
+            return hasAnyPermission(scope, List.of(permission));
+        }
         Organization organization = organizationMapper.selectById(orgId);
         if (organization == null || organization.getStatus() != Status.ENABLED) {
             return false;
@@ -70,6 +95,13 @@ public class OrgRbacService {
             return false;
         }
         return hasAnyPermission(orgId, member, List.of(permission));
+    }
+
+    private Set<OrgPermission> loadMemberPermissions(Long orgId, Long memberId) {
+        return orgMemberRoleMapper.selectEnabledPermissionCodesByMemberId(orgId, memberId).stream()
+                .map(OrgPermission::findByCode)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
     }
 
     public List<String> resolveEffectivePermissions(Long orgId, OrganizationMember member) {
