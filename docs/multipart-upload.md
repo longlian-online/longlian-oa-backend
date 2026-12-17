@@ -11,13 +11,13 @@
 | 维度 | 单次预签名直传（`SINGLE`） | COS 分块上传（`MULTIPART`） |
 | --- | --- | --- |
 | **触发条件** | 文件 `< 10 MiB`（含全部头像、封面、缩略图），或后端存储为 `LOCAL` | 文件 `≥ 10 MiB` 且后端存储为 `COS` |
-| **入口接口** | `POST /common/file/upload`（或 `/common/file/multipart/init` 回退 `SINGLE`） | `POST /common/file/multipart/{init,part-urls,complete,abort}` |
+| **入口接口** | `POST /common/file/upload`、`POST /open/v1/files`（或 `*/multipart/init` 回退 `SINGLE`） | `POST /common/file/multipart/{init,part-urls,complete,abort}`、`POST /open/v1/files/multipart/{init,part-urls,complete,abort}` |
 | **传输协议** | 浏览器单次 `PUT` 预签名地址（默认 TTL `300s`） | 5 MiB 切块、3 并发 `PUT` 分块预签名地址（默认 TTL `2h`） |
 | **对象头写入** | 预签名 PUT 必签头携带 `Content-Disposition` | `InitiateMultipartUpload` 的 `ObjectMetadata` 写入 `Content-Disposition` |
 | **容错与续传** | 失败重传整文件 | 单块自动重试 3 次（含 403 换签）；仍失败则页面内保留已传分块，支持原地点击重试补传剩余分块 |
 | **数据库表变更** | 无 | 无（复用 `resource` 表与 Redis 临时会话） |
 
-> 大小上限与业务类型约束在两种模式下完全一致：封面/缩略图 10 MiB，普通文件及音视频 50 MiB，压缩包（`zip/rar/7z`）500 MiB。本期仅覆盖 `/common/file`，不扩展 `/open` 开放接口。
+> 大小上限与业务类型约束在两种模式下完全一致：封面/缩略图 10 MiB，普通文件及音视频 50 MiB，压缩包（`zip/rar/7z`）500 MiB。站内 `/common/file/multipart/*` 与开放接口 `/open/v1/files/multipart/*`（详见 [`docs/openapi.md`](openapi.md)）共用同一套 `MultipartUploadService` 编排与 Redis 会话。
 
 ---
 
