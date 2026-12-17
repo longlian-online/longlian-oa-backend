@@ -8,6 +8,7 @@ import online.longlian.generator.internal.EnumFieldMeta;
 import online.longlian.generator.internal.EnumProcessor;
 import online.longlian.generator.internal.ModelEnumMeta;
 import online.longlian.generator.internal.TypeConverter;
+import org.apache.ibatis.annotations.Mapper;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.core.env.PropertySource;
 import org.springframework.core.env.StandardEnvironment;
@@ -74,7 +75,7 @@ public class CodeGenerator {
                         .serviceBuilder()
                         .disable()
                         .mapperBuilder()
-                        .enableMapperAnnotation()
+                        .mapperAnnotation(Mapper.class)
                         .formatMapperFileName("%sMapper")
                         .disableMapperXml();
                 })

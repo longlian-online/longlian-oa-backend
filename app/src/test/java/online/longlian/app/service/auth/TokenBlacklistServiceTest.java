@@ -55,7 +55,7 @@ class TokenBlacklistServiceTest {
     /** 缺少身份类型属于无效凭证，而不是基础设施故障。 */
     @Test
     void shouldRejectMissingTokenType() {
-        when(jwt.parseTokenIfValid("untyped")).thenReturn(Jwts.claims().setSubject("1"));
+        when(jwt.parseTokenIfValid("untyped")).thenReturn(Jwts.claims().subject("1").build());
         assertThatThrownBy(() -> service.isBlacklisted("untyped")).isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(store);
     }
@@ -93,8 +93,11 @@ class TokenBlacklistServiceTest {
     /** 历史 JWT 使用标准的签发时间字段。 */
     @Test
     void shouldSupportLegacyIssuedAt() {
-        Claims claims = Jwts.claims().setSubject("1").setIssuedAt(new Date(clock.millis() - 1000));
-        claims.put("type", "user");
+        Claims claims = Jwts.claims()
+                .subject("1")
+                .issuedAt(new Date(clock.millis() - 1000))
+                .add("type", "user")
+                .build();
         when(jwt.parseTokenIfValid("legacy")).thenReturn(claims);
         when(store.entries(TokenType.User, 1L)).thenReturn(snapshot("before:" + clock.millis(), clock.millis() + 60_000));
         assertThat(service.isBlacklisted("legacy")).isTrue();
@@ -112,8 +115,7 @@ class TokenBlacklistServiceTest {
 
     @Test
     void shouldRemoveValidTokenUsingItsIdentity() {
-        Claims claims = Jwts.claims().setSubject("1");
-        claims.put("type", "user");
+        Claims claims = Jwts.claims().subject("1").add("type", "user").build();
         when(jwt.parseToken("token")).thenReturn(claims);
 
         service.removeFromBlacklist("token");
@@ -123,8 +125,7 @@ class TokenBlacklistServiceTest {
 
     @Test
     void shouldRemoveExpiredTokenUsingItsEmbeddedClaims() {
-        Claims claims = Jwts.claims().setSubject("1");
-        claims.put("type", "user");
+        Claims claims = Jwts.claims().subject("1").add("type", "user").build();
         when(jwt.parseToken("expired")).thenThrow(new ExpiredJwtException(null, claims, "expired"));
 
         service.removeFromBlacklist("expired");
@@ -133,9 +134,11 @@ class TokenBlacklistServiceTest {
     }
 
     private void claims(String token, String type, long issuedAt) {
-        Claims claims = Jwts.claims().setSubject("1");
-        claims.put("type", type);
-        claims.put("issuedAtMillis", issuedAt);
+        Claims claims = Jwts.claims()
+                .subject("1")
+                .add("type", type)
+                .add("issuedAtMillis", issuedAt)
+                .build();
         when(jwt.parseTokenIfValid(token)).thenReturn(claims);
     }
 

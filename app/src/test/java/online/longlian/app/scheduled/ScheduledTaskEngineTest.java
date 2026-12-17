@@ -357,4 +357,37 @@ class ScheduledTaskEngineTest {
                 .isInstanceOf(online.longlian.app.common.exception.AppException.class)
                 .hasMessageContaining("任务不存在");
     }
+
+    /** Spring Framework 7 测试上下文暂停/恢复会依次调用 stop() -> start()，引擎必须取消旧调度并在恢复后重新接收触发。 */
+    @Test
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    void shouldCancelFuturesOnStopAndResumeTriggeringAfterRestart() {
+        ScheduledTask task = mock(ScheduledTask.class);
+        ScheduledTaskDefinitionBO definition = new ScheduledTaskDefinitionBO(
+                "resumable-task", "可恢复定时任务", "0 0/5 * * * ?", true);
+        LockService.Lock lock = mock(LockService.Lock.class);
+        java.util.concurrent.ScheduledFuture firstFuture = mock(java.util.concurrent.ScheduledFuture.class);
+        java.util.concurrent.ScheduledFuture secondFuture = mock(java.util.concurrent.ScheduledFuture.class);
+        when(task.getDefinition()).thenReturn(definition);
+        when(applicationContext.getBeansOfType(ScheduledTask.class)).thenReturn(Map.of("resumableTask", task));
+        when(taskScheduler.schedule(any(Runnable.class), any(Trigger.class))).thenReturn(firstFuture, secondFuture);
+        when(lockService.tryAcquire("scheduled-task:resumable-task", 0, TimeUnit.SECONDS)).thenReturn(lock);
+        when(taskLogService.insertRunningLog(eq("resumable-task"), any(), eq(TriggerSource.MANUAL), any(), any(), any()))
+                .thenReturn(1L);
+
+        ScheduledTaskEngine engine = new ScheduledTaskEngine(
+                taskScheduler, applicationContext, currentUserContext, taskLogService, lockService, CLOCK);
+
+        engine.start();
+        engine.start(); // 幂等：运行中重复 start 不应重复注册调度
+        verify(taskScheduler, times(1)).schedule(any(Runnable.class), any(Trigger.class));
+
+        engine.stop();
+        verify(firstFuture).cancel(false);
+
+        engine.start();
+        verify(taskScheduler, times(2)).schedule(any(Runnable.class), any(Trigger.class));
+        engine.trigger("resumable-task", LocalDateTime.now(CLOCK));
+        verify(task, times(1)).execute(LocalDateTime.now(CLOCK));
+    }
 }

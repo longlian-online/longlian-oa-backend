@@ -42,9 +42,9 @@ class OrgOverviewApiTest extends BaseApiTest {
         createOrganization(20L, "另一组织");
         createOrganizationMember(99L, 20L, 1L, "ORG_OWNER");
 
-        LocalDate today = LocalDate.now();
+        LocalDateTime now = testNow();
+        LocalDate today = now.toLocalDate();
         LocalDate start = today.minusDays(29);
-        LocalDateTime now = LocalDateTime.now();
 
         seedOverviewDataset(now);
         String token = loginAs("owner", "123456");

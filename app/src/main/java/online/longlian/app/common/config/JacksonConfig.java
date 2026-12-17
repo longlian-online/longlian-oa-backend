@@ -1,33 +1,35 @@
 package online.longlian.app.common.config;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.JsonToken;
-import com.fasterxml.jackson.databind.BeanDescription;
-import com.fasterxml.jackson.databind.DeserializationContext;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.JavaType;
-import com.fasterxml.jackson.databind.JsonSerializer;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationConfig;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.databind.SerializerProvider;
-import com.fasterxml.jackson.databind.introspect.AnnotatedMember;
-import com.fasterxml.jackson.databind.module.SimpleModule;
-import com.fasterxml.jackson.databind.ser.BeanPropertyWriter;
-import com.fasterxml.jackson.databind.ser.BeanSerializerModifier;
-import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
-import com.fasterxml.jackson.datatype.jsr310.deser.LocalDateTimeDeserializer;
-import com.fasterxml.jackson.datatype.jsr310.ser.LocalDateTimeSerializer;
 import online.longlian.app.common.annotation.JsonLongIdString;
 import online.longlian.app.common.constants.PatternConstants;
-import org.springframework.boot.autoconfigure.jackson.Jackson2ObjectMapperBuilderCustomizer;
+import org.springframework.boot.jackson.autoconfigure.JsonMapperBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
+import tools.jackson.databind.BeanDescription;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JavaType;
+import tools.jackson.databind.MapperFeature;
+import tools.jackson.databind.SerializationConfig;
+import tools.jackson.databind.SerializationContext;
+import tools.jackson.databind.SerializationFeature;
+import tools.jackson.databind.ValueSerializer;
+import tools.jackson.databind.cfg.ConstructorDetector;
+import tools.jackson.databind.cfg.DateTimeFeature;
+import tools.jackson.databind.ext.javatime.deser.LocalDateTimeDeserializer;
+import tools.jackson.databind.ext.javatime.ser.LocalDateTimeSerializer;
+import tools.jackson.databind.introspect.AnnotatedMember;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.module.SimpleModule;
+import tools.jackson.databind.ser.BeanPropertyWriter;
+import tools.jackson.databind.ser.ValueSerializerModifier;
+import tools.jackson.databind.ser.std.ToStringSerializer;
 
-import java.io.IOException;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeFormatterBuilder;
@@ -47,9 +49,9 @@ public class JacksonConfig {
             .append(DateTimeFormatter.ISO_LOCAL_TIME)
             .toFormatter();
 
-    private static final JsonSerializer<Object> LONG_COLLECTION_TO_STRING_SERIALIZER = new JsonSerializer<>() {
+    private static final ValueSerializer<Object> LONG_COLLECTION_TO_STRING_SERIALIZER = new ValueSerializer<>() {
         @Override
-        public void serialize(Object value, JsonGenerator gen, SerializerProvider serializers) throws IOException {
+        public void serialize(Object value, JsonGenerator gen, SerializationContext serializers) throws JacksonException {
             Collection<?> items = (Collection<?>) value;
             gen.writeStartArray();
             for (Object item : items) {
@@ -71,26 +73,29 @@ public class JacksonConfig {
      * - 标注 @JsonLongIdString 的 Long / Collection&lt;Long&gt; 字段序列化为 JSON 字符串。
      */
     @Bean
-    public Jackson2ObjectMapperBuilderCustomizer jacksonCustomizer() {
+    public JsonMapperBuilderCustomizer jacksonCustomizer() {
         return JacksonConfig::customize;
     }
 
-    /** 构建与 Spring 容器完全一致的 ObjectMapper，供无容器单元测试复用。 */
-    public static ObjectMapper createObjectMapper() {
-        Jackson2ObjectMapperBuilder builder = new Jackson2ObjectMapperBuilder();
-        new JacksonConfig().jacksonCustomizer().customize(builder);
+    /** 构建与 Spring 容器完全一致的 JsonMapper，供无容器单元测试复用。 */
+    public static JsonMapper createObjectMapper() {
+        JsonMapper.Builder builder = JsonMapper.builder();
+        customize(builder);
         return builder.build();
     }
 
-    private static void customize(Jackson2ObjectMapperBuilder builder) {
-        SimpleModule longIdModule = new SimpleModule();
-        longIdModule.setSerializerModifier(new BeanSerializerModifier() {
+    private static void customize(JsonMapper.Builder builder) {
+        SimpleModule customModule = new SimpleModule();
+        customModule.addSerializer(LocalDateTime.class, new LocalDateTimeSerializer(LOCAL_DATE_TIME_FORMATTER));
+        customModule.addDeserializer(LocalDateTime.class, new FlexibleLocalDateTimeDeserializer());
+        customModule.setSerializerModifier(new ValueSerializerModifier() {
             @Override
             public List<BeanPropertyWriter> changeProperties(
                     SerializationConfig config,
-                    BeanDescription beanDesc,
+                    BeanDescription.Supplier beanDescRef,
                     List<BeanPropertyWriter> beanProperties
             ) {
+                BeanDescription beanDesc = beanDescRef.get();
                 for (BeanPropertyWriter writer : beanProperties) {
                     if (!hasJsonLongIdString(writer, beanDesc)) {
                         continue;
@@ -105,16 +110,15 @@ public class JacksonConfig {
             }
         });
 
-        builder.featuresToDisable(
-                SerializationFeature.WRITE_DATES_AS_TIMESTAMPS,
-                SerializationFeature.FAIL_ON_EMPTY_BEANS,
-                DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES
-        );
-        builder.serializers(new LocalDateTimeSerializer(LOCAL_DATE_TIME_FORMATTER));
-        builder.deserializers(new FlexibleLocalDateTimeDeserializer());
-        builder.modulesToInstall(longIdModule);
-        builder.postConfigurer(mapper -> mapper.setDefaultPropertyInclusion(
-                JsonInclude.Value.construct(JsonInclude.Include.NON_NULL, JsonInclude.Include.ALWAYS)));
+        builder.disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS);
+        builder.disable(SerializationFeature.FAIL_ON_EMPTY_BEANS);
+        builder.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+        // 保持 Jackson 2 字段声明顺序与无参构造器优先策略，避免含 @NoArgsConstructor + @AllArgsConstructor 的 DTO/BO 默认值被 null 覆盖
+        builder.disable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY);
+        builder.constructorDetector(ConstructorDetector.DEFAULT.withAllowImplicitWithDefaultConstructor(false));
+        builder.addModule(customModule);
+        builder.changeDefaultPropertyInclusion(ignored ->
+                JsonInclude.Value.construct(JsonInclude.Include.NON_NULL, JsonInclude.Include.ALWAYS));
     }
 
     private static boolean isLongType(JavaType type) {
@@ -148,9 +152,9 @@ public class JacksonConfig {
         }
 
         @Override
-        public LocalDateTime deserialize(JsonParser parser, DeserializationContext context) throws IOException {
+        public LocalDateTime deserialize(JsonParser parser, DeserializationContext context) throws JacksonException {
             if (parser.hasToken(JsonToken.VALUE_STRING)) {
-                String text = parser.getText().trim();
+                String text = parser.getString().trim();
                 if (text.isEmpty()) {
                     return super.deserialize(parser, context);
                 }

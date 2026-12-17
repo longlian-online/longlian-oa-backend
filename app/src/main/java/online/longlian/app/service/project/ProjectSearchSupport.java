@@ -1,11 +1,12 @@
 package online.longlian.app.service.project;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 import com.github.houbb.opencc4j.util.ZhConverterUtil;
 import online.longlian.app.pojo.bo.project.ProjectListParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectSearchParamsBO;
@@ -16,7 +17,7 @@ import java.util.Set;
 
 public final class ProjectSearchSupport {
 
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private static final ObjectMapper OBJECT_MAPPER = JsonMapper.builder().build();
     private static final TypeReference<List<String>> STRING_LIST_TYPE = new TypeReference<>() {
     };
 
@@ -75,7 +76,7 @@ public final class ProjectSearchSupport {
             }
             object.set("tags", ordered);
             return OBJECT_MAPPER.writeValueAsString(object);
-        } catch (JsonProcessingException exception) {
+        } catch (JacksonException exception) {
             throw new IllegalStateException("企划搜索元数据解析失败", exception);
         }
     }

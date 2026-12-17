@@ -1,6 +1,6 @@
 package online.longlian.app.mcp;
 
-import org.springaicommunity.mcp.annotation.McpTool;
+import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.stereotype.Component;
 
 @Component

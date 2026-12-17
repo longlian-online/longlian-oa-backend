@@ -1,6 +1,7 @@
 package online.longlian.app.usecase.notification;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import online.longlian.app.common.util.MailUtil;
 import online.longlian.app.infra.outbox.OutboxPermanentException;
 import online.longlian.app.infra.outbox.OutboxSkipException;
@@ -39,7 +40,7 @@ class GroupApplicationApprovedEmailOutboxHandlerTest {
     @Mock private OrganizationMapper organizationMapper;
     @Mock private UserMapper userMapper;
     @Mock private MailUtil mailUtil;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper = JsonMapper.builder().build();
     private GroupApplicationApprovedEmailOutboxHandler handler;
 
     @BeforeEach

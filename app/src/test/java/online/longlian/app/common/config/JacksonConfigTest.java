@@ -1,8 +1,8 @@
 package online.longlian.app.common.config;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.exc.InvalidFormatException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.exc.InvalidFormatException;
 import io.opentelemetry.api.OpenTelemetry;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -35,7 +35,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.converter.ByteArrayHttpMessageConverter;
 import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.http.converter.StringHttpMessageConverter;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.mock.http.MockHttpInputMessage;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -66,7 +66,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class JacksonConfigTest {
 
-    private final ObjectMapper objectMapper = JacksonConfig.createObjectMapper();
+    private final JsonMapper objectMapper = JacksonConfig.createObjectMapper();
 
     @Test
     void shouldSerializeAnnotatedLongIdsAcrossClassRecordNestedVoAndCollections() throws Exception {
@@ -225,6 +225,77 @@ class JacksonConfigTest {
     }
 
     @Test
+    void shouldMatchGoldenWireJsonContractsAcrossMajorUpgrades() throws Exception {
+        ContainerVo container = new ContainerVo(
+                9007199254740993L,
+                88L,
+                100L,
+                new RecordVo(9007199254740994L, 42L, "rec"),
+                new NestedVo(9007199254740993L, 7L, null),
+                List.of(new NestedVo(9007199254740993L, 7L, null)),
+                Arrays.asList(9007199254740993L, null, 2L),
+                "keep"
+        );
+        String resultJson = objectMapper.writeValueAsString(Result.success("操作成功", container));
+        String expectedResultJson = """
+                {
+                  "code": 0,
+                  "msg": "操作成功",
+                  "data": {
+                    "id": "9007199254740993",
+                    "primitiveId": "88",
+                    "count": 100,
+                    "record": {
+                      "id": "9007199254740994",
+                      "count": 42,
+                      "name": "rec"
+                    },
+                    "nested": {
+                      "id": "9007199254740993",
+                      "plain": 7
+                    },
+                    "nestedList": [
+                      {
+                        "id": "9007199254740993",
+                        "plain": 7
+                      }
+                    ],
+                    "idList": ["9007199254740993", null, "2"],
+                    "nonLongAnnotated": "keep"
+                  }
+                }
+                """;
+        assertThat(objectMapper.readTree(resultJson))
+                .isEqualTo(objectMapper.readTree(expectedResultJson));
+
+        Map<String, Object> webhookEnvelope = new LinkedHashMap<>();
+        webhookEnvelope.put("eventId", "evt_100");
+        webhookEnvelope.put("status", ProjectStatus.IN_PROGRESS);
+        webhookEnvelope.put("occurredAt", LocalDateTime.of(2026, 12, 17, 9, 30, 0));
+        webhookEnvelope.put("actor", null);
+        String webhookJson = objectMapper.writeValueAsString(webhookEnvelope);
+        String expectedWebhookJson = """
+                {
+                  "eventId": "evt_100",
+                  "status": "进行中",
+                  "occurredAt": "2026-12-17 09:30:00",
+                  "actor": null
+                }
+                """;
+        assertThat(objectMapper.readTree(webhookJson))
+                .isEqualTo(objectMapper.readTree(expectedWebhookJson));
+    }
+
+    @Test
+    void shouldPreserveFieldDefaultsAndDeclarationOrderInJackson3() {
+        DefaultedInput parsed = objectMapper.readValue("{}", DefaultedInput.class);
+        assertThat(parsed.getPageNum()).isEqualTo(1);
+        assertThat(parsed.getPageSize()).isEqualTo(20);
+        assertThat(objectMapper.writeValueAsString(Result.success("ok", "val")))
+                .isEqualTo("{\"code\":0,\"msg\":\"ok\",\"data\":\"val\"}");
+    }
+
+    @Test
     void shouldPreserveProjectStatusAndCodeEnumContracts() throws Exception {
         assertThat(objectMapper.writeValueAsString(ProjectStatus.IN_PROGRESS)).isEqualTo("\"进行中\"");
         assertThat(objectMapper.writeValueAsString(ProjectStatus.COMPLETED)).isEqualTo("\"已完成\"");
@@ -254,7 +325,7 @@ class JacksonConfigTest {
         OpenTaskCommandService openTaskCommandService = mock(OpenTaskCommandService.class);
         when(openWriteCommandService.execute(any(), any())).thenReturn(null);
 
-        MappingJackson2HttpMessageConverter jacksonConverter = new MappingJackson2HttpMessageConverter(objectMapper);
+        JacksonJsonHttpMessageConverter jacksonConverter = new JacksonJsonHttpMessageConverter(objectMapper);
         assertThat(jacksonConverter.canWrite(Object.class, MediaType.APPLICATION_JSON)).isTrue();
         assertThat(objectMapper.writeValueAsString(new Object())).isEqualTo("{}");
 
@@ -381,5 +452,13 @@ class JacksonConfigTest {
     @NoArgsConstructor
     private static class TimeInput {
         private LocalDateTime dateTime;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    private static class DefaultedInput {
+        private Integer pageNum = 1;
+        private Integer pageSize = 20;
     }
 }

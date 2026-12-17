@@ -2,9 +2,9 @@ package online.longlian.app.service.user;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
@@ -114,7 +114,7 @@ public class UserProfileHandler {
         try {
             Map<String, Object> parsed = objectMapper.readValue(config, CONFIG_MAP_TYPE);
             return parsed != null ? parsed : new LinkedHashMap<>();
-        } catch (JsonProcessingException exception) {
+        } catch (JacksonException exception) {
             throw new IllegalStateException("用户配置解析失败", exception);
         }
     }
@@ -122,7 +122,7 @@ public class UserProfileHandler {
     private String writeConfigJson(Map<String, Object> config) {
         try {
             return objectMapper.writeValueAsString(config);
-        } catch (JsonProcessingException exception) {
+        } catch (JacksonException exception) {
             throw new IllegalStateException("用户配置序列化失败", exception);
         }
     }

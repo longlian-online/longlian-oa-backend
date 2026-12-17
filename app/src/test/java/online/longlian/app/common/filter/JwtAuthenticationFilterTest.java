@@ -88,8 +88,7 @@ class JwtAuthenticationFilterTest {
     /** subject 不是数字时只按无效凭证处理，不应访问黑名单存储。 */
     @Test
     void shouldRejectMalformedSubjectWithoutBlacklistLookup() throws Exception {
-        var claims = Jwts.claims().setSubject("not-a-number");
-        claims.put("type", "admin");
+        Claims claims = Jwts.claims().subject("not-a-number").add("type", "admin").build();
         when(jwt.parseToken("token")).thenReturn(claims);
         filter.doFilter(request, response, chain);
         assertThat(failure().getMessage()).isEqualTo("登录凭证无效");
@@ -112,8 +111,7 @@ class JwtAuthenticationFilterTest {
     /** 未配置的 Token 类型必须被拒绝，避免绕过认证策略。 */
     @Test
     void shouldRejectUnsupportedType() throws Exception {
-        var claims = Jwts.claims().setSubject("1");
-        claims.put("type", "unsupported");
+        Claims claims = Jwts.claims().subject("1").add("type", "unsupported").build();
         when(jwt.parseToken("token")).thenReturn(claims);
         filter.doFilter(request, response, chain);
         assertThat(failure().getMessage()).isEqualTo("登录凭证无效");
@@ -169,8 +167,7 @@ class JwtAuthenticationFilterTest {
     }
 
     private void validClaims() {
-        var claims = Jwts.claims().setSubject("1");
-        claims.put("type", "admin");
+        Claims claims = Jwts.claims().subject("1").add("type", "admin").build();
         when(jwt.parseToken("token")).thenReturn(claims);
     }
 

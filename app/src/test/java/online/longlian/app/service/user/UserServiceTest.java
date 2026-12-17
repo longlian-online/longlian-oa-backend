@@ -240,9 +240,9 @@ class UserServiceTest {
         when(userMapper.selectById(99L)).thenReturn(null);
         assertThat(service.getEmailNotificationRecipient(99L)).isNull();
 
-        com.fasterxml.jackson.databind.ObjectMapper failingMapper = mock(com.fasterxml.jackson.databind.ObjectMapper.class);
+        tools.jackson.databind.ObjectMapper failingMapper = mock(tools.jackson.databind.ObjectMapper.class);
         when(failingMapper.writeValueAsString(any()))
-                .thenThrow(new com.fasterxml.jackson.core.JsonProcessingException("broken") { });
+                .thenThrow(new tools.jackson.core.JacksonException("broken") { });
         UserProfileHandler failingHandler = new UserProfileHandler(
                 organizationMapper, organizationMemberMapper, resourceService,
                 mock(online.longlian.app.service.rbac.OrgRbacService.class), userMapper,

@@ -8,7 +8,7 @@ import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.infra.system.SystemInfoService;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.info.BuildProperties;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -32,7 +32,7 @@ class SystemControllerTest {
         buildProperties.setProperty("time", properties.getProperty("build.time"));
         var service = new SystemInfoService(new BuildProperties(buildProperties), "测试 <OA> & 团队");
         var objectMapper = JacksonConfig.createObjectMapper();
-        var converter = new MappingJackson2HttpMessageConverter(objectMapper);
+        var converter = new JacksonJsonHttpMessageConverter(objectMapper);
         MockMvc mvc = MockMvcBuilders.standaloneSetup(new SystemController(service))
                 .setControllerAdvice(new ResultResponseBodyAdvice(new ApiResultMetrics(OpenTelemetry.noop()), objectMapper))
                 .setMessageConverters(converter)

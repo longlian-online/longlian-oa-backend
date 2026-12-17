@@ -2,7 +2,8 @@ package online.longlian.app.usecase.webhook;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import online.longlian.app.common.properties.WebhookProperties;
 import online.longlian.app.infra.outbox.OutboxPermanentException;
 import online.longlian.app.infra.outbox.OutboxSkipException;
@@ -65,7 +66,7 @@ class OrgWebhookOutboxHandlerTest {
         endpointCache = mock(WebhookEndpointCache.class);
         resourceService = mock(ResourceService.class);
         deliveryClient = mock(WebhookDeliveryClient.class);
-        ObjectMapper mapper = new ObjectMapper();
+        ObjectMapper mapper = JsonMapper.builder().build();
         handler = new OrgWebhookOutboxHandler(
                 deliveryMapper, endpointMapper, domainEventMapper, endpointCache,
                 new WebhookEnvelopeBuilder(resourceService, mapper), deliveryClient,

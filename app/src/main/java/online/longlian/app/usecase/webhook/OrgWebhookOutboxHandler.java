@@ -1,8 +1,8 @@
 package online.longlian.app.usecase.webhook;
 
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import online.longlian.app.common.properties.WebhookProperties;
@@ -205,7 +205,7 @@ public class OrgWebhookOutboxHandler implements OutboxHandler {
     private OrgWebhookOutboxPayload parseOutboxPayload(OutboxMessage message) {
         try {
             return objectMapper.readValue(message.getPayload(), OrgWebhookOutboxPayload.class);
-        } catch (JsonProcessingException exception) {
+        } catch (JacksonException exception) {
             throw new OutboxPermanentException("Webhook outbox payload 解析失败");
         }
     }

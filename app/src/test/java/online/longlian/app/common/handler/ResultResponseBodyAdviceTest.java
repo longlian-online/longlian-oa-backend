@@ -1,7 +1,7 @@
 package online.longlian.app.common.handler;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import io.opentelemetry.api.OpenTelemetry;
 import online.longlian.app.common.annotation.NotWrap;
 import online.longlian.app.common.annotation.JsonLongIdString;
@@ -121,7 +121,7 @@ class ResultResponseBodyAdviceTest {
     void shouldFailLoudlyWhenStringResultSerializationThrows() throws Exception {
         ObjectMapper failingMapper = mock(ObjectMapper.class);
         when(failingMapper.writeValueAsString(any()))
-                .thenThrow(new JsonProcessingException("broken") { });
+                .thenThrow(new JacksonException("broken") { });
         ResultResponseBodyAdvice failingAdvice =
                 new ResultResponseBodyAdvice(new ApiResultMetrics(OpenTelemetry.noop()), failingMapper);
         ServletServerHttpResponse response = new ServletServerHttpResponse(new MockHttpServletResponse());

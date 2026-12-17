@@ -2,7 +2,8 @@ package online.longlian.app.service.webhook;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.properties.WebhookProperties;
 import online.longlian.app.controller.orgadmin.OrgWebhookController;
@@ -84,7 +85,7 @@ class OrgWebhookServiceTest {
                 mock(WebhookEnvelopeBuilder.class),
                 mock(LockService.class),
                 new WebhookProperties(),
-                new ObjectMapper(),
+                JsonMapper.builder().build(),
                 clock);
 
         WebhookEndpoint endpoint = WebhookEndpoint.builder()
@@ -137,7 +138,7 @@ class OrgWebhookServiceTest {
                 mock(WebhookEnvelopeBuilder.class),
                 mock(LockService.class),
                 new WebhookProperties(),
-                new ObjectMapper(),
+                JsonMapper.builder().build(),
                 clock);
 
         when(deliveryMapper.selectById(500L)).thenReturn(WebhookDelivery.builder()
@@ -180,7 +181,7 @@ class OrgWebhookServiceTest {
         WebhookEndpointCache cache = mock(WebhookEndpointCache.class);
         OrgWebhookEventSubscriber subscriber = new OrgWebhookEventSubscriber(
                 cache, mock(WebhookDeliveryMapper.class), mock(OutboxService.class),
-                new ObjectMapper(), Clock.systemUTC());
+                JsonMapper.builder().build(), Clock.systemUTC());
         subscriber.onEvent(DomainEvent.builder().eventType("project.created").build());
         verifyNoInteractions(cache);
 
@@ -197,7 +198,7 @@ class OrgWebhookServiceTest {
                 envelopeBuilder,
                 deliveryClient,
                 new WebhookProperties(),
-                new ObjectMapper());
+                JsonMapper.builder().build());
 
         assertThatThrownBy(() -> handler.deliver(OutboxMessage.builder().payload("{bad").build(), LocalDateTime.now()))
                 .isInstanceOf(OutboxPermanentException.class);
@@ -256,7 +257,7 @@ class OrgWebhookServiceTest {
                 mock(WebhookEnvelopeBuilder.class),
                 lockService,
                 props,
-                new ObjectMapper(),
+                JsonMapper.builder().build(),
                 Clock.fixed(Instant.parse("2026-12-01T10:00:00Z"), ZoneOffset.UTC));
 
         when(endpointMapper.selectCount(any())).thenReturn(1L);

@@ -2,7 +2,7 @@ package online.longlian.app.service.auth;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import online.longlian.app.common.config.JacksonConfig;
 import online.longlian.app.mapper.TokenBlacklistMapper;
 import online.longlian.app.pojo.bo.common.TokenRevocationEntryBO;
 import online.longlian.app.pojo.entity.TokenBlacklist;
@@ -42,7 +42,7 @@ class TokenRevocationStoreTest {
     private final LockService.Lock lock = mock(LockService.Lock.class);
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     private final Clock clock = Clock.fixed(Instant.parse("2026-09-14T00:00:00Z"), ZoneOffset.UTC);
-    private final TokenRevocationStore store = new TokenRevocationStore(mapper, redis, new ObjectMapper(), locks, transactions, clock);
+    private final TokenRevocationStore store = new TokenRevocationStore(mapper, redis, JacksonConfig.createObjectMapper(), locks, transactions, clock);
     private final String key = TokenRevocationStore.cacheKey(TokenType.User, 1L);
 
     @BeforeAll

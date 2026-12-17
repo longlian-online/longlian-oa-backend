@@ -1,6 +1,6 @@
 package online.longlian.app.common.handler;
 
-import com.fasterxml.jackson.databind.exc.InvalidFormatException;
+import tools.jackson.databind.exc.InvalidFormatException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import online.longlian.app.common.exception.AppException;

@@ -1,8 +1,8 @@
 package online.longlian.app.infra.audit;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import online.longlian.app.common.config.JacksonConfig;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.mapper.UserOperationLogMapper;
@@ -98,7 +98,7 @@ class UserOperationLogServiceTest {
     void shouldThrowIllegalStateWhenRequestBodySerializationFails() throws Exception {
         ObjectMapper failingMapper = mock(ObjectMapper.class);
         when(failingMapper.writeValueAsString(any()))
-                .thenThrow(new JsonProcessingException("broken") { });
+                .thenThrow(new JacksonException("broken") { });
         UserOperationLogService failingService = new UserOperationLogService(mapper,
                 Clock.fixed(Instant.parse("2026-10-19T00:00:00Z"), ZoneOffset.UTC),
                 failingMapper);

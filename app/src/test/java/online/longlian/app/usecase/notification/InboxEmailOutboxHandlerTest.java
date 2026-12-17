@@ -1,6 +1,7 @@
 package online.longlian.app.usecase.notification;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import online.longlian.app.common.util.MailUtil;
 import online.longlian.app.service.user.UserService;
 import online.longlian.app.pojo.bo.notification.NotificationResolvedSourceBO;
@@ -48,7 +49,7 @@ class InboxEmailOutboxHandlerTest {
     @Mock UserService userService;
     @Mock MailUtil mailUtil;
     InboxEmailOutboxHandler handler;
-    final ObjectMapper objectMapper = new ObjectMapper();
+    final ObjectMapper objectMapper = JsonMapper.builder().build();
 
     @BeforeEach
     void setUp() {
