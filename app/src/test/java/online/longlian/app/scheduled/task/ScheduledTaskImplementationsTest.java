@@ -63,7 +63,7 @@ class ScheduledTaskImplementationsTest {
         LocalDateTime executeTime = LocalDateTime.of(2026, 11, 7, 3, 4, 5);
 
         assertThat(task.getDefinition().getTaskName()).isEqualTo("resource-deprecation");
-        assertThat(task.getDefinition().getCronExpression()).isEqualTo("0 15 * * * ?");
+        assertThat(task.getDefinition().getCronExpression()).isEqualTo("0 0 3 ? * SUN");
         task.execute(executeTime);
 
         verify(deprecationService).deprecateUnreferenced(executeTime);
@@ -76,6 +76,7 @@ class ScheduledTaskImplementationsTest {
         LocalDateTime executeTime = LocalDateTime.of(2026, 12, 18, 3, 0, 0);
 
         assertThat(task.getDefinition().getTaskName()).isEqualTo("resource-cleanup");
+        assertThat(task.getDefinition().getDescription()).isEqualTo("回收过期的未绑定和已废弃文件");
         assertThat(task.getDefinition().getCronExpression()).isEqualTo("0 0 * * * ?");
         task.execute(executeTime);
 
