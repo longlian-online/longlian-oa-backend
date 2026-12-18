@@ -14,7 +14,7 @@ public class ResourceDeprecationTask implements ScheduledTask {
     private static final ScheduledTaskDefinitionBO DEFINITION = new ScheduledTaskDefinitionBO(
             "resource-deprecation",
             "把业务数据不再引用的已激活资源标为弃置，供资源清理任务在保留期后删除",
-            "0 15 * * * ?",
+            "0 0 3 ? * SUN",
             true);
 
     private final ResourceDeprecationService deprecationService;

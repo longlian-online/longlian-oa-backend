@@ -49,9 +49,7 @@ public interface ResourceMapper extends BaseMapper<Resource> {
     List<ResourceUsageSummaryBO> summarizeUsage(@Param("orgIds") List<Long> orgIds);
 
     /**
-     * 业务表上的当前文件编号无法用单表 Wrapper 表达。
-     * 提交内容和任务暂存的 fileId 都在 JSON 里，LIKE 带上结束引号，避免 12 命中 123。
-     * 判断和更新在同一条语句里完成，避免扫描期间刚保存的引用被标成弃置。
+     * 按企划主键反查封面/缩略图是否仍在引用，判断和更新在同一条语句里完成。
      */
     @Update("""
             UPDATE resource
@@ -59,47 +57,141 @@ public interface ResourceMapper extends BaseMapper<Resource> {
                 deprecated_at = #{executeTime},
                 updated_at = #{executeTime}
             WHERE id = #{resourceId}
+              AND biz_id = #{projectId}
               AND deleted_at IS NULL
               AND process_status = #{activatedStatus}
               AND storage_cleaned_at IS NULL
               AND NOT EXISTS (
                   SELECT 1 FROM project
-                  WHERE deleted_at IS NULL
+                  WHERE id = #{projectId}
+                    AND deleted_at IS NULL
                     AND (cover_file_id = #{resourceId} OR thumbnail_file_id = #{resourceId})
               )
+            """)
+    int deprecateUnreferencedProjectMedia(@Param("resourceId") Long resourceId,
+                                          @Param("projectId") Long projectId,
+                                          @Param("executeTime") LocalDateTime executeTime,
+                                          @Param("activatedStatus") int activatedStatus,
+                                          @Param("deprecatedStatus") int deprecatedStatus);
+
+    /**
+     * 用户与组织头像共用 avatar 业务类型，按双主键点查是否仍在引用。
+     */
+    @Update("""
+            UPDATE resource
+            SET process_status = #{deprecatedStatus},
+                deprecated_at = #{executeTime},
+                updated_at = #{executeTime}
+            WHERE id = #{resourceId}
+              AND biz_id = #{ownerId}
+              AND deleted_at IS NULL
+              AND process_status = #{activatedStatus}
+              AND storage_cleaned_at IS NULL
               AND NOT EXISTS (
                   SELECT 1 FROM `user`
-                  WHERE deleted_at IS NULL AND avatar_file_id = #{resourceId}
+                  WHERE id = #{ownerId}
+                    AND deleted_at IS NULL
+                    AND avatar_file_id = #{resourceId}
               )
               AND NOT EXISTS (
                   SELECT 1 FROM organization
-                  WHERE deleted_at IS NULL AND avatar_file_id = #{resourceId}
+                  WHERE id = #{ownerId}
+                    AND deleted_at IS NULL
+                    AND avatar_file_id = #{resourceId}
               )
+            """)
+    int deprecateUnreferencedAvatar(@Param("resourceId") Long resourceId,
+                                    @Param("ownerId") Long ownerId,
+                                    @Param("executeTime") LocalDateTime executeTime,
+                                    @Param("activatedStatus") int activatedStatus,
+                                    @Param("deprecatedStatus") int deprecatedStatus);
+
+    /**
+     * 命中 project_attachment 唯一索引 (project_id, file_id) 反查企划附件引用。
+     */
+    @Update("""
+            UPDATE resource
+            SET process_status = #{deprecatedStatus},
+                deprecated_at = #{executeTime},
+                updated_at = #{executeTime}
+            WHERE id = #{resourceId}
+              AND biz_id = #{projectId}
+              AND deleted_at IS NULL
+              AND process_status = #{activatedStatus}
+              AND storage_cleaned_at IS NULL
               AND NOT EXISTS (
                   SELECT 1 FROM project_attachment
-                  WHERE deleted_at IS NULL AND file_id = #{resourceId}
+                  WHERE project_id = #{projectId}
+                    AND file_id = #{resourceId}
+                    AND deleted_at IS NULL
               )
+            """)
+    int deprecateUnreferencedProjectAttachment(@Param("resourceId") Long resourceId,
+                                               @Param("projectId") Long projectId,
+                                               @Param("executeTime") LocalDateTime executeTime,
+                                               @Param("activatedStatus") int activatedStatus,
+                                               @Param("deprecatedStatus") int deprecatedStatus);
+
+    /**
+     * 按站点主键反查自定义站点图标是否仍在引用。
+     */
+    @Update("""
+            UPDATE resource
+            SET process_status = #{deprecatedStatus},
+                deprecated_at = #{executeTime},
+                updated_at = #{executeTime}
+            WHERE id = #{resourceId}
+              AND biz_id = #{siteId}
+              AND deleted_at IS NULL
+              AND process_status = #{activatedStatus}
+              AND storage_cleaned_at IS NULL
               AND NOT EXISTS (
                   SELECT 1 FROM organization_site
-                  WHERE deleted_at IS NULL AND icon_file_id = #{resourceId}
+                  WHERE id = #{siteId}
+                    AND deleted_at IS NULL
+                    AND icon_file_id = #{resourceId}
               )
+            """)
+    int deprecateUnreferencedSiteIcon(@Param("resourceId") Long resourceId,
+                                      @Param("siteId") Long siteId,
+                                      @Param("executeTime") LocalDateTime executeTime,
+                                      @Param("activatedStatus") int activatedStatus,
+                                      @Param("deprecatedStatus") int deprecatedStatus);
+
+    /**
+     * 按任务实例主键与 (task_instance_id, version_no) 索引范围反查任务提交及暂存 JSON 中的 fileId 引用。
+     * LIKE 带上结束引号，避免 12 命中 123。
+     */
+    @Update("""
+            UPDATE resource
+            SET process_status = #{deprecatedStatus},
+                deprecated_at = #{executeTime},
+                updated_at = #{executeTime}
+            WHERE id = #{resourceId}
+              AND biz_id = #{taskInstanceId}
+              AND deleted_at IS NULL
+              AND process_status = #{activatedStatus}
+              AND storage_cleaned_at IS NULL
               AND NOT EXISTS (
                   SELECT 1 FROM task_submission submission
                   INNER JOIN task_instance instance
                       ON instance.id = submission.task_instance_id AND instance.deleted_at IS NULL
-                  WHERE submission.deleted_at IS NULL
+                  WHERE submission.task_instance_id = #{taskInstanceId}
+                    AND submission.deleted_at IS NULL
                     AND submission.metadata LIKE CONCAT('%"fileId":"', #{resourceId}, '"%')
               )
               AND NOT EXISTS (
                   SELECT 1 FROM task_instance draft_instance
-                  WHERE draft_instance.deleted_at IS NULL
+                  WHERE draft_instance.id = #{taskInstanceId}
+                    AND draft_instance.deleted_at IS NULL
                     AND draft_instance.draft_metadata LIKE CONCAT('%"fileId":"', #{resourceId}, '"%')
               )
             """)
-    int deprecateIfUnreferenced(@Param("resourceId") Long resourceId,
-                                @Param("executeTime") LocalDateTime executeTime,
-                                @Param("activatedStatus") int activatedStatus,
-                                @Param("deprecatedStatus") int deprecatedStatus);
+    int deprecateUnreferencedTaskSubmit(@Param("resourceId") Long resourceId,
+                                        @Param("taskInstanceId") Long taskInstanceId,
+                                        @Param("executeTime") LocalDateTime executeTime,
+                                        @Param("activatedStatus") int activatedStatus,
+                                        @Param("deprecatedStatus") int deprecatedStatus);
 
     /**
      * 组织文件页主动弃置任务提交文件。提交内容和暂存仍可能引用它，那些页面会显示为不可用。

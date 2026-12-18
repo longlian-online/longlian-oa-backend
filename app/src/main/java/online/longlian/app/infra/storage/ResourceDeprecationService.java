@@ -27,6 +27,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ResourceDeprecationService {
     private static final int BATCH_SIZE = 100;
+    static final Set<String> SUPPORTED_BIZ_TYPES = Set.of(
+            "cover", "thumbnail", "avatar", "project_attachment", "site_icon", "task_submit");
 
     private final ResourceMapper resourceMapper;
     private final ResourceReadMetadataCache resourceReadMetadataCache;
@@ -78,8 +80,7 @@ public class ResourceDeprecationService {
             List<Long> batchDeprecatedIds = new ArrayList<>();
             for (Resource resource : batch) {
                 lastId = resource.getId();
-                int updated = resourceMapper.deprecateIfUnreferenced(resource.getId(), executeTime,
-                        FileProcessStatus.Activated.getCode(), FileProcessStatus.Deprecated.getCode());
+                int updated = deprecateSingleIfUnreferenced(resource, executeTime);
                 if (updated == 1) {
                     deprecated.add(resource);
                     batchDeprecatedIds.add(resource.getId());
@@ -93,7 +94,6 @@ public class ResourceDeprecationService {
             }
         }
         if (deprecated.isEmpty()) {
-            log.info("资源弃置本轮没有弃置资源: executeTime={}", executeTime);
             return;
         }
         for (Resource resource : deprecated) {
@@ -101,6 +101,35 @@ public class ResourceDeprecationService {
                     resource.getId(), resource.getBizType(), resource.getBizId(), resource.getOrgId(), executeTime);
         }
         log.info("资源弃置本轮完成: count={}, executeTime={}", deprecated.size(), executeTime);
+    }
+
+    private int deprecateSingleIfUnreferenced(Resource resource, LocalDateTime executeTime) {
+        String bizType = resource.getBizType();
+        Long bizId = resource.getBizId();
+        if (bizType == null || bizId == null || bizId <= 0L) {
+            log.warn("跳过异常已激活资源的弃置检查: id={}, bizType={}, bizId={}",
+                    resource.getId(), bizType, bizId);
+            return 0;
+        }
+        int activated = FileProcessStatus.Activated.getCode();
+        int deprecated = FileProcessStatus.Deprecated.getCode();
+        return switch (bizType) {
+            case "cover", "thumbnail" -> resourceMapper.deprecateUnreferencedProjectMedia(
+                    resource.getId(), bizId, executeTime, activated, deprecated);
+            case "avatar" -> resourceMapper.deprecateUnreferencedAvatar(
+                    resource.getId(), bizId, executeTime, activated, deprecated);
+            case "project_attachment" -> resourceMapper.deprecateUnreferencedProjectAttachment(
+                    resource.getId(), bizId, executeTime, activated, deprecated);
+            case "site_icon" -> resourceMapper.deprecateUnreferencedSiteIcon(
+                    resource.getId(), bizId, executeTime, activated, deprecated);
+            case "task_submit" -> resourceMapper.deprecateUnreferencedTaskSubmit(
+                    resource.getId(), bizId, executeTime, activated, deprecated);
+            default -> {
+                log.warn("跳过未登记业务类型的资源弃置检查: id={}, bizType={}, bizId={}",
+                        resource.getId(), bizType, bizId);
+                yield 0;
+            }
+        };
     }
 
     private LambdaQueryWrapper<Resource> activatedBatch(long lastId) {
