@@ -133,11 +133,11 @@ class ProjectWorkflowPresetApiTest extends BaseApiTest {
     }
 
     @Test
-    void shouldOmitDisabledTemplateTaskAndMemberLikeUnsetAndAllowOwnerKeepingLeaderPersonalTemplate() {
+    void shouldRejectDeprecatedPersonalTemplateAndOmitDisabledTemplateTaskAndMember() {
         seedOrgAndProject();
         jdbcTemplate.update(
                 "INSERT INTO `task_template` (id, org_id, name, description, status, scope, ref_count, creator_id) "
-                        + "VALUES (?, ?, '负责人个人模板', '', 1, 1, 0, ?)",
+                        + "VALUES (?, ?, '废弃个人模板', '', 1, 1, 0, ?)",
                 67002L, ORG_ID, LEADER_ID);
 
         String leaderToken = loginAs("preset_leader", "123456");
@@ -145,26 +145,27 @@ class ProjectWorkflowPresetApiTest extends BaseApiTest {
                 .body(Map.of(
                         "defaultTaskTemplateId", "67002",
                         "assignees", List.of(
-                                Map.of("baseTaskId", "66001", "userId", Long.toString(MEMBER_A_ID)),
-                                Map.of("baseTaskId", "66002", "userId", Long.toString(MEMBER_B_ID)))))
+                                Map.of("baseTaskId", "66001", "userId", Long.toString(MEMBER_A_ID)))))
                 .put("/app/projects/64001/workflow-preset")
                 .then()
                 .statusCode(200)
-                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
+                .body("code", equalTo(ResultCode.PARAM_ERROR.getCode()));
 
-        // 组织所有者具备企划代管权限：可读且 templateUsable=false，不改模板仅改分工时允许保留原个人模板
-        String ownerToken = loginAs("preset_owner", "123456");
-        authRequest(ownerToken)
+        // 若历史库仍挂着 scope=1 的默认模板，GET 表现等同未设置
+        jdbcTemplate.update("UPDATE `project` SET default_task_template_id = 67002 WHERE id = 64001");
+        authRequest(leaderToken)
                 .get("/app/projects/64001/workflow-preset")
                 .then()
                 .statusCode(200)
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()))
-                .body("data.defaultTaskTemplateId", equalTo("67002"))
+                .body("data.defaultTaskTemplateId", nullValue())
+                .body("data.defaultTaskTemplateName", nullValue())
                 .body("data.templateUsable", equalTo(false));
 
-        authRequest(ownerToken)
+        // 绑定组织通用模板后，组织所有者具备企划代管权限可直接读写
+        authRequest(leaderToken)
                 .body(Map.of(
-                        "defaultTaskTemplateId", "67002",
+                        "defaultTaskTemplateId", "67001",
                         "assignees", List.of(
                                 Map.of("baseTaskId", "66001", "userId", Long.toString(MEMBER_A_ID)),
                                 Map.of("baseTaskId", "66002", "userId", Long.toString(MEMBER_B_ID)))))
@@ -173,8 +174,17 @@ class ProjectWorkflowPresetApiTest extends BaseApiTest {
                 .statusCode(200)
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()));
 
+        String ownerToken = loginAs("preset_owner", "123456");
+        authRequest(ownerToken)
+                .get("/app/projects/64001/workflow-preset")
+                .then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.defaultTaskTemplateId", equalTo("67001"))
+                .body("data.templateUsable", equalTo(true));
+
         // 禁用模板与「嵌字」原子任务后，GET 不再返回对应禁用对象，表现等同未设置
-        jdbcTemplate.update("UPDATE `task_template` SET status = 0 WHERE id = 67002");
+        jdbcTemplate.update("UPDATE `task_template` SET status = 0 WHERE id = 67001");
         jdbcTemplate.update("UPDATE `base_task` SET status = 0 WHERE id = 66002");
 
         authRequest(leaderToken)

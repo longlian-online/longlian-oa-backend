@@ -6,6 +6,7 @@ import online.longlian.app.common.enumeration.SortDirection;
 import online.longlian.app.common.enumeration.TaskTemplateSortBy;
 import online.longlian.app.pojo.bo.workflow.template.TaskTemplateListParamsBO;
 import online.longlian.app.pojo.entity.TaskTemplate;
+import online.longlian.common.enumeration.TaskTemplateScope;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
@@ -16,6 +17,7 @@ public class TaskTemplateQueryBuilder {
     public LambdaQueryWrapper<TaskTemplate> buildListQuery(TaskTemplateListParamsBO params) {
         LambdaQueryWrapper<TaskTemplate> queryWrapper = new LambdaQueryWrapper<TaskTemplate>()
                 .eq(TaskTemplate::getOrgId, params.getOrgId())
+                .eq(TaskTemplate::getScope, TaskTemplateScope.ORGANIZATION)
                 .eq(params.getStatus() != null, TaskTemplate::getStatus, params.getStatus())
                 .ge(params.getStartCreatedTime() != null, TaskTemplate::getCreatedAt, params.getStartCreatedTime())
                 .le(params.getEndCreatedTime() != null, TaskTemplate::getCreatedAt, params.getEndCreatedTime());

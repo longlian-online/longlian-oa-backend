@@ -25,7 +25,7 @@ public class TaskApiTest extends BaseApiTest {
         jdbcTemplate.update(
                 "INSERT INTO `task_template` (id, org_id, name, description, status, scope, creator_id, created_at, updated_at) " +
                         "VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), NOW())",
-                1L, 1L, "模板1", "描述", 1, 1, 1L
+                1L, 1L, "模板1", "描述", 1, 2, 1L
         );
         jdbcTemplate.update(
                 "INSERT INTO base_task (id, org_id, name, meta_schema, status, creator_id) VALUES (1, 1, '翻译', '[]', 0, 1)");

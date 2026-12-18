@@ -7,19 +7,28 @@ import online.longlian.app.common.annotation.NotWrap;
 import online.longlian.app.common.annotation.JsonLongIdString;
 import online.longlian.app.common.annotation.ResponseMessage;
 import online.longlian.app.common.config.JacksonConfig;
+import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.metrics.ApiResultMetrics;
 import online.longlian.app.common.metrics.ResultMetricCapture;
 import online.longlian.app.common.result.Result;
 import online.longlian.app.common.result.ResultCode;
 import online.longlian.common.enumeration.ProjectStatus;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.StringHttpMessageConverter;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.http.server.ServletServerHttpRequest;
 import org.springframework.http.server.ServletServerHttpResponse;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.method.ControllerAdviceBean;
 import org.springframework.web.servlet.HandlerMapping;
 
 import java.lang.reflect.Method;
@@ -29,6 +38,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class ResultResponseBodyAdviceTest {
 
@@ -144,6 +156,49 @@ class ResultResponseBodyAdviceTest {
     }
 
     @Test
+    void shouldApplyAdviceToGlobalExceptionHandlerAndControllersOnly() {
+        try (GenericApplicationContext context = new GenericApplicationContext()) {
+            context.registerBean("resultResponseBodyAdvice", ResultResponseBodyAdvice.class, () -> advice);
+            context.refresh();
+            ControllerAdviceBean adviceBean = ControllerAdviceBean.findAnnotatedBeans(context).getFirst();
+
+            assertThat(adviceBean.isApplicableToBeanType(GlobalExceptionHandler.class)).isTrue();
+            assertThat(adviceBean.isApplicableToBeanType(online.longlian.app.controller.common.SystemController.class)).isTrue();
+            assertThat(adviceBean.isApplicableToBeanType(OutsidePackageController.class)).isFalse();
+        }
+    }
+
+    @Test
+    void shouldRecordAppAndSystemExceptionsHandledByGlobalExceptionHandlerThroughSpringMvc() throws Exception {
+        try (ResultMetricCapture capture = ResultMetricCapture.open()) {
+            MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new ExceptionThrowingController())
+                    .setControllerAdvice(
+                            new GlobalExceptionHandler(),
+                            new ResultResponseBodyAdvice(capture.metrics(), objectMapper))
+                    .setMessageConverters(new MappingJackson2HttpMessageConverter(objectMapper))
+                    .build();
+
+            mockMvc.perform(get("/test/items/42/biz-error"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value(ResultCode.OPERATION_FAIL.getCode()))
+                    .andExpect(jsonPath("$.msg").value("操作失败，密码错误"))
+                    .andExpect(jsonPath("$.data").doesNotExist());
+
+            mockMvc.perform(get("/test/items/42/user-missing"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value(ResultCode.USER_NOT_EXIT.getCode()));
+
+            mockMvc.perform(get("/test/items/42/sys-error"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value(ResultCode.FAIL.getCode()));
+
+            assertThat(capture.count(ResultCode.OPERATION_FAIL.getCode(), "/test/items/{id}/biz-error")).isEqualTo(1);
+            assertThat(capture.count(ResultCode.USER_NOT_EXIT.getCode(), "/test/items/{id}/user-missing")).isEqualTo(1);
+            assertThat(capture.count(ResultCode.FAIL.getCode(), "/test/items/{id}/sys-error")).isEqualTo(1);
+        }
+    }
+
+    @Test
     void shouldKeepJacksonIdEnumAndNullResultContracts() throws Exception {
         ObjectMapper objectMapper = JacksonConfig.createObjectMapper();
         String json = objectMapper.writeValueAsString(new SerializationFixture());
@@ -173,6 +228,27 @@ class ResultResponseBodyAdviceTest {
         }
     }
 
+
+    @RestController
+    private static class ExceptionThrowingController {
+        @GetMapping("/test/items/{id}/biz-error")
+        public String bizError(@PathVariable Long id) {
+            throw new AppException(ResultCode.OPERATION_FAIL, "密码错误");
+        }
+
+        @GetMapping("/test/items/{id}/user-missing")
+        public String userMissing(@PathVariable Long id) {
+            throw new AppException(ResultCode.USER_NOT_EXIT);
+        }
+
+        @GetMapping("/test/items/{id}/sys-error")
+        public String sysError(@PathVariable Long id) {
+            throw new IllegalStateException("unexpected");
+        }
+    }
+
+    private static class OutsidePackageController {
+    }
 
     private static class SerializationFixture {
         @JsonLongIdString

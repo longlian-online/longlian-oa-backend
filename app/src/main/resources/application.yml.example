@@ -22,13 +22,16 @@ server:
 
 longlian:
   # 邮件发件显示名、对外展示用的系统名称
-  display-name: "longlian-oa"
+  display-name: "白箱"
   # 对外部署地址；用于 OpenAPI 文档及需生成绝对地址的业务代码。
   server-url: http://localhost:10003
   # 用户端站点根地址，邮件等第三方入口拼 /go。只写协议和主机，不要带路径。
   web-url: http://localhost:5173
   # 站内通知邮件打开统计像素。测试服和正式服不同，未配置则不插入。不把地址写进仓库。
   inbox-notification-pixel-url: ""
+  webhook:
+    # 用于 AES-GCM 加密组织 Webhook 签名密钥的主密钥（生产环境必须配置不少于 32 字节的随机密钥，不可使用默认值）
+    secret-key: "longlian-oa-webhook-dev-master-key"
   captcha:
     # 先部署 FCaptcha 和携带票据的前端，再设为 true 强制校验。
     enabled: false
@@ -123,8 +126,6 @@ storage:
   unbound-resource-retention: 24h
   # 曾绑定后废弃的文件从 deprecated_at 起保留，期满物理删除
   abandoned-resource-retention: 30d
-  # 与对象实际大小核对的间隔，不在统计请求里发起 HEAD
-  size-reconcile-interval: 24h
   # 关闭时读取走存储后端原生链接；开启后统一签发 CDN 路径令牌。
   cdn:
     enabled: false

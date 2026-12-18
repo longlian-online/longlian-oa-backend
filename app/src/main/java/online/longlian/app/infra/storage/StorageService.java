@@ -8,7 +8,6 @@ import online.longlian.common.enumeration.StorageType;
 
 import java.util.List;
 import java.util.Map;
-import java.util.OptionalLong;
 
 /**
  * 文件存储策略接口。
@@ -82,11 +81,6 @@ public interface StorageService {
     void delete(String key);
 
     /**
-     * 读取对象的实际字节数。对象不存在时返回 empty，不把缺失当成零字节。
-     */
-    OptionalLong findContentLength(String key);
-
-    /**
      * 当前存储后端是否支持分块上传。仅 COS 返回 true。
      */
     default boolean supportsMultipart() {
@@ -98,6 +92,13 @@ public interface StorageService {
      */
     default String initiateMultipartUpload(String key, String contentDisposition) {
         throw new UnsupportedOperationException("当前存储后端不支持分块上传");
+    }
+
+    /**
+     * 初始化分块上传任务并返回远端 uploadId，同时写入对象 Content-Type 元数据。
+     */
+    default String initiateMultipartUpload(String key, String contentDisposition, String contentType) {
+        return initiateMultipartUpload(key, contentDisposition);
     }
 
     /**

@@ -30,7 +30,7 @@ public class TaskTemplateController {
 
     @Operation(
             summary = "获取用户可选流程模板",
-            description = "创建项目弹窗使用的流程模板下拉选项，查询组织通用模板+我的个人模板"
+            description = "创建项目弹窗使用的流程模板下拉选项，仅返回当前组织启用中的组织通用模板"
     )
     @GetMapping("/options")
     @ResponseMessage("查询成功")

@@ -497,7 +497,7 @@ CREATE TABLE `task_template` (
   `name` varchar(100) NOT NULL COMMENT "任务模板名称",
   `description` varchar(500) NULL DEFAULT "" COMMENT "模板说明",
   `status` tinyint NOT NULL DEFAULT 1 COMMENT "状态 1-启用 0-禁用",
-  `scope` tinyint NOT NULL DEFAULT 1 COMMENT "1-个人模板 2-组织通用模板",
+  `scope` tinyint NOT NULL DEFAULT 2 COMMENT "已废弃，固定为 2-组织通用模板",
   `ref_count` int NOT NULL DEFAULT 0 COMMENT "关联的项目数",
   `creator_id` bigint NOT NULL COMMENT "创建人ID",
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,

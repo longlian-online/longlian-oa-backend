@@ -118,7 +118,7 @@ class MultipartUploadServiceTest {
     @Test
     void shouldInitCosMultipartAndStoreRedisSession() {
         when(storageService.supportsMultipart()).thenReturn(true);
-        when(storageService.initiateMultipartUpload(anyString(), anyString())).thenReturn("cos-up-1");
+        when(storageService.initiateMultipartUpload(anyString(), anyString(), anyString())).thenReturn("cos-up-1");
 
         ResourceCreateParamsBO params = new ResourceCreateParamsBO(
                 10L, 20L, "pack.zip", "zip", 12L * 1024 * 1024, "application/zip", "task_submit");
@@ -138,7 +138,7 @@ class MultipartUploadServiceTest {
     @Test
     void shouldAbortRemoteUploadWhenInitPersistenceFails() {
         when(storageService.supportsMultipart()).thenReturn(true);
-        when(storageService.initiateMultipartUpload(anyString(), any())).thenReturn("cos-up-fail");
+        when(storageService.initiateMultipartUpload(anyString(), any(), any())).thenReturn("cos-up-fail");
         doThrow(new RuntimeException("redis down"))
                 .when(valueOps).set(anyString(), anyString(), any(Duration.class));
 
@@ -333,7 +333,7 @@ class MultipartUploadServiceTest {
 
         // 初始化持久化失败且远端补偿 abort 也抛异常时应吞掉补偿异常并抛出原异常
         storageProperties.getMultipart().setPartSizeBytes(5L * 1024 * 1024);
-        when(storageService.initiateMultipartUpload(anyString(), any())).thenReturn("cos-up-err");
+        when(storageService.initiateMultipartUpload(anyString(), any(), any())).thenReturn("cos-up-err");
         doThrow(new RuntimeException("redis down"))
                 .when(valueOps).set(anyString(), anyString(), any(Duration.class));
         doThrow(new RuntimeException("cos abort down"))

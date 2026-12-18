@@ -15,7 +15,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -27,6 +29,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ResourceDeprecationService {
     private static final int BATCH_SIZE = 100;
+    static final Set<String> SUPPORTED_BIZ_TYPES = Set.of(
+            "cover", "thumbnail", "avatar", "project_attachment", "site_icon", "task_submit");
 
     private final ResourceMapper resourceMapper;
     private final ResourceReadMetadataCache resourceReadMetadataCache;
@@ -75,14 +79,21 @@ public class ResourceDeprecationService {
             if (batch.isEmpty()) {
                 break;
             }
+            lastId = batch.get(batch.size() - 1).getId();
+            Map<DeprecationGroup, List<Resource>> grouped = groupByDeprecationTarget(batch);
             List<Long> batchDeprecatedIds = new ArrayList<>();
-            for (Resource resource : batch) {
-                lastId = resource.getId();
-                int updated = resourceMapper.deprecateIfUnreferenced(resource.getId(), executeTime,
-                        FileProcessStatus.Activated.getCode(), FileProcessStatus.Deprecated.getCode());
-                if (updated == 1) {
-                    deprecated.add(resource);
-                    batchDeprecatedIds.add(resource.getId());
+            for (Map.Entry<DeprecationGroup, List<Resource>> entry : grouped.entrySet()) {
+                List<Resource> candidates = entry.getValue();
+                List<Long> candidateIds = candidates.stream().map(Resource::getId).toList();
+                int updated = deprecateGroupIfUnreferenced(entry.getKey(), candidateIds, executeTime);
+                if (updated > 0) {
+                    Set<Long> deprecatedIdSet = deprecatedIds(candidateIds);
+                    for (Resource candidate : candidates) {
+                        if (deprecatedIdSet.contains(candidate.getId())) {
+                            deprecated.add(candidate);
+                            batchDeprecatedIds.add(candidate.getId());
+                        }
+                    }
                 }
             }
             if (!batchDeprecatedIds.isEmpty()) {
@@ -93,7 +104,6 @@ public class ResourceDeprecationService {
             }
         }
         if (deprecated.isEmpty()) {
-            log.info("资源弃置本轮没有弃置资源: executeTime={}", executeTime);
             return;
         }
         for (Resource resource : deprecated) {
@@ -101,6 +111,44 @@ public class ResourceDeprecationService {
                     resource.getId(), resource.getBizType(), resource.getBizId(), resource.getOrgId(), executeTime);
         }
         log.info("资源弃置本轮完成: count={}, executeTime={}", deprecated.size(), executeTime);
+    }
+
+    private Map<DeprecationGroup, List<Resource>> groupByDeprecationTarget(List<Resource> batch) {
+        Map<DeprecationGroup, List<Resource>> grouped = new EnumMap<>(DeprecationGroup.class);
+        for (Resource resource : batch) {
+            String bizType = resource.getBizType();
+            Long bizId = resource.getBizId();
+            if (bizType == null || bizId == null || bizId <= 0L) {
+                log.warn("跳过异常已激活资源的弃置检查: id={}, bizType={}, bizId={}",
+                        resource.getId(), bizType, bizId);
+                continue;
+            }
+            DeprecationGroup group = DeprecationGroup.fromBizType(bizType);
+            if (group == null) {
+                log.warn("跳过未登记业务类型的资源弃置检查: id={}, bizType={}, bizId={}",
+                        resource.getId(), bizType, bizId);
+                continue;
+            }
+            grouped.computeIfAbsent(group, ignored -> new ArrayList<>()).add(resource);
+        }
+        return grouped;
+    }
+
+    private int deprecateGroupIfUnreferenced(DeprecationGroup group, List<Long> resourceIds, LocalDateTime executeTime) {
+        int activated = FileProcessStatus.Activated.getCode();
+        int deprecated = FileProcessStatus.Deprecated.getCode();
+        return switch (group) {
+            case PROJECT_MEDIA -> resourceMapper.deprecateUnreferencedProjectMedia(
+                    resourceIds, executeTime, activated, deprecated);
+            case AVATAR -> resourceMapper.deprecateUnreferencedAvatar(
+                    resourceIds, executeTime, activated, deprecated);
+            case PROJECT_ATTACHMENT -> resourceMapper.deprecateUnreferencedProjectAttachment(
+                    resourceIds, executeTime, activated, deprecated);
+            case SITE_ICON -> resourceMapper.deprecateUnreferencedSiteIcon(
+                    resourceIds, executeTime, activated, deprecated);
+            case TASK_SUBMIT -> resourceMapper.deprecateUnreferencedTaskSubmit(
+                    resourceIds, executeTime, activated, deprecated);
+        };
     }
 
     private LambdaQueryWrapper<Resource> activatedBatch(long lastId) {
@@ -113,5 +161,24 @@ public class ResourceDeprecationService {
                 .gt(Resource::getId, lastId)
                 .orderByAsc(Resource::getId)
                 .last("LIMIT " + BATCH_SIZE);
+    }
+
+    private enum DeprecationGroup {
+        PROJECT_MEDIA,
+        AVATAR,
+        PROJECT_ATTACHMENT,
+        SITE_ICON,
+        TASK_SUBMIT;
+
+        private static DeprecationGroup fromBizType(String bizType) {
+            return switch (bizType) {
+                case "cover", "thumbnail" -> PROJECT_MEDIA;
+                case "avatar" -> AVATAR;
+                case "project_attachment" -> PROJECT_ATTACHMENT;
+                case "site_icon" -> SITE_ICON;
+                case "task_submit" -> TASK_SUBMIT;
+                default -> null;
+            };
+        }
     }
 }

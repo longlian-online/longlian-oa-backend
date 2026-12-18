@@ -12,10 +12,12 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "longlian.webhook")
 public class WebhookProperties {
 
+    public static final String DEFAULT_DEV_SECRET_KEY = "longlian-oa-webhook-dev-master-key";
+
     /**
-     * 用于 AES-GCM 加密 Webhook 签名密钥的主密钥文本（生产环境应通过配置注入）。
+     * 用于 AES-GCM 加密 Webhook 签名密钥的主密钥文本（生产环境必须通过配置注入）。
      */
-    private String secretKey = "longlian-oa-webhook-dev-master-key";
+    private String secretKey = DEFAULT_DEV_SECRET_KEY;
 
     /**
      * 单个组织最多可配置的未删除 Webhook 端点数。

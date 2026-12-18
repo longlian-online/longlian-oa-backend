@@ -53,6 +53,7 @@ Controller → [UseCase（跨模块编排/聚合视图，按需）] → Service�
 7. 返回头像、缩略图、列表封面等需要即时缩放的图片链接时，**必须**通过 `ImageResizePreset`（`AVATAR` / `THUMBNAIL` / `COVER`）配合 `ResourceService.getResourceReadUrl(s)` 统一附加缩放参数，禁止在业务代码中手写 `eo-img.resize=...` 拼接；用户头像与组织头像在所有接口中一律使用 `ImageResizePreset.AVATAR`（`w/64/h/64`），以保证跨页面 URL 一致并复用浏览器缓存；仅详情页原图与附件下载才直接返回未缩放链接
 8. **对外产品名称统一使用「白箱」**：禁止在 Swagger/OpenAPI 文档、MCP 工具描述、Schema 示例与对外提示文案中出现「龙联 OA」相关字眼（仓库名、Java 包名与 `longlian.*` 配置前缀等底层技术标识除外）
 9. **所有接口响应 ID 字段必须以字符串返回**：`pojo/vo/**` 下所有 `id`、`*Id`、`*Ids` 字段必须使用 `String` 或标注 `@JsonLongIdString` 并声明 `@Schema(type = "string")`，由 `ArchitectureRulesTest#voIdFieldsShouldSerializeAsString` 强制守门
+10. **禁止在循环内操作外部资源**：无特殊理由禁止在循环或 `forEach`/`Stream` 迭代回调中逐条操作数据库、HTTP、Redis、对象存储远程 IO 或邮件，必须尽可能批量处理；确有正当理由须标注 `@AllowExternalIoInLoop(reason = "...")`，由 `ExternalIoInLoopRulesTest` 强制守门（详见 [`docs/standard.md`](docs/standard.md) 第 20 条）
 
 ## 通用返回格式
 

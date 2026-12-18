@@ -12,6 +12,7 @@ import online.longlian.app.pojo.bo.workflow.template.TaskTemplateUpdateParamsBO;
 import online.longlian.app.pojo.entity.TaskTemplate;
 import online.longlian.app.service.workflow.basetask.BaseTaskService;
 import online.longlian.common.enumeration.Status;
+import online.longlian.common.enumeration.TaskTemplateScope;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -54,6 +55,7 @@ class TaskTemplateHandlerTest {
         when(taskTemplateMapper.selectById(8L)).thenReturn(TaskTemplate.builder()
                 .id(8L)
                 .orgId(1L)
+                .scope(TaskTemplateScope.ORGANIZATION)
                 .status(Status.ENABLED)
                 .build());
         doThrow(new AppException(ResultCode.PARAM_ERROR)).when(baseTaskService).lockBaseTasks(eq(1L), any());
@@ -75,7 +77,23 @@ class TaskTemplateHandlerTest {
     @Test
     void updateTaskTemplate_otherOrganization_rejectsWithoutNodeChanges() {
         when(taskTemplateMapper.selectById(8L)).thenReturn(TaskTemplate.builder()
-                .id(8L).orgId(2L).status(Status.ENABLED).build());
+                .id(8L).orgId(2L).scope(TaskTemplateScope.ORGANIZATION).status(Status.ENABLED).build());
+
+        assertThatThrownBy(() -> handler.updateTaskTemplate(TaskTemplateUpdateParamsBO.builder()
+                .templateId(8L).orgId(1L).name("修订模板").description("说明")
+                .nodes(List.of(node(10L, 1))).build()))
+                .isInstanceOfSatisfying(AppException.class, ex -> {
+                    assertThat(ex.getCode()).isEqualTo(ResultCode.UNAUTHORIZED_OPERATION.getCode());
+                    assertThat(ex.getMessage()).contains("无权操作该任务模板");
+                });
+
+        verifyNoInteractions(baseTaskService, taskTemplateNodeMapper);
+    }
+
+    @Test
+    void updateTaskTemplate_personalScope_rejectsWithoutNodeChanges() {
+        when(taskTemplateMapper.selectById(8L)).thenReturn(TaskTemplate.builder()
+                .id(8L).orgId(1L).scope(TaskTemplateScope.PERSONAL).status(Status.ENABLED).build());
 
         assertThatThrownBy(() -> handler.updateTaskTemplate(TaskTemplateUpdateParamsBO.builder()
                 .templateId(8L).orgId(1L).name("修订模板").description("说明")
@@ -91,7 +109,7 @@ class TaskTemplateHandlerTest {
     @Test
     void updateTaskTemplate_disabled_rejectsWithoutNodeChanges() {
         when(taskTemplateMapper.selectById(8L)).thenReturn(TaskTemplate.builder()
-                .id(8L).orgId(1L).status(Status.DISABLED).build());
+                .id(8L).orgId(1L).scope(TaskTemplateScope.ORGANIZATION).status(Status.DISABLED).build());
 
         assertThatThrownBy(() -> handler.updateTaskTemplate(TaskTemplateUpdateParamsBO.builder()
                 .templateId(8L).orgId(1L).name("修订模板").description("说明")

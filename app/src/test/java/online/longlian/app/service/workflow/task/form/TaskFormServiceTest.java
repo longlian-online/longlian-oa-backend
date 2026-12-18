@@ -73,7 +73,9 @@ class TaskFormServiceTest {
     void shouldRejectNumbersWhoseDisplayFormWouldExpandWithoutBound() {
         List<TaskFormFieldBO> fields = List.of(field("count", "number", true));
         for (String huge : List.of("1e-1000000", "1e1000000", "1e-13", "0.0000000000001",
-                "1234567890123456789", "1234567890123456789012345")) {
+                "1234567890123456789", "1234567890123456789012345",
+                "1e2147483647", "9.99e2147483647", "1e-2147483647", "1e-2147483648", "1e18",
+                "0." + "0".repeat(100) + "1")) {
             assertThatThrownBy(() -> service.validateValues(fields, Map.of("count", huge)))
                     .isInstanceOf(AppException.class);
         }

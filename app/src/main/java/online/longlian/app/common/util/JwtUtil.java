@@ -7,8 +7,11 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
@@ -19,7 +22,12 @@ import java.time.Clock;
 @Component
 @RequiredArgsConstructor
 public class JwtUtil {
+    static final String EXAMPLE_PLACEHOLDER_SECRET = "ChangeMe_DevOnly_JwtSecretKey_MustBeAtLeast32Bytes!";
+
     private final Clock clock;
+
+    @Autowired(required = false)
+    private Environment environment;
 
     @Value("${jwt.secret}")
     private String secret;
@@ -40,7 +48,27 @@ public class JwtUtil {
 
     @PostConstruct
     public void init() {
+        if (!StringUtils.hasText(secret)) {
+            throw new IllegalStateException("jwt.secret 不能为空");
+        }
+        if (!isDevOrTestEnvironment(environment) && EXAMPLE_PLACEHOLDER_SECRET.equals(secret.trim())) {
+            throw new IllegalStateException("生产环境禁止使用示例占位 jwt.secret");
+        }
         this.signingKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static boolean isDevOrTestEnvironment(Environment environment) {
+        if (environment == null) {
+            return true;
+        }
+        for (String profile : environment.getActiveProfiles()) {
+            if ("dev".equalsIgnoreCase(profile)
+                    || "local".equalsIgnoreCase(profile)
+                    || "test".equalsIgnoreCase(profile)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public String generateToken(Long userId) {

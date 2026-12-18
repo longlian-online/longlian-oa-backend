@@ -14,7 +14,6 @@ public class StorageProperties {
     private long presignedUrlTtlSeconds = 300;
     private Duration unboundResourceRetention = Duration.ofHours(24);
     private Duration abandonedResourceRetention = Duration.ofDays(30);
-    private Duration sizeReconcileInterval = Duration.ofHours(24);
     private CdnConfig cdn;
     private LocalConfig local;
     private CosConfig cos;
