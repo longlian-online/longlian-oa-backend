@@ -21,7 +21,9 @@ class OpenItemFlowControllerTest {
     void shouldMapItemStatusEnumAndParseRevisionAsLong() {
         ItemTaskFlowService flowService = mock(ItemTaskFlowService.class);
         ItemTaskNodeResultBO n1 = ItemTaskNodeResultBO.builder()
-                .baseTaskId(1L).name("翻译").sort(1).parallelSort(1)
+                .id(901L).baseTaskId(1L).name("翻译").sort(1).parallelSort(1)
+                .slotIndex(1).slotTotal(1).removable(false)
+                .assigneeId(11L).assigneeNickname("译者A")
                 .taskInstanceId(100L).taskStatus(TaskInstanceStatus.CLAIMED).revision("5").build();
         ItemTaskNodeResultBO n2 = ItemTaskNodeResultBO.builder()
                 .baseTaskId(2L).name("校对").sort(2).parallelSort(1)

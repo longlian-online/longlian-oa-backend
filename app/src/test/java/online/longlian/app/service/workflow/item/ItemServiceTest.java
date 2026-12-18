@@ -81,6 +81,7 @@ class ItemServiceTest {
     @Mock private ProjectService projectService;
     @Mock private OrganizationMembershipService organizationMembershipService;
     @Mock private InboxNotificationService inboxNotificationService;
+    @Mock private org.springframework.context.ApplicationEventPublisher eventPublisher;
 
     private ItemService service;
 
@@ -96,7 +97,8 @@ class ItemServiceTest {
                 taskTemplateMapper, taskInstanceMapper, taskSubmissionMapper, Clock.systemUTC(),
                 itemQueryBuilder, itemAssembler, projectService, flowInitializer,
                 org.mockito.Mockito.mock(online.longlian.app.infra.event.DomainEventBus.class),
-                org.mockito.Mockito.mock(online.longlian.app.service.user.UserSummaryResolver.class));
+                org.mockito.Mockito.mock(online.longlian.app.service.user.UserSummaryResolver.class),
+                eventPublisher);
         lenient().when(taskSubmissionMapper.selectItemIdsWithSubmissionHistory(any())).thenReturn(List.of());
         lenient().when(projectService.lockEnabledProject(any())).thenReturn(new ProjectAccessResultBO(1L));
     }
@@ -766,6 +768,39 @@ class ItemServiceTest {
                         ex -> assertThat(ex.getCode()).isEqualTo(ResultCode.DATA_NOT_EXIT.getCode()));
         verify(itemMapper, never()).update(isNull(), any());
     }
+
+    @Test
+    void updateProjectItem_updatesTitleAndPublishesRenameEvent() {
+        when(itemMapper.selectById(2L)).thenReturn(Item.builder()
+                .id(2L).projectId(1L).title("第1话").build());
+        when(itemMapper.updateTitleById(any(), any(), any(), any())).thenReturn(1);
+
+        service.updateProjectItem(online.longlian.app.pojo.bo.workflow.item.ItemUpdateParamsBO.builder()
+                .projectId(1L).itemId(2L).orgId(1L).userId(1L).title("  第1话（修）  ").build());
+
+        verify(itemMapper).updateTitleById(org.mockito.ArgumentMatchers.eq(2L),
+                org.mockito.ArgumentMatchers.eq(1L),
+                org.mockito.ArgumentMatchers.eq("第1话（修）"), any());
+        verify(eventPublisher).publishEvent(any(online.longlian.app.pojo.bo.common.DeletionTargetRenamedEvent.class));
+    }
+
+    @Test
+    void updateProjectItem_blocksAdminOverrideWhenDisabledAndRejectsConcurrentMissingRow() {
+        when(projectService.lockEnabledProject(any())).thenReturn(new ProjectAccessResultBO(1L, 5L));
+
+        assertThatThrownBy(() -> service.updateProjectItem(online.longlian.app.pojo.bo.workflow.item.ItemUpdateParamsBO.builder()
+                .projectId(1L).itemId(2L).orgId(1L).userId(9L).allowAdminOverride(false).title("新名").build()))
+                .isInstanceOfSatisfying(AppException.class,
+                        ex -> assertThat(ex.getCode()).isEqualTo(ResultCode.UNAUTHORIZED_OPERATION.getCode()));
+
+        when(itemMapper.selectById(2L)).thenReturn(Item.builder().id(2L).projectId(1L).title("原名").build());
+        when(itemMapper.updateTitleById(any(), any(), any(), any())).thenReturn(0);
+        assertThatThrownBy(() -> service.updateProjectItem(online.longlian.app.pojo.bo.workflow.item.ItemUpdateParamsBO.builder()
+                .projectId(1L).itemId(2L).orgId(1L).userId(5L).allowAdminOverride(false).title("原名").build()))
+                .isInstanceOfSatisfying(AppException.class,
+                        ex -> assertThat(ex.getCode()).isEqualTo(ResultCode.DATA_NOT_EXIT.getCode()));
+    }
+
 
     private ItemCompleteParamsBO completeParams(Long userId) {
         return ItemCompleteParamsBO.builder().projectId(1L).itemId(2L).orgId(1L).userId(userId).build();

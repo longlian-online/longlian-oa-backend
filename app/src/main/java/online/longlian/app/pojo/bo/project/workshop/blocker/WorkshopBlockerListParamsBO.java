@@ -17,6 +17,7 @@ public class WorkshopBlockerListParamsBO {
     Integer minStaleDays;
     Boolean onlyRejected;
     String projectType;
+    Long typeId;
     Long assigneeId;
     String keyword;
     WorkshopBlockerSortBy sortBy;

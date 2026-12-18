@@ -44,7 +44,8 @@ public class OpenMyTaskService {
         LocalDateTime afterClaimedAt = cursor == null ? null : toDateTime(cursor.afterUpdatedAtMillis());
         Long afterInstanceId = cursor == null ? null : cursor.afterId();
         MyTaskKeysetResultBO page = myTaskService.listMyTasksKeyset(new MyTaskKeysetParamsBO(
-                userId, orgId, dto.getBucket(), afterClaimedAt, afterInstanceId, limit));
+                userId, orgId, dto.getBucket(), dto.getProjectId(), dto.getBaseTaskId(),
+                afterClaimedAt, afterInstanceId, limit));
         List<OpenMyTaskVO> items = page.list().stream().map(this::toVO).toList();
         if (!page.hasMore() || page.lastInstanceId() == null) {
             return new OpenPageVO<>(items, null, false);
@@ -58,6 +59,7 @@ public class OpenMyTaskService {
         OpenMyTaskVO vo = new OpenMyTaskVO();
         vo.setTaskInstanceId(item.instanceId());
         vo.setNodeName(item.nodeName());
+        vo.setBaseTaskId(item.baseTaskId());
         vo.setItemId(item.itemId());
         vo.setItemTitle(item.itemTitle());
         vo.setProjectId(item.projectId());
@@ -66,6 +68,15 @@ public class OpenMyTaskService {
         vo.setRevision(item.revision());
         vo.setClaimedAt(item.claimedAt());
         vo.setBucket(item.bucket());
+        vo.setRejected(item.rejected());
+        vo.setStageSort(item.stageSort());
+        vo.setSlotIndex(item.slotIndex());
+        vo.setSlotTotal(item.slotTotal());
+        vo.setSerialStep(item.serialStep());
+        vo.setWaitingStageName(item.waitingStageName());
+        vo.setWaitingSlotIndex(item.waitingSlotIndex());
+        vo.setWaitingSlotTotal(item.waitingSlotTotal());
+        vo.setWaitingSerialStep(item.waitingSerialStep());
         return vo;
     }
 

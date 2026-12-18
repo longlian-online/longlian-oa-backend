@@ -6,6 +6,7 @@ import online.longlian.app.common.annotation.JsonLongIdString;
 import online.longlian.common.enumeration.ProjectStatus;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Data
 @Schema(description = "开放接口企划条目")
@@ -21,6 +22,9 @@ public class OpenProjectVO {
     @Schema(description = "别名")
     private String alias;
 
+    @Schema(description = "简介")
+    private String description;
+
     @Schema(description = "封面读取链接，按次签发，短期有效")
     private String coverUrl;
 
@@ -31,11 +35,30 @@ public class OpenProjectVO {
     @Schema(type = "string", description = "企划类型ID")
     private Long typeId;
 
+    @Schema(description = "企划类型名称")
+    private String typeName;
+
     @Schema(description = "状态：进行中/已完成/已归档")
     private ProjectStatus status;
 
+    @JsonLongIdString
+    @Schema(type = "string", description = "当前企划负责人用户ID")
+    private Long leaderId;
+
+    @Schema(description = "当前企划负责人昵称")
+    private String leaderNickname;
+
     @Schema(description = "当前密钥用户是否为企划创建人")
     private boolean creator;
+
+    @Schema(description = "当前密钥用户是否为企划当前负责人")
+    private boolean leader;
+
+    @Schema(description = "结构化企划标签列表")
+    private List<OpenProjectTagVO> tags;
+
+    @Schema(description = "结构化企划自定义字段列表")
+    private List<OpenProjectCustomFieldVO> customFields;
 
     @Schema(description = "创建时间")
     private LocalDateTime createdAt;

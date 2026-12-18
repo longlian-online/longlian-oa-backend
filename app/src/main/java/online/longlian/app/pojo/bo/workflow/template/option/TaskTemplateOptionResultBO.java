@@ -17,5 +17,7 @@ public class TaskTemplateOptionResultBO {
 
     private String name;
 
+    private String description;
+
     private List<TaskTemplateOptionNodeResultBO> nodes;
 }

@@ -52,4 +52,20 @@ class WorkshopProjectHandlerTest {
                 .isInstanceOfSatisfying(AppException.class,
                         ex -> assertThat(ex.getCode()).isEqualTo(ResultCode.PARAM_ERROR.getCode()));
     }
+
+    @Test
+    void requireEnabledTypeId_enabledProjectType_returnsTypeId() {
+        when(projectTypeMapper.selectOne(any())).thenReturn(ProjectType.builder().id(18L).build());
+
+        assertThat(handler.requireEnabledTypeId(1L, 18L)).isEqualTo(18L);
+    }
+
+    @Test
+    void requireEnabledTypeId_unknownOrDisabledProjectType_throwsParameterError() {
+        when(projectTypeMapper.selectOne(any())).thenReturn(null);
+
+        assertThatThrownBy(() -> handler.requireEnabledTypeId(1L, 99L))
+                .isInstanceOfSatisfying(AppException.class,
+                        ex -> assertThat(ex.getCode()).isEqualTo(ResultCode.PARAM_ERROR.getCode()));
+    }
 }

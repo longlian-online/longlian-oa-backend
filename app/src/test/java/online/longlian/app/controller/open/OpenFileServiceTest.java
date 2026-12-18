@@ -99,4 +99,68 @@ class OpenFileServiceTest {
         assertThat(vo.getFileId()).isEqualTo(2002L);
         assertThat(vo.getContentDisposition()).isNull();
     }
+
+    @Test
+    void shouldHandleMultipartInitSignCompleteAndAbortWithoutLeakingStorageKey() {
+        online.longlian.app.infra.storage.MultipartUploadService multipartUploadService =
+                org.mockito.Mockito.mock(online.longlian.app.infra.storage.MultipartUploadService.class);
+        OpenFileService fullService = new OpenFileService(resourceService, multipartUploadService);
+        OpenFileController controller = new OpenFileController(openWriteCommandService, fullService);
+        when(openWriteCommandService.execute(any(), any())).thenAnswer(inv -> ((Supplier<?>) inv.getArgument(1)).get());
+
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/open/v1/files/multipart/init");
+        request.addHeader(OpenApiConstants.IDEMPOTENCY_KEY_HEADER, "idem-mp-1");
+        request.setAttribute(OpenApiConstants.BODY_HASH_ATTRIBUTE, "hash-mp");
+        OpenApiPrincipal principal = new OpenApiPrincipal(5L, 11L, 22L);
+
+        OpenFileCreateDTO initDto = new OpenFileCreateDTO();
+        initDto.setFileName("big.zip");
+        initDto.setFileExt("zip");
+        initDto.setFileSize(50_000_000L);
+        initDto.setFileMime("application/zip");
+        initDto.setBizType("project_attachment");
+        when(multipartUploadService.init(any())).thenReturn(
+                new online.longlian.app.pojo.bo.common.MultipartUploadInitResultBO(
+                        "MULTIPART", 3001L, "internal/key.zip", StorageType.COS,
+                        "up-123", 8_388_608L, 6, null, null));
+
+        online.longlian.app.pojo.vo.open.OpenMultipartUploadInitVO initVo =
+                (online.longlian.app.pojo.vo.open.OpenMultipartUploadInitVO) controller.initMultipartUpload(
+                        request, principal, initDto);
+        assertThat(initVo.getMode()).isEqualTo("MULTIPART");
+        assertThat(initVo.getFileId()).isEqualTo(3001L);
+        assertThat(initVo.getUploadId()).isEqualTo("up-123");
+        assertThat(initVo.getPartCount()).isEqualTo(6);
+
+        when(multipartUploadService.signPartUrls(any())).thenReturn(java.util.List.of(
+                new online.longlian.app.pojo.bo.common.MultipartPartUrlResultBO(1, "https://cos/part1")));
+        online.longlian.app.pojo.dto.open.OpenMultipartPartUrlsDTO partUrlsDto =
+                new online.longlian.app.pojo.dto.open.OpenMultipartPartUrlsDTO();
+        partUrlsDto.setFileId(3001L);
+        partUrlsDto.setUploadId("up-123");
+        partUrlsDto.setPartNumbers(java.util.List.of(1));
+        online.longlian.app.pojo.vo.open.OpenMultipartPartUrlsVO partUrlsVo =
+                (online.longlian.app.pojo.vo.open.OpenMultipartPartUrlsVO) controller.signMultipartPartUrls(
+                        request, principal, partUrlsDto);
+        assertThat(partUrlsVo.getUrls()).singleElement().satisfies(u -> {
+            assertThat(u.getPartNumber()).isEqualTo(1);
+            assertThat(u.getUploadUrl()).isEqualTo("https://cos/part1");
+        });
+
+        online.longlian.app.pojo.dto.open.OpenMultipartCompleteDTO completeDto =
+                new online.longlian.app.pojo.dto.open.OpenMultipartCompleteDTO();
+        completeDto.setFileId(3001L);
+        completeDto.setUploadId("up-123");
+        completeDto.setParts(java.util.List.of(
+                new online.longlian.app.pojo.dto.open.OpenMultipartCompleteDTO.CompletedPartDTO(1, "\"etag1\"")));
+        assertThat(controller.completeMultipartUpload(request, principal, completeDto)).isNull();
+        verify(multipartUploadService).complete(any());
+
+        online.longlian.app.pojo.dto.open.OpenMultipartAbortDTO abortDto =
+                new online.longlian.app.pojo.dto.open.OpenMultipartAbortDTO();
+        abortDto.setFileId(3001L);
+        abortDto.setUploadId("up-123");
+        assertThat(controller.abortMultipartUpload(request, principal, abortDto)).isNull();
+        verify(multipartUploadService).abort(any());
+    }
 }

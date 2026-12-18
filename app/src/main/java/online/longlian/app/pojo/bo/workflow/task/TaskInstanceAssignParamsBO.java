@@ -15,4 +15,6 @@ public class TaskInstanceAssignParamsBO {
     private Long orgId;
     private Long assigneeId;
     private String expectedRevision;
+    @Builder.Default
+    private boolean allowAdminOverride = true;
 }

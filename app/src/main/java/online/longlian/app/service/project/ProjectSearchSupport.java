@@ -36,12 +36,20 @@ public final class ProjectSearchSupport {
                 .build();
     }
 
-    private static List<String> buildMatchPatterns(String keyword) {
+    public static List<String> keywordVariants(String keyword) {
         Set<String> keywords = new LinkedHashSet<>();
         keywords.add(keyword);
         keywords.add(ZhConverterUtil.toSimple(keyword));
         keywords.add(ZhConverterUtil.toTraditional(keyword));
-        return keywords.stream().map(text -> "%" + escapePattern(text) + "%").toList();
+        return List.copyOf(keywords);
+    }
+
+    public static String escapeLike(String text) {
+        return escapePattern(text);
+    }
+
+    private static List<String> buildMatchPatterns(String keyword) {
+        return keywordVariants(keyword).stream().map(text -> "%" + escapePattern(text) + "%").toList();
     }
 
     private static String escapePattern(String text) {

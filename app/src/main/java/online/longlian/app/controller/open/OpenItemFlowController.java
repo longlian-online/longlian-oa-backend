@@ -11,6 +11,7 @@ import online.longlian.app.pojo.bo.common.TaskFormFieldBO;
 import online.longlian.app.pojo.vo.open.OpenItemFlowNodeVO;
 import online.longlian.app.pojo.vo.open.OpenItemFlowVO;
 import online.longlian.app.pojo.vo.open.OpenSubmitFieldVO;
+import online.longlian.app.pojo.vo.open.OpenUserRefVO;
 import online.longlian.app.service.workflow.flow.ItemTaskFlowService;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -40,7 +41,10 @@ public class OpenItemFlowController {
             @PathVariable Long itemId) {
         ItemTaskFlowResultBO bo = itemTaskFlowService.getItemTaskFlow(itemId, principal.orgId());
         OpenItemFlowVO vo = new OpenItemFlowVO();
+        vo.setItemId(bo.getItemId());
         vo.setItemTitle(bo.getItemTitle());
+        vo.setProjectId(bo.getProjectId());
+        vo.setProjectTitle(bo.getProjectTitle());
         vo.setStatus(bo.getStatus());
         vo.setCompletedAt(bo.getCompletedAt());
         vo.setHasSubmissionRecord(bo.getHasSubmissionRecord());
@@ -50,15 +54,25 @@ public class OpenItemFlowController {
 
     private OpenItemFlowNodeVO toNodeVO(ItemTaskNodeResultBO node) {
         OpenItemFlowNodeVO vo = new OpenItemFlowNodeVO();
+        vo.setNodeId(node.getId());
         vo.setBaseTaskId(node.getBaseTaskId());
         vo.setName(node.getName());
         vo.setSubmitFields(node.getSubmitFields() == null ? List.of()
                 : node.getSubmitFields().stream().map(this::toFieldVO).toList());
         vo.setSort(node.getSort());
         vo.setParallelSort(node.getParallelSort());
+        vo.setSlotIndex(node.getSlotIndex());
+        vo.setSlotTotal(node.getSlotTotal());
+        vo.setSerialStep(node.getSerialStep());
         vo.setTaskInstanceId(node.getTaskInstanceId());
         vo.setTaskStatus(node.getTaskStatus());
         vo.setRevision(parseRevision(node.getRevision()));
+        vo.setRemovable(node.getRemovable());
+        if (node.getAssigneeId() != null) {
+            vo.setAssignee(new OpenUserRefVO(node.getAssigneeId(), node.getAssigneeNickname()));
+        }
+        vo.setClaimedAt(node.getClaimedAt());
+        vo.setCompletedAt(node.getCompletedAt());
         return vo;
     }
 

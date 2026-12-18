@@ -17,4 +17,6 @@ public class ItemReorderParamsBO {
     private Long operatorId;
     private List<Long> expectedItemIds;
     private List<Long> itemIds;
+    @Builder.Default
+    private boolean allowAdminOverride = true;
 }

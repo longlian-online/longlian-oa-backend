@@ -574,7 +574,8 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
                 taskInstanceMapper, taskSubmissionMapper, Clock.systemDefaultZone(),
                 itemQueryBuilder, itemAssembler, projectService, flowInitializer,
                 org.mockito.Mockito.mock(online.longlian.app.infra.event.DomainEventBus.class),
-                org.mockito.Mockito.mock(online.longlian.app.service.user.UserSummaryResolver.class));
+                org.mockito.Mockito.mock(online.longlian.app.service.user.UserSummaryResolver.class),
+                org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class));
 
         // 空清单直接返回，不查节点表
         assertThat(service.listItemStageSorts(List.of())).isEmpty();

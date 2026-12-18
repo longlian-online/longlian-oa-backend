@@ -17,6 +17,8 @@ public class PlazaProjectGroupResultBO {
 
     private String title;
 
+    private Long typeId;
+
     private String typeName;
 
     private String coverUrl;

@@ -99,9 +99,21 @@ public class TaskPlazaService {
      * 换成 (updated_at, id) 键集，供开放面顺序翻页。
      */
     public TaskPlazaKeysetResultBO getTaskPlazaKeyset(TaskPlazaKeysetParamsBO params) {
+        if (params.typeId() != null) {
+            ProjectType type = projectTypeMapper.selectOne(
+                    new LambdaQueryWrapper<ProjectType>()
+                            .eq(ProjectType::getId, params.typeId())
+                            .eq(ProjectType::getOrgId, params.orgId())
+                            .eq(ProjectType::getStatus, Status.ENABLED)
+                            .last("LIMIT 1"));
+            if (type == null) {
+                throw new AppException(ResultCode.PARAM_ERROR, "企划类型不存在或已禁用");
+            }
+        }
         TaskPlazaSearchParamsBO searchParams = TaskPlazaSearchParamsBO.builder()
                 .orgId(params.orgId())
                 .baseTaskId(params.baseTaskId())
+                .typeId(params.typeId())
                 .matchPattern(buildMatchPattern(params.keyword()))
                 .stageScope(params.stageScope())
                 .build();

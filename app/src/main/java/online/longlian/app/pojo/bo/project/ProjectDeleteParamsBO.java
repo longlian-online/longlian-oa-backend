@@ -13,4 +13,6 @@ public class ProjectDeleteParamsBO {
     private Long projectId;
     private Long userId;
     private Long orgId;
+    @Builder.Default
+    private boolean allowAdminOverride = true;
 }

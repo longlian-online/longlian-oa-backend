@@ -17,9 +17,11 @@ import online.longlian.app.pojo.bo.workflow.item.ItemDeleteParamsBO;
 import online.longlian.app.pojo.bo.workflow.item.ItemListParamsBO;
 import online.longlian.app.pojo.bo.workflow.item.ItemOrderQueryParamsBO;
 import online.longlian.app.pojo.bo.workflow.item.ItemReorderParamsBO;
+import online.longlian.app.pojo.bo.workflow.item.ItemUpdateParamsBO;
 import online.longlian.app.pojo.bo.workflow.item.ProjectItemListResultBO;
 import online.longlian.app.pojo.bo.workflow.item.ItemCompleteParamsBO;
 import online.longlian.app.pojo.dto.app.ProjectItemReorderDTO;
+import online.longlian.app.pojo.dto.app.ProjectItemUpdateDTO;
 import online.longlian.app.pojo.vo.app.ProjectItemOrderEntryVO;
 import online.longlian.app.pojo.bo.workflow.item.ItemNodeCreateParamsBO;
 import online.longlian.app.pojo.dto.app.ProjectItemCreateDTO;
@@ -106,6 +108,25 @@ public class ItemController {
                                         .build())
                                 .toList())
                         .build());
+    }
+
+    @Operation(summary = "编辑项目", description = "仅企划负责人或具备企划代管权限的成员可修改项目标题")
+    @Parameter(name = "projectId", description = "企划ID")
+    @Parameter(name = "itemId", description = "项目ID")
+    @PutMapping("/{itemId}")
+    @ResponseMessage("修改成功")
+    public void updateProjectItem(
+            @UserSession(OrganizationDeclaration.REQUIRED) SessionContext sessionContext,
+            @PathVariable Long projectId,
+            @PathVariable Long itemId,
+            @RequestBody @Valid ProjectItemUpdateDTO dto) {
+        itemService.updateProjectItem(ItemUpdateParamsBO.builder()
+                .projectId(projectId)
+                .itemId(itemId)
+                .orgId(sessionContext.orgId())
+                .userId(sessionContext.userId())
+                .title(dto.getTitle())
+                .build());
     }
 
     @Operation(summary = "获取全部项目排序标题", description = "仅企划负责人可读，不分页且不受完成情况筛选影响")

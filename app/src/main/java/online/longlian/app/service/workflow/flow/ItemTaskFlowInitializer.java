@@ -159,6 +159,7 @@ public class ItemTaskFlowInitializer {
                     .build();
             taskInstanceMapper.insert(instance);
             createdNodes.add(new ItemCreatedNodeResultBO(
+                    taskNode.getId(),
                     instance.getId(),
                     taskNode.getBaseTaskId(),
                     taskNode.getName(),
@@ -166,7 +167,8 @@ public class ItemTaskFlowInitializer {
                     taskNode.getSort(),
                     taskNode.getParallelSort(),
                     instance.getStatus(),
-                    instance.getRevision() == null ? 0L : instance.getRevision()));
+                    instance.getRevision() == null ? 0L : instance.getRevision(),
+                    instance.getAssigneeId()));
             if (!assigned) {
                 continue;
             }

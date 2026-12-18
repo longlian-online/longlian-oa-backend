@@ -66,4 +66,23 @@ class ItemControllerTest {
                     assertThat(node.getTaskStatus()).isEqualTo(TaskInstanceStatus.CLAIMED);
                 }));
     }
+
+    @Test
+    void updateProjectItem_delegatesToItemService() {
+        ItemController controller = new ItemController(itemService, deletionRequestService);
+        online.longlian.app.pojo.dto.app.ProjectItemUpdateDTO dto =
+                new online.longlian.app.pojo.dto.app.ProjectItemUpdateDTO();
+        dto.setTitle("第10话（修）");
+
+        controller.updateProjectItem(new SessionContext(1L, 11L), 21L, 10L, dto);
+
+        org.mockito.Mockito.verify(itemService).updateProjectItem(
+                online.longlian.app.pojo.bo.workflow.item.ItemUpdateParamsBO.builder()
+                        .projectId(21L)
+                        .itemId(10L)
+                        .orgId(11L)
+                        .userId(1L)
+                        .title("第10话（修）")
+                        .build());
+    }
 }

@@ -15,6 +15,10 @@ import java.util.List;
 public class OpenProjectItemNodeVO {
 
     @JsonLongIdString
+    @Schema(type = "string", description = "项目任务节点ID")
+    private Long nodeId;
+
+    @JsonLongIdString
     @Schema(type = "string", description = "任务实例ID")
     private Long taskInstanceId;
 
@@ -39,4 +43,7 @@ public class OpenProjectItemNodeVO {
 
     @Schema(description = "任务修订号，接取/放弃操作的乐观锁")
     private Long revision;
+
+    @Schema(description = "预分配的接取人，未指定为空")
+    private OpenUserRefVO assignee;
 }

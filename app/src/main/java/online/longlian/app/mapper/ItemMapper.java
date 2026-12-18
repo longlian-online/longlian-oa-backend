@@ -1,5 +1,6 @@
 package online.longlian.app.mapper;
 
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import online.longlian.app.pojo.entity.Item;
 import online.longlian.app.pojo.bo.workflow.item.ItemSortUpdateBO;
@@ -9,6 +10,7 @@ import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -63,5 +65,13 @@ public interface ItemMapper extends BaseMapper<Item> {
                                                  @Param("typeId") Long typeId,
                                                  @Param("offset") long offset,
                                                  @Param("limit") int limit);
+
+    default int updateTitleById(Long itemId, Long projectId, String title, LocalDateTime updatedAt) {
+        return update(null, new LambdaUpdateWrapper<Item>()
+                .eq(Item::getId, itemId)
+                .eq(Item::getProjectId, projectId)
+                .set(Item::getTitle, title)
+                .set(Item::getUpdatedAt, updatedAt));
+    }
 
 }

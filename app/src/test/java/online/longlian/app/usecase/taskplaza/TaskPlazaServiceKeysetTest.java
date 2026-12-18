@@ -37,13 +37,14 @@ class TaskPlazaServiceKeysetTest {
 
     private TaskInstanceMapper taskInstanceMapper;
     private TaskPlazaAssembler taskPlazaAssembler;
+    private ProjectTypeMapper projectTypeMapper;
     private TaskPlazaService service;
 
     @BeforeEach
     void setUp() {
         taskInstanceMapper = mock(TaskInstanceMapper.class);
         taskPlazaAssembler = mock(TaskPlazaAssembler.class);
-        ProjectTypeMapper projectTypeMapper = mock(ProjectTypeMapper.class);
+        projectTypeMapper = mock(ProjectTypeMapper.class);
         ResourceService resourceService = mock(ResourceService.class);
         ItemService itemService = mock(ItemService.class);
         service = new TaskPlazaService(taskInstanceMapper, projectTypeMapper, resourceService,
@@ -129,5 +130,25 @@ class TaskPlazaServiceKeysetTest {
         assertThat(page.groups()).hasSize(2);
         assertThat(page.hasMore()).isFalse();
         assertThat(page.lastProjectId()).isEqualTo(41002L);
+    }
+
+    @Test
+    void shouldValidateTypeIdWhenFilteringKeysetByProjectType() {
+        com.baomidou.mybatisplus.core.metadata.TableInfoHelper.initTableInfo(
+                new org.apache.ibatis.builder.MapperBuilderAssistant(
+                        new com.baomidou.mybatisplus.core.MybatisConfiguration(), ""),
+                online.longlian.app.pojo.entity.ProjectType.class);
+        when(projectTypeMapper.selectOne(any())).thenReturn(null);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.getTaskPlazaKeyset(
+                        new TaskPlazaKeysetParamsBO(ORG_ID, null, 99L, null, PlazaStageScope.ALL, null, null, 20)))
+                .isInstanceOf(online.longlian.app.common.exception.AppException.class);
+
+        when(projectTypeMapper.selectOne(any())).thenReturn(
+                online.longlian.app.pojo.entity.ProjectType.builder().id(99L).build());
+        when(taskInstanceMapper.selectPlazaProjectSummariesKeyset(any(), any(), any(), anyInt()))
+                .thenReturn(List.of());
+        assertThat(service.getTaskPlazaKeyset(
+                new TaskPlazaKeysetParamsBO(ORG_ID, null, 99L, null, PlazaStageScope.ALL, null, null, 20)).groups())
+                .isEmpty();
     }
 }

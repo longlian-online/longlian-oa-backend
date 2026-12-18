@@ -1,18 +1,27 @@
 package online.longlian.app.controller.open;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.util.OpenCursorCodec;
 import online.longlian.app.common.util.OpenQuerySupport;
+import online.longlian.app.infra.event.DomainEventPayloads;
 import online.longlian.app.infra.storage.ResourceService;
 import online.longlian.app.mapper.ProjectMapper;
+import online.longlian.app.mapper.ProjectTypeMapper;
 import online.longlian.app.pojo.bo.common.ResourceReadUrlGetResultBO;
+import online.longlian.app.pojo.bo.common.UserSummaryBO;
 import online.longlian.app.pojo.bo.open.OpenCursorBO;
 import online.longlian.app.pojo.dto.open.OpenProjectListDTO;
 import online.longlian.app.pojo.entity.Project;
+import online.longlian.app.pojo.entity.ProjectType;
 import online.longlian.app.pojo.vo.open.OpenPageVO;
+import online.longlian.app.pojo.vo.open.OpenProjectCustomFieldVO;
+import online.longlian.app.pojo.vo.open.OpenProjectTagVO;
 import online.longlian.app.pojo.vo.open.OpenProjectVO;
+import online.longlian.app.service.project.ProjectMetadataCodec;
+import online.longlian.app.service.project.ProjectSearchSupport;
+import online.longlian.app.service.user.UserSummaryResolver;
 import online.longlian.common.enumeration.Status;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -23,6 +32,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 /**
  * 开放面企划查询。
@@ -31,7 +41,6 @@ import java.util.Objects;
  * 键集分页无法用 Page 插件表达，用 LIMIT 取 limit+1 判定 hasMore。
  */
 @Service
-@RequiredArgsConstructor
 public class OpenProjectService {
 
     /** 业务时钟与库内时间一致，游标毫秒值按此时区换算。 */
@@ -39,6 +48,23 @@ public class OpenProjectService {
 
     private final ProjectMapper projectMapper;
     private final ResourceService resourceService;
+    private final ProjectTypeMapper projectTypeMapper;
+    private final UserSummaryResolver userSummaryResolver;
+
+    @Autowired
+    public OpenProjectService(ProjectMapper projectMapper,
+                              ResourceService resourceService,
+                              ProjectTypeMapper projectTypeMapper,
+                              UserSummaryResolver userSummaryResolver) {
+        this.projectMapper = projectMapper;
+        this.resourceService = resourceService;
+        this.projectTypeMapper = projectTypeMapper;
+        this.userSummaryResolver = userSummaryResolver;
+    }
+
+    public OpenProjectService(ProjectMapper projectMapper, ResourceService resourceService) {
+        this(projectMapper, resourceService, null, null);
+    }
 
     public OpenPageVO<OpenProjectVO> listProjects(Long userId, Long orgId, OpenProjectListDTO dto) {
         int limit = OpenQuerySupport.resolveLimit(dto.getLimit());
@@ -51,15 +77,23 @@ public class OpenProjectService {
                 .orderByAsc(Project::getId)
                 .last("LIMIT " + (limit + 1));
         if (StringUtils.hasText(dto.getKeyword())) {
-            String keyword = dto.getKeyword().trim();
-            wrapper.and(w -> w.like(Project::getTitle, keyword)
-                    .or().like(Project::getAlias, keyword));
+            applyKeywordFilter(wrapper, dto.getKeyword().trim());
         }
         if (dto.getStatus() != null) {
             wrapper.eq(Project::getStatus, dto.getStatus());
         }
         if (dto.getTypeId() != null) {
             wrapper.eq(Project::getTypeId, dto.getTypeId());
+        }
+        if (Boolean.TRUE.equals(dto.getOnlyLeader())) {
+            wrapper.eq(Project::getLeaderId, userId);
+        }
+        if (Boolean.TRUE.equals(dto.getInWorkshop())) {
+            wrapper.apply("id IN (SELECT pw.project_id FROM project_workshop pw "
+                    + "WHERE pw.user_id = {0} AND pw.deleted_at IS NULL)", userId);
+        } else if (Boolean.FALSE.equals(dto.getInWorkshop())) {
+            wrapper.apply("id NOT IN (SELECT pw.project_id FROM project_workshop pw "
+                    + "WHERE pw.user_id = {0} AND pw.deleted_at IS NULL)", userId);
         }
         if (updatedSince != null) {
             wrapper.ge(Project::getUpdatedAt, updatedSince);
@@ -78,10 +112,7 @@ public class OpenProjectService {
         if (rows.isEmpty()) {
             return new OpenPageVO<>(List.of(), null, false);
         }
-        Map<Long, String> readUrls = batchReadUrls(rows);
-        List<OpenProjectVO> items = rows.stream()
-                .map(project -> toVO(project, readUrls, userId))
-                .toList();
+        List<OpenProjectVO> items = assembleProjectVOs(rows, userId);
         if (!hasMore) {
             return new OpenPageVO<>(items, null, false);
         }
@@ -89,6 +120,74 @@ public class OpenProjectService {
         String nextCursor = OpenCursorCodec.encode(
                 new OpenCursorBO(last.getId(), toMillis(last.getUpdatedAt())));
         return new OpenPageVO<>(items, nextCursor, true);
+    }
+
+    public List<OpenProjectVO> assembleProjectVOs(List<Project> rows, Long userId) {
+        Map<Long, String> readUrls = batchReadUrls(rows);
+        Map<Long, String> typeNames = batchTypeNames(rows);
+        Map<Long, String> leaderNicknames = batchLeaderNicknames(rows);
+        return rows.stream()
+                .map(project -> toVO(project, readUrls, typeNames, leaderNicknames, userId))
+                .toList();
+    }
+
+    private void applyKeywordFilter(LambdaQueryWrapper<Project> wrapper, String keyword) {
+        List<String> variants = ProjectSearchSupport.keywordVariants(keyword);
+        wrapper.and(w -> {
+            for (int i = 0; i < variants.size(); i++) {
+                String likePattern = "%" + ProjectSearchSupport.escapeLike(variants.get(i)) + "%";
+                if (i > 0) {
+                    w.or();
+                }
+                w.nested(inner -> inner
+                        .apply("title LIKE {0} ESCAPE '!'", likePattern)
+                        .or()
+                        .apply("alias LIKE {0} ESCAPE '!'", likePattern)
+                        .or()
+                        .apply("JSON_SEARCH(metadata COLLATE utf8mb4_unicode_520_ci, 'one', {0}, '!', "
+                                + "'$.tags[*].key', '$.tags[*].value', "
+                                + "'$.fields[*].name', '$.fields[*].value') IS NOT NULL", likePattern));
+            }
+        });
+    }
+
+    private Map<Long, String> batchTypeNames(List<Project> rows) {
+        if (projectTypeMapper == null) {
+            return Map.of();
+        }
+        List<Long> typeIds = rows.stream()
+                .map(Project::getTypeId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (typeIds.isEmpty()) {
+            return Map.of();
+        }
+        return projectTypeMapper.selectBatchIds(typeIds).stream()
+                .filter(Objects::nonNull)
+                .collect(Collectors.toMap(ProjectType::getId, ProjectType::getName, (a, b) -> a));
+    }
+
+    private Map<Long, String> batchLeaderNicknames(List<Project> rows) {
+        if (userSummaryResolver == null) {
+            return Map.of();
+        }
+        List<Long> leaderIds = rows.stream()
+                .map(Project::getLeaderId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (leaderIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, UserSummaryBO> summaries = userSummaryResolver.resolveByIds(leaderIds);
+        Map<Long, String> result = new HashMap<>();
+        summaries.forEach((id, summary) -> {
+            if (summary != null) {
+                result.put(id, DomainEventPayloads.normalizeNickname(summary.nickname()));
+            }
+        });
+        return result;
     }
 
     private LocalDateTime toDateTime(Long epochMillis) {
@@ -120,16 +219,32 @@ public class OpenProjectService {
         return result;
     }
 
-    private OpenProjectVO toVO(Project project, Map<Long, String> readUrls, Long userId) {
+    private OpenProjectVO toVO(Project project,
+                               Map<Long, String> readUrls,
+                               Map<Long, String> typeNames,
+                               Map<Long, String> leaderNicknames,
+                               Long userId) {
+        ProjectMetadataCodec.ParsedMetadata parsed = ProjectMetadataCodec.parse(project.getMetadata());
         OpenProjectVO vo = new OpenProjectVO();
         vo.setId(project.getId());
         vo.setTitle(project.getTitle());
         vo.setAlias(project.getAlias());
+        vo.setDescription(project.getDescription());
         vo.setCoverUrl(readUrls.get(project.getCoverFileId()));
         vo.setThumbnailUrl(readUrls.get(project.getThumbnailFileId()));
         vo.setTypeId(project.getTypeId());
+        vo.setTypeName(project.getTypeId() == null ? null : typeNames.get(project.getTypeId()));
         vo.setStatus(project.getStatus());
+        vo.setLeaderId(project.getLeaderId());
+        vo.setLeaderNickname(project.getLeaderId() == null ? null : leaderNicknames.get(project.getLeaderId()));
         vo.setCreator(Objects.equals(project.getCreatorId(), userId));
+        vo.setLeader(Objects.equals(project.getLeaderId(), userId));
+        vo.setTags(parsed.tags().stream()
+                .map(tag -> new OpenProjectTagVO(tag.key(), tag.value(), tag.color()))
+                .toList());
+        vo.setCustomFields(parsed.customFields().stream()
+                .map(field -> new OpenProjectCustomFieldVO(field.name(), field.value()))
+                .toList());
         vo.setCreatedAt(project.getCreatedAt());
         vo.setUpdatedAt(project.getUpdatedAt());
         return vo;

@@ -18,14 +18,18 @@ import online.longlian.app.pojo.dto.open.OpenProjectItemListDTO;
 import online.longlian.app.pojo.dto.open.OpenProjectMemberListDTO;
 import online.longlian.app.pojo.vo.open.OpenPageVO;
 import online.longlian.app.pojo.vo.open.OpenProjectAttachmentVO;
+import online.longlian.app.pojo.vo.open.OpenProjectCustomFieldVO;
 import online.longlian.app.pojo.vo.open.OpenProjectDetailVO;
 import online.longlian.app.pojo.vo.open.OpenProjectItemVO;
 import online.longlian.app.pojo.vo.open.OpenProjectMemberVO;
+import online.longlian.app.pojo.vo.open.OpenProjectTagVO;
+import online.longlian.app.pojo.vo.open.OpenProjectTypeCustomFieldVO;
 import online.longlian.app.pojo.vo.open.OpenProjectTypeVO;
 import online.longlian.app.pojo.vo.open.OpenProjectWorkflowPresetVO;
 import online.longlian.app.pojo.vo.open.OpenProjectWorkflowPresetVO.OpenProjectTaskAssigneeVO;
 import online.longlian.app.pojo.vo.open.OpenReadUrlVO;
 import online.longlian.app.service.project.ProjectAttachmentService;
+import online.longlian.app.service.project.ProjectMetadataCodec;
 import online.longlian.app.service.project.ProjectService;
 import online.longlian.app.service.project.ProjectWorkflowPresetService;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -52,12 +56,13 @@ public class OpenProjectReadController {
     private final OpenProjectMemberService openProjectMemberService;
     private final OpenProjectItemService openProjectItemService;
 
-    @Operation(summary = "企划详情", description = "不含管理视角字段与进度统计")
+    @Operation(summary = "企划详情", description = "返回企划完整信息、负责人、进度统计及结构化标签与自定义字段")
     @GetMapping("/{projectId}")
     public OpenProjectDetailVO getProjectDetail(
             @AuthenticationPrincipal OpenApiPrincipal principal,
             @PathVariable Long projectId) {
         ProjectDetailResultBO bo = projectService.getProjectDetail(projectId, principal.userId(), principal.orgId());
+        ProjectMetadataCodec.ParsedMetadata parsed = ProjectMetadataCodec.parse(bo.getMetadata());
         OpenProjectDetailVO vo = new OpenProjectDetailVO();
         vo.setId(bo.getId());
         vo.setTitle(bo.getTitle());
@@ -65,9 +70,26 @@ public class OpenProjectReadController {
         vo.setCoverUrl(bo.getCoverUrl());
         vo.setThumbnailUrl(bo.getThumbnailUrl());
         vo.setTypeId(bo.getTypeId());
+        vo.setTypeName(bo.getTypeName());
         vo.setStatus(bo.getStatus());
         vo.setDescription(bo.getDescription());
+        vo.setCreatorId(bo.getCreatorId());
+        vo.setCreatorNickname(bo.getCreatorNickname());
+        vo.setLeaderId(bo.getLeaderId());
+        vo.setLeaderNickname(bo.getLeaderNickname());
         vo.setCreator(Boolean.TRUE.equals(bo.getIsCreator()));
+        vo.setLeader(Boolean.TRUE.equals(bo.getIsLeader()));
+        vo.setInWorkshop(Boolean.TRUE.equals(bo.getInWorkshop()));
+        vo.setHasItems(Boolean.TRUE.equals(bo.getHasItems()));
+        vo.setProgressPercent(bo.getProgressPercent());
+        vo.setClaimedTaskCount(bo.getClaimedTaskCount());
+        vo.setPendingTaskCount(bo.getPendingTaskCount());
+        vo.setTags(parsed.tags().stream()
+                .map(tag -> new OpenProjectTagVO(tag.key(), tag.value(), tag.color()))
+                .toList());
+        vo.setCustomFields(parsed.customFields().stream()
+                .map(field -> new OpenProjectCustomFieldVO(field.name(), field.value()))
+                .toList());
         vo.setCreatedAt(bo.getCreatedAt());
         vo.setUpdatedAt(bo.getUpdatedAt());
         return vo;
@@ -82,12 +104,19 @@ public class OpenProjectReadController {
         return openProjectMemberService.listProjectMembers(projectId, principal.orgId(), dto);
     }
 
-    @Operation(summary = "启用中的企划类型列表")
+    @Operation(summary = "启用中的企划类型列表", description = "含各类型关联的预置自定义字段及必填规则")
     @GetMapping("/types")
     public List<OpenProjectTypeVO> listProjectTypes(
             @AuthenticationPrincipal OpenApiPrincipal principal) {
         return projectService.getProjectTypes(principal.orgId()).stream()
-                .map(type -> new OpenProjectTypeVO(type.getId(), type.getName()))
+                .map(type -> new OpenProjectTypeVO(
+                        type.getId(),
+                        type.getName(),
+                        type.getCustomFields() == null ? List.of()
+                                : type.getCustomFields().stream()
+                                .map(f -> new OpenProjectTypeCustomFieldVO(
+                                        f.getPresetFieldId(), f.getName(), f.getRequired()))
+                                .toList()))
                 .toList();
     }
 
@@ -130,7 +159,7 @@ public class OpenProjectReadController {
     }
 
     @Operation(summary = "企划默认流程与固定分工",
-            description = "仅企划负责人本人可查询（密钥持有者的管理身份不放大权限）；工作流模板、原子任务或组员被禁用时按未设置过滤返回")
+            description = "仅企划负责人本人可查询（密钥持有者的管理身份不放大权限）；仅暴露启用中的组织通用模板，非组织通用模板、停用原子任务或组员按未设置过滤返回")
     @GetMapping("/{projectId}/workflow-preset")
     public OpenProjectWorkflowPresetVO getProjectWorkflowPreset(
             @AuthenticationPrincipal OpenApiPrincipal principal,
@@ -160,6 +189,7 @@ public class OpenProjectReadController {
 
     private OpenProjectAttachmentVO toAttachmentVO(ProjectAttachmentResultBO bo) {
         OpenProjectAttachmentVO vo = new OpenProjectAttachmentVO();
+        vo.setId(bo.getId());
         vo.setFileId(bo.getFileId());
         vo.setName(bo.getFileName());
         vo.setSize(bo.getFileSize());

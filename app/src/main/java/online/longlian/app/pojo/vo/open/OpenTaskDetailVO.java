@@ -21,8 +21,15 @@ public class OpenTaskDetailVO {
     @Schema(type = "string", description = "任务实例ID")
     private Long taskInstanceId;
 
+    @JsonLongIdString
+    @Schema(type = "string", description = "原子任务ID")
+    private Long baseTaskId;
+
     @Schema(description = "任务名称")
     private String name;
+
+    @Schema(description = "提交字段定义快照")
+    private List<OpenSubmitFieldVO> submitFields;
 
     @Schema(description = "阶段顺序")
     private Integer stage;
@@ -59,6 +66,12 @@ public class OpenTaskDetailVO {
     @Schema(description = "接取人，未接取为空")
     private TaskAssigneeVO assignee;
 
+    @Schema(description = "接取时间，未接取为空")
+    private LocalDateTime claimedAt;
+
+    @Schema(description = "完成时间，未完成为空")
+    private LocalDateTime completedAt;
+
     @Schema(description = "当前生效的提交")
     private TaskSubmissionVO submission;
 
@@ -93,15 +106,28 @@ public class OpenTaskDetailVO {
         @Schema(description = "提交状态：submitted/not_submitted")
         private String state;
 
+        @Schema(description = "当前生效提交版本号，未提交为空")
+        private Integer versionNo;
+
         @Schema(description = "提交时间，未提交为空")
         private LocalDateTime submittedAt;
+
+        @Schema(description = "交接备注，未填写为空")
+        private String handoverNote;
 
         @Schema(description = "按提交字段快照组织的值列表")
         private List<TaskFieldValueVO> values;
 
         public TaskSubmissionVO(String state, LocalDateTime submittedAt, List<TaskFieldValueVO> values) {
+            this(state, null, submittedAt, null, values);
+        }
+
+        public TaskSubmissionVO(String state, Integer versionNo, LocalDateTime submittedAt,
+                                String handoverNote, List<TaskFieldValueVO> values) {
             this.state = state;
+            this.versionNo = versionNo;
             this.submittedAt = submittedAt;
+            this.handoverNote = handoverNote;
             this.values = List.copyOf(values == null ? List.<TaskFieldValueVO>of() : values);
         }
     }
@@ -142,5 +168,15 @@ public class OpenTaskDetailVO {
 
         @Schema(description = "文件大小（已格式化）")
         private String size;
+
+        @Schema(description = "文件大小（原始字节数），不可用时为空")
+        private Long sizeBytes;
+
+        @Schema(description = "附件当前是否仍可读取下载")
+        private boolean available;
+
+        public TaskFileValueVO(String fileId, String name, String size) {
+            this(fileId, name, size, null, true);
+        }
     }
 }

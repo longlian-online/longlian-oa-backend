@@ -7,6 +7,7 @@ import lombok.NoArgsConstructor;
 import online.longlian.app.pojo.bo.common.TaskFormFieldBO;
 import online.longlian.common.enumeration.TaskInstanceStatus;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Data
@@ -29,6 +30,12 @@ public class ItemTaskNodeResultBO {
 
     private Integer parallelSort;
 
+    private Integer slotIndex;
+
+    private Integer slotTotal;
+
+    private Integer serialStep;
+
     private Long taskInstanceId;
 
     private TaskInstanceStatus taskStatus;
@@ -36,4 +43,12 @@ public class ItemTaskNodeResultBO {
     private String revision;
 
     private Boolean removable;
+
+    private Long assigneeId;
+
+    private String assigneeNickname;
+
+    private LocalDateTime claimedAt;
+
+    private LocalDateTime completedAt;
 }

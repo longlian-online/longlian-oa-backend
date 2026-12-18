@@ -27,6 +27,13 @@ public class OpenPlazaTaskVO {
     @Schema(description = "任务节点名")
     private String nodeName;
 
+    @JsonLongIdString
+    @Schema(type = "string", description = "原子任务ID")
+    private Long baseTaskId;
+
+    @Schema(description = "任务修订号")
+    private Long revision;
+
     @Schema(description = "阶段位次，从 1 开始")
     private Integer stageIndex;
 

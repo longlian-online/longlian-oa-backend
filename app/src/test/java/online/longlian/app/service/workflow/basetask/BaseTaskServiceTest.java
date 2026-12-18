@@ -99,6 +99,24 @@ class BaseTaskServiceTest {
     }
 
     @Test
+    void listEnabledOptionsWithFields_parsesNonBlankMetaSchemaAndDefaultsBlankToEmptyList() {
+        var fields = List.of(new online.longlian.app.pojo.bo.common.TaskFormFieldBO(
+                "file", "译稿", "file", true, List.of()));
+        String serialized = new TaskFormService().serializeFields(fields);
+        when(baseTaskMapper.selectList(any())).thenReturn(List.of(
+                BaseTask.builder()
+                        .id(7L).orgId(2L).name("翻译").icon("Languages").description("说明")
+                        .metaSchema(serialized).status(Status.ENABLED).build(),
+                BaseTask.builder()
+                        .id(8L).orgId(2L).name("校对").icon("Check").description("")
+                        .metaSchema("  ").status(Status.ENABLED).build()));
+
+        assertThat(service.listEnabledOptionsWithFields(2L)).containsExactly(
+                new BaseTaskOptionResultBO(7L, "翻译", "Languages", "说明", Status.ENABLED, fields),
+                new BaseTaskOptionResultBO(8L, "校对", "Check", "", Status.ENABLED, List.of()));
+    }
+
+    @Test
     void updateBaseTask_missingTask_rejectsWithoutUpdating() {
         assertThatThrownBy(() -> service.updateBaseTask(updateParams()))
                 .isInstanceOfSatisfying(AppException.class,

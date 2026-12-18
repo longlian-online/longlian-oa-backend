@@ -51,7 +51,15 @@ public class DeletionRequestService {
 
     @Transactional(rollbackFor = Exception.class)
     public void createProjectRequest(Long projectId, Long userId, Long orgId, String reason) {
-        String title = projectService.requireCreatorProjectTitle(projectId, userId, orgId);
+        createProjectRequest(projectId, userId, orgId, reason, true);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void createProjectRequest(Long projectId, Long userId, Long orgId, String reason,
+                                     boolean allowAdminOverride) {
+        String title = allowAdminOverride
+                ? projectService.requireCreatorProjectTitle(projectId, userId, orgId)
+                : projectService.requireCreatorProjectTitle(projectId, userId, orgId, false);
         if (!itemService.hasProjectItems(projectId)) {
             throw new AppException(ResultCode.PARAM_ERROR, "企划没有项目，可直接删除");
         }
@@ -60,7 +68,17 @@ public class DeletionRequestService {
 
     @Transactional(rollbackFor = Exception.class)
     public void createItemRequest(Long projectId, Long itemId, Long userId, Long orgId, String reason) {
-        projectService.requireCreatorProjectTitle(projectId, userId, orgId);
+        createItemRequest(projectId, itemId, userId, orgId, reason, true);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void createItemRequest(Long projectId, Long itemId, Long userId, Long orgId, String reason,
+                                  boolean allowAdminOverride) {
+        if (allowAdminOverride) {
+            projectService.requireCreatorProjectTitle(projectId, userId, orgId);
+        } else {
+            projectService.requireCreatorProjectTitle(projectId, userId, orgId, false);
+        }
         String title = itemService.requireItemTitle(projectId, itemId);
         if (!itemService.hasSubmissionRecord(itemId)) {
             throw new AppException(ResultCode.PARAM_ERROR, "项目没有提交记录，不能提交删除申请");

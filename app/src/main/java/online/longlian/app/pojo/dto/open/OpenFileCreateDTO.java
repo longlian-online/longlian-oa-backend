@@ -36,9 +36,11 @@ public class OpenFileCreateDTO {
     @Schema(description = "文件MIME类型", requiredMode = Schema.RequiredMode.REQUIRED)
     private String fileMime;
 
-    /** 大小上限与类型口径同站内；开放面允许任务提交附件与企划封面/缩略图上传。 */
+    /** 大小上限与类型口径同站内；开放面允许任务提交附件、企划公共附件与企划封面/缩略图上传。 */
     @NotBlank(message = "业务类型不能为空")
-    @Pattern(regexp = "^(task_submit|cover|thumbnail)$", message = "开放接口仅支持 task_submit、cover、thumbnail 业务类型")
-    @Schema(description = "业务类型：task_submit-任务提交附件，cover-企划封面，thumbnail-企划缩略图", requiredMode = Schema.RequiredMode.REQUIRED)
+    @Pattern(regexp = "^(task_submit|project_attachment|cover|thumbnail)$",
+            message = "开放接口仅支持 task_submit、project_attachment、cover、thumbnail 业务类型")
+    @Schema(description = "业务类型：task_submit-任务提交附件，project_attachment-企划公共附件，cover-企划封面，thumbnail-企划缩略图",
+            requiredMode = Schema.RequiredMode.REQUIRED)
     private String bizType;
 }

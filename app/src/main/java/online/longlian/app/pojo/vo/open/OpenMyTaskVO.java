@@ -23,6 +23,10 @@ public class OpenMyTaskVO {
     private String nodeName;
 
     @JsonLongIdString
+    @Schema(type = "string", description = "原子任务ID")
+    private Long baseTaskId;
+
+    @JsonLongIdString
     @Schema(type = "string", description = "所属项目ID")
     private Long itemId;
 
@@ -47,4 +51,31 @@ public class OpenMyTaskVO {
 
     @Schema(description = "分组：SUBMITTABLE-可提交，WAITING-等前置")
     private MyTaskBucket bucket;
+
+    @Schema(description = "本次接取后是否曾被打回重做")
+    private boolean rejected;
+
+    @Schema(description = "阶段顺序")
+    private Integer stageSort;
+
+    @Schema(description = "同阶段槽位序号，从 1 开始")
+    private Integer slotIndex;
+
+    @Schema(description = "同阶段槽位总数")
+    private Integer slotTotal;
+
+    @Schema(description = "同名任务跨阶段出现的位次，仅一个阶段时为空")
+    private Integer serialStep;
+
+    @Schema(description = "阻塞当前任务的最近未完成前置节点名（SUBMITTABLE 时为空）")
+    private String waitingStageName;
+
+    @Schema(description = "阻塞前置节点的同阶段槽位序号")
+    private Integer waitingSlotIndex;
+
+    @Schema(description = "阻塞前置节点的同阶段槽位总数")
+    private Integer waitingSlotTotal;
+
+    @Schema(description = "阻塞前置节点跨阶段位次")
+    private Integer waitingSerialStep;
 }

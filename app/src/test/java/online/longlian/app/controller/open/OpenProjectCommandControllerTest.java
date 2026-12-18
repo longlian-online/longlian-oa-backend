@@ -181,4 +181,67 @@ class OpenProjectCommandControllerTest {
         assertThat(emptyOpt.getId()).isEqualTo(1L);
         assertThat(emptyNode.getBaseTaskId()).isEqualTo(2L);
     }
+
+    @Test
+    void shouldEncodeStructuredTagsAndFieldsRejectConflictAndResolveNodeAssignees() {
+        OpenWriteCommandService writeService = mock(OpenWriteCommandService.class);
+        when(writeService.execute(any(), any())).thenAnswer(inv -> ((Supplier<?>) inv.getArgument(1)).get());
+        ProjectService projectService = mock(ProjectService.class);
+        ProjectWorkflowPresetService presetService = mock(ProjectWorkflowPresetService.class);
+        ItemService itemService = mock(ItemService.class);
+        online.longlian.app.service.user.UserSummaryResolver userResolver =
+                mock(online.longlian.app.service.user.UserSummaryResolver.class);
+        OpenProjectCommandController controller = new OpenProjectCommandController(
+                writeService, projectService, presetService, itemService, userResolver);
+        OpenApiPrincipal principal = new OpenApiPrincipal(1L, 10L, 20L);
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/open/v1/projects");
+        req.addHeader("X-Idempotency-Key", "idem-2");
+        req.setAttribute(OpenApiConstants.BODY_HASH_ATTRIBUTE, "hash");
+
+        OpenProjectCreateDTO conflictDto = new OpenProjectCreateDTO();
+        conflictDto.setTitle("冲突企划");
+        conflictDto.setAlias("C");
+        conflictDto.setTypeId(3L);
+        conflictDto.setCoverFileId(4L);
+        conflictDto.setMetadata("{\"tags\":[]}");
+        conflictDto.setTags(List.of(new online.longlian.app.pojo.dto.open.OpenProjectTagDTO("连载", null, "blue")));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.createProject(req, principal, conflictDto))
+                .isInstanceOf(online.longlian.app.common.exception.AppException.class);
+
+        when(projectService.createProject(any())).thenReturn(889L);
+        OpenProjectCreateDTO structuredDto = new OpenProjectCreateDTO();
+        structuredDto.setTitle("结构化企划");
+        structuredDto.setAlias("S");
+        structuredDto.setTypeId(3L);
+        structuredDto.setCoverFileId(4L);
+        structuredDto.setTags(List.of(new online.longlian.app.pojo.dto.open.OpenProjectTagDTO("连载", "周刊", "blue")));
+        structuredDto.setCustomFields(List.of(new online.longlian.app.pojo.dto.open.OpenProjectCustomFieldDTO("原作", "甲")));
+        controller.createProject(req, principal, structuredDto);
+
+        ArgumentCaptor<ProjectCreateParamsBO> projCaptor = ArgumentCaptor.forClass(ProjectCreateParamsBO.class);
+        verify(projectService).createProject(projCaptor.capture());
+        assertThat(projCaptor.getValue().getMetadata()).contains("\"tags\"").contains("\"fields\"");
+
+        when(itemService.createProjectItem(any())).thenReturn(new ItemCreateResultBO(
+                1001L,
+                List.of(new ItemCreatedNodeResultBO(
+                        7001L, 5001L, 5L, "翻译", List.of(), 1, 1, TaskInstanceStatus.CLAIMED, 0L, 88L))));
+        when(userResolver.resolveByIds(List.of(88L))).thenReturn(java.util.Map.of(
+                88L, new online.longlian.app.pojo.bo.common.UserSummaryBO(88L, "u88", "译者88", null, null, null)));
+
+        OpenProjectItemNodeCreateDTO nodeDto = new OpenProjectItemNodeCreateDTO();
+        nodeDto.setBaseTaskId(5L);
+        nodeDto.setSort(1);
+        nodeDto.setParallelSort(1);
+        nodeDto.setAssigneeId(88L);
+        OpenProjectItemCreateDTO itemDto = new OpenProjectItemCreateDTO();
+        itemDto.setTitle("第2话");
+        itemDto.setNodes(List.of(nodeDto));
+
+        OpenProjectItemCreatedVO created = (OpenProjectItemCreatedVO) controller.createProjectItem(req, principal, 889L, itemDto);
+        assertThat(created.getNodes()).singleElement().satisfies(node -> {
+            assertThat(node.getNodeId()).isEqualTo(7001L);
+            assertThat(node.getAssignee()).isEqualTo(new online.longlian.app.pojo.vo.open.OpenUserRefVO(88L, "译者88"));
+        });
+    }
 }

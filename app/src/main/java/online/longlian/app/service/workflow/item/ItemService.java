@@ -11,6 +11,7 @@ import online.longlian.app.infra.event.DomainEvent;
 import online.longlian.app.infra.event.DomainEventBus;
 import online.longlian.app.infra.event.DomainEventPayloads;
 import online.longlian.app.infra.webhook.WebhookEventCatalog;
+import online.longlian.app.pojo.bo.common.DeletionTargetRenamedEvent;
 import online.longlian.app.pojo.bo.common.UserSummaryBO;
 import online.longlian.app.service.user.UserSummaryResolver;
 import online.longlian.app.mapper.ProjectMapper;
@@ -32,6 +33,7 @@ import online.longlian.app.pojo.bo.workflow.item.ItemOrderQueryParamsBO;
 import online.longlian.app.pojo.bo.workflow.item.ItemReorderParamsBO;
 import online.longlian.app.pojo.bo.workflow.item.ItemSortUpdateBO;
 import online.longlian.app.pojo.bo.workflow.item.ItemStageSortResultBO;
+import online.longlian.app.pojo.bo.workflow.item.ItemUpdateParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectAccessParamsBO;
 import online.longlian.app.pojo.bo.workflow.item.ItemCompleteParamsBO;
 import online.longlian.app.pojo.entity.Project;
@@ -43,10 +45,12 @@ import online.longlian.app.pojo.entity.TaskTemplate;
 import online.longlian.app.pojo.bo.workflow.item.ProjectItemListResultBO;
 import online.longlian.app.service.workflow.flow.ItemTaskFlowInitializer;
 import online.longlian.app.service.project.ProjectService;
+import online.longlian.common.enumeration.DeletionTargetType;
 import online.longlian.common.enumeration.ItemStatus;
 import online.longlian.common.enumeration.Status;
 import online.longlian.common.enumeration.TaskInstanceStatus;
 import online.longlian.app.mapper.TaskSubmissionMapper;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -79,6 +83,7 @@ public class ItemService {
     private final ItemTaskFlowInitializer itemTaskFlowInitializer;
     private final DomainEventBus domainEventBus;
     private final UserSummaryResolver userSummaryResolver;
+    private final ApplicationEventPublisher eventPublisher;
 
     public PageResultBO<ProjectItemListResultBO> listProjectItems(ItemListParamsBO params) {
         Project project = projectMapper.selectById(params.getProjectId());
@@ -149,7 +154,8 @@ public class ItemService {
     }
 
     public List<ItemOrderEntryResultBO> getProjectItemOrder(ItemOrderQueryParamsBO params) {
-        checkProjectCreator(params.getProjectId(), params.getOperatorId(), params.getOrgId());
+        checkProjectCreator(params.getProjectId(), params.getOperatorId(), params.getOrgId(),
+                params.isAllowAdminOverride());
         return itemMapper.selectList(new LambdaQueryWrapper<Item>()
                         .select(Item::getId, Item::getTitle)
                         .eq(Item::getProjectId, params.getProjectId())
@@ -160,7 +166,8 @@ public class ItemService {
 
     @Transactional(rollbackFor = Exception.class)
     public void reorderProjectItems(ItemReorderParamsBO params) {
-        lockProjectCreator(params.getProjectId(), params.getOperatorId(), params.getOrgId());
+        lockProjectCreator(params.getProjectId(), params.getOperatorId(), params.getOrgId(),
+                params.isAllowAdminOverride());
         List<Long> expected = params.getExpectedItemIds();
         List<Long> requested = params.getItemIds();
         Set<Long> expectedSet = new HashSet<>(expected);
@@ -211,7 +218,8 @@ public class ItemService {
 
     @Transactional(rollbackFor = Exception.class)
     public ItemCreateResultBO createProjectItem(ItemCreateParamsBO params) {
-        lockProjectCreator(params.getProjectId(), params.getCreatorId(), params.getOrgId());
+        lockProjectCreator(params.getProjectId(), params.getCreatorId(), params.getOrgId(),
+                params.isAllowAdminOverride());
         java.util.concurrent.atomic.AtomicReference<Long> createdId = new java.util.concurrent.atomic.AtomicReference<>();
         List<ItemCreatedNodeResultBO> nodes = itemTaskFlowInitializer.initializeForItem(params, now -> {
             Item created = insertItem(params, now);
@@ -222,8 +230,26 @@ public class ItemService {
     }
 
     @Transactional(rollbackFor = Exception.class)
+    public void updateProjectItem(ItemUpdateParamsBO params) {
+        lockProjectCreator(params.getProjectId(), params.getUserId(), params.getOrgId(),
+                params.isAllowAdminOverride());
+        Item item = requireItem(params.getProjectId(), params.getItemId());
+        String normalizedTitle = params.getTitle().trim();
+        LocalDateTime now = LocalDateTime.now(clock);
+        int updated = itemMapper.updateTitleById(item.getId(), params.getProjectId(), normalizedTitle, now);
+        if (updated == 0) {
+            throw new AppException(ResultCode.DATA_NOT_EXIT, "项目不存在");
+        }
+        if (!java.util.Objects.equals(item.getTitle(), normalizedTitle)) {
+            eventPublisher.publishEvent(new DeletionTargetRenamedEvent(
+                    params.getOrgId(), DeletionTargetType.ITEM, item.getId(), normalizedTitle, now));
+        }
+    }
+
+    @Transactional(rollbackFor = Exception.class)
     public void deleteProjectItem(ItemDeleteParamsBO params) {
-        lockProjectCreator(params.getProjectId(), params.getUserId(), params.getOrgId());
+        lockProjectCreator(params.getProjectId(), params.getUserId(), params.getOrgId(),
+                params.isAllowAdminOverride());
         // 与提交共用任务流锁，并在首次普通读取前加锁，避免等待首次提交后仍读到旧的“无提交”快照。
         itemTaskFlowMapper.selectOne(new LambdaQueryWrapper<ItemTaskFlow>()
                 .eq(ItemTaskFlow::getItemId, params.getItemId())
@@ -238,7 +264,8 @@ public class ItemService {
 
     @Transactional(rollbackFor = Exception.class)
     public void completeProjectItem(ItemCompleteParamsBO params) {
-        lockProjectCreator(params.getProjectId(), params.getUserId(), params.getOrgId());
+        lockProjectCreator(params.getProjectId(), params.getUserId(), params.getOrgId(),
+                params.isAllowAdminOverride());
         Item item = requireItem(params.getProjectId(), params.getItemId());
         if (item.getStatus() == ItemStatus.COMPLETED) {
             return;
@@ -374,13 +401,13 @@ public class ItemService {
     }
 
 
-    private void checkProjectCreator(Long projectId, Long userId, Long orgId) {
+    private void checkProjectCreator(Long projectId, Long userId, Long orgId, boolean allowAdminOverride) {
         Project project = projectMapper.selectById(projectId);
         if (project == null || !project.getOrgId().equals(orgId)
                 || project.getResourceStatus() != Status.ENABLED) {
             throw new AppException(ResultCode.DATA_NOT_EXIT);
         }
-        rejectUnlessManager(project.getLeaderId(), userId, orgId);
+        rejectUnlessManager(project.getLeaderId(), userId, orgId, allowAdminOverride);
     }
 
     private Item insertItem(ItemCreateParamsBO params, LocalDateTime now) {
@@ -432,14 +459,15 @@ public class ItemService {
                 .build());
     }
 
-    private void lockProjectCreator(Long projectId, Long userId, Long orgId) {
+    private void lockProjectCreator(Long projectId, Long userId, Long orgId, boolean allowAdminOverride) {
         Long leaderId = projectService.lockEnabledProject(new ProjectAccessParamsBO(projectId, orgId))
                 .effectiveLeaderId();
-        rejectUnlessManager(leaderId, userId, orgId);
+        rejectUnlessManager(leaderId, userId, orgId, allowAdminOverride);
     }
 
-    private void rejectUnlessManager(Long creatorId, Long userId, Long orgId) {
-        if (!creatorId.equals(userId) && !projectService.isPlanningManager(creatorId, userId, orgId)) {
+    private void rejectUnlessManager(Long leaderId, Long userId, Long orgId, boolean allowAdminOverride) {
+        if (!leaderId.equals(userId)
+                && !(allowAdminOverride && projectService.isPlanningManager(leaderId, userId, orgId))) {
             throw new AppException(ResultCode.UNAUTHORIZED_OPERATION);
         }
     }

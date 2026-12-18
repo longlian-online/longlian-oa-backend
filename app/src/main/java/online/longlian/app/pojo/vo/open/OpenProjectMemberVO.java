@@ -26,6 +26,9 @@ public class OpenProjectMemberVO {
     @Schema(description = "是否企划创建人")
     private boolean creator;
 
+    @Schema(description = "是否当前企划负责人")
+    private boolean leader;
+
     @Schema(description = "有效完成任务数，打回/重置不计")
     private int completedCount;
 

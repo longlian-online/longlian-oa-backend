@@ -78,24 +78,44 @@ class OpenProjectReadControllerTest {
         LocalDateTime now = LocalDateTime.of(2026, 3, 1, 12, 0, 0);
         when(projectService.getProjectDetail(50L, 11L, 22L)).thenReturn(ProjectDetailResultBO.builder()
                 .id(50L).title("企划").alias("P").coverUrl("https://c").thumbnailUrl("https://t")
-                .typeId(3L).status(ProjectStatus.IN_PROGRESS).description("简介")
-                .isCreator(true).createdAt(now).updatedAt(now).build());
+                .typeId(3L).typeName("漫画").status(ProjectStatus.IN_PROGRESS).description("简介")
+                .creatorId(11L).creatorNickname("甲").leaderId(12L).leaderNickname("乙")
+                .isCreator(true).isLeader(false).inWorkshop(true).hasItems(true)
+                .progressPercent(60).claimedTaskCount(1).pendingTaskCount(2)
+                .metadata("{\"tags\":[{\"key\":\"连载\",\"color\":\"blue\"}],\"fields\":[{\"name\":\"原作\",\"value\":\"作者\"}]}")
+                .createdAt(now).updatedAt(now).build());
 
         OpenProjectDetailVO detail = controller.getProjectDetail(principal, 50L);
         assertThat(detail.getId()).isEqualTo(50L);
         assertThat(detail.isCreator()).isTrue();
+        assertThat(detail.isLeader()).isFalse();
+        assertThat(detail.isInWorkshop()).isTrue();
+        assertThat(detail.isHasItems()).isTrue();
+        assertThat(detail.getTypeName()).isEqualTo("漫画");
+        assertThat(detail.getLeaderId()).isEqualTo(12L);
+        assertThat(detail.getTags()).hasSize(1);
+        assertThat(detail.getCustomFields()).hasSize(1);
         assertThat(detail.getStatus()).isEqualTo(ProjectStatus.IN_PROGRESS);
 
         when(projectService.getProjectTypes(22L)).thenReturn(List.of(
-                ProjectTypeInfoResultBO.builder().id(3L).name("漫画").build()));
+                ProjectTypeInfoResultBO.builder().id(3L).name("漫画")
+                        .customFields(List.of(online.longlian.app.pojo.bo.project.type.ProjectTypeCustomFieldResultBO.builder()
+                                .presetFieldId(9L).name("原作").required(true).build()))
+                        .build()));
         List<OpenProjectTypeVO> types = controller.listProjectTypes(principal);
-        assertThat(types).containsExactly(new OpenProjectTypeVO(3L, "漫画"));
+        assertThat(types).singleElement().satisfies(type -> {
+            assertThat(type.getId()).isEqualTo(3L);
+            assertThat(type.getName()).isEqualTo("漫画");
+            assertThat(type.getCustomFields()).containsExactly(
+                    new online.longlian.app.pojo.vo.open.OpenProjectTypeCustomFieldVO(9L, "原作", true));
+        });
 
         when(projectAttachmentService.getProjectAttachments(any())).thenReturn(List.of(
-                ProjectAttachmentResultBO.builder().fileId(90L).fileName("参考.pdf").fileSize(1024L)
+                ProjectAttachmentResultBO.builder().id(77L).fileId(90L).fileName("参考.pdf").fileSize(1024L)
                         .fileMime("application/pdf").uploaderId(11L).uploaderName("甲").createdAt(now).build()));
         List<OpenProjectAttachmentVO> attachments = controller.listProjectAttachments(principal, 50L);
         assertThat(attachments).hasSize(1);
+        assertThat(attachments.get(0).getId()).isEqualTo(77L);
         assertThat(attachments.get(0).getFileId()).isEqualTo(90L);
         assertThat(attachments.get(0).getName()).isEqualTo("参考.pdf");
 

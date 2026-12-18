@@ -33,6 +33,16 @@ public class OpenProjectItemVO {
     @Schema(description = "是否已有提交记录（含已打回/已重置）")
     private Boolean hasSubmissionRecord;
 
+    @Schema(description = "项目在企划内的排序值")
+    private Long sort;
+
+    @JsonLongIdString
+    @Schema(type = "string", description = "来源工作流模板ID，未绑定为空")
+    private Long taskTemplateId;
+
+    @Schema(description = "项目完成时间，进行中为空")
+    private LocalDateTime completedAt;
+
     @Schema(description = "创建时间")
     private LocalDateTime createdAt;
 
