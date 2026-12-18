@@ -13,7 +13,6 @@ import org.springframework.stereotype.Service;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.OptionalLong;
 
 @Slf4j
 @Service
@@ -21,7 +20,6 @@ import java.util.OptionalLong;
 public class UnboundResourceCleanupService {
     private static final int BATCH_SIZE = 100;
     private static final int ERROR_MESSAGE_MAX_LENGTH = 1_000;
-    private static final String MISSING_OBJECT = "对象不存在";
     private static final List<FileProcessStatus> UNBOUND_STATUSES = List.of(
             FileProcessStatus.Pending, FileProcessStatus.Uploaded, FileProcessStatus.Deprecated);
 
@@ -32,7 +30,6 @@ public class UnboundResourceCleanupService {
     public void cleanup(LocalDateTime executeTime) {
         cleanupUnbound(executeTime);
         cleanupAbandoned(executeTime);
-        reconcileSizes(executeTime);
     }
 
     private void cleanupUnbound(LocalDateTime executeTime) {
@@ -131,81 +128,6 @@ public class UnboundResourceCleanupService {
                     .eq(Resource::getProcessStatus, FileProcessStatus.Deprecated);
         }
         return wrapper;
-    }
-
-    private void reconcileSizes(LocalDateTime executeTime) {
-        Duration interval = storageProperties.getSizeReconcileInterval();
-        LocalDateTime due = executeTime.minus(interval);
-        List<Resource> candidates = resourceMapper.selectList(new LambdaQueryWrapper<Resource>()
-                .isNull(Resource::getStorageCleanedAt)
-                .le(Resource::getCreatedAt, due)
-                .and(wrapper -> wrapper.isNull(Resource::getSizeCheckedAt)
-                        .or()
-                        .le(Resource::getSizeCheckedAt, due))
-                .orderByAsc(Resource::getSizeCheckedAt)
-                .orderByAsc(Resource::getId)
-                .last("LIMIT " + BATCH_SIZE));
-        for (Resource candidate : candidates) {
-            reconcileSize(candidate, executeTime);
-        }
-    }
-
-    private void reconcileSize(Resource resource, LocalDateTime executeTime) {
-        try {
-            OptionalLong length = storageFactory.get(resource.getStorageType()).findContentLength(resource.getStorageKey());
-            if (length.isEmpty()) {
-                recordMissingObject(resource, executeTime);
-                return;
-            }
-            recordObservedSize(resource, length.getAsLong(), executeTime);
-        } catch (RuntimeException exception) {
-            log.warn("资源大小核对失败: resourceId={}", resource.getId(), exception);
-            touchSizeChecked(resource.getId(), executeTime);
-        }
-    }
-
-    private void recordMissingObject(Resource resource, LocalDateTime executeTime) {
-        LambdaUpdateWrapper<Resource> update = new LambdaUpdateWrapper<Resource>()
-                .eq(Resource::getId, resource.getId())
-                .isNull(Resource::getStorageCleanedAt)
-                .set(Resource::getSizeCheckedAt, executeTime)
-                .set(Resource::getUpdatedAt, executeTime);
-        if (!missingIsExpected(resource)) {
-            update.set(Resource::getCleanupError, MISSING_OBJECT);
-        }
-        resourceMapper.update(null, update);
-    }
-
-    private boolean missingIsExpected(Resource resource) {
-        Long bizId = resource.getBizId();
-        if (bizId == null || bizId == 0L) {
-            return true;
-        }
-        return resource.getProcessStatus() == FileProcessStatus.Pending
-                || resource.getProcessStatus() == FileProcessStatus.Uploaded;
-    }
-
-    private void recordObservedSize(Resource resource, long length, LocalDateTime executeTime) {
-        LambdaUpdateWrapper<Resource> update = new LambdaUpdateWrapper<Resource>()
-                .eq(Resource::getId, resource.getId())
-                .isNull(Resource::getStorageCleanedAt)
-                .set(Resource::getSizeCheckedAt, executeTime)
-                .set(Resource::getUpdatedAt, executeTime);
-        if (resource.getFileSize() == null || resource.getFileSize() != length) {
-            update.set(Resource::getFileSize, length);
-        }
-        if (MISSING_OBJECT.equals(resource.getCleanupError())) {
-            update.set(Resource::getCleanupError, null);
-        }
-        resourceMapper.update(null, update);
-    }
-
-    private void touchSizeChecked(Long resourceId, LocalDateTime executeTime) {
-        resourceMapper.update(null, new LambdaUpdateWrapper<Resource>()
-                .eq(Resource::getId, resourceId)
-                .isNull(Resource::getStorageCleanedAt)
-                .set(Resource::getSizeCheckedAt, executeTime)
-                .set(Resource::getUpdatedAt, executeTime));
     }
 
     private Duration retryDelay(int attempts) {
