@@ -273,6 +273,7 @@ Mapper 接口位于 `app/src/main/java/online/longlian/app/mapper/`，XML 只放
 | 目录 | 职责与下层组织 |
 |------|----------------|
 | `api/` | HTTP API 集成测试；`admin/`、`app/`、`orgadmin/`、`common/` 按端别组织，`mcp/`、`notification/`、`session/` 验证对应协议或场景，`util/` 提供测试辅助设施 |
+| `arch/` | ArchUnit 架构守门测试（`ArchitectureRulesTest`），见 [架构门禁说明](architecture-gates.md) |
 | `controller/` | 控制器层测试，下分 `admin/`、`app/`、`orgadmin/`、`open/`、`common/` |
 | `usecase/` | 跨模块编排与聚合视图测试，按用例域对应生产目录组织 |
 | `service/` | 业务服务测试，按业务域对应生产目录组织 |
@@ -282,7 +283,7 @@ Mapper 接口位于 `app/src/main/java/online/longlian/app/mapper/`，XML 只放
 | `mcp/` | MCP 工具类测试 |
 | `scheduled/task/` | 具体定时任务测试 |
 
-`app/src/test/resources/` 存放 `application-test.yml` 测试环境配置；其下 `META-INF/spring.factories` 注册 Spring 测试执行监听器。单元测试与 API 测试的编写规则分别见 [单元测试规范](unit_test.md) 和 [API 测试规范](api_test_standard.md)。
+`app/src/test/resources/` 存放 `application-test.yml` 测试环境配置；其下 `META-INF/spring.factories` 注册 Spring 测试执行监听器。单元测试、API 测试与架构门禁规则分别见 [单元测试规范](unit_test.md)、[API 测试规范](api_test_standard.md) 和 [架构门禁说明](architecture-gates.md)。
 
 ## 数据库
 
