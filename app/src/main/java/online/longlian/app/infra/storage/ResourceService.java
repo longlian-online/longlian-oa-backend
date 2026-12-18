@@ -36,10 +36,12 @@ import java.util.Optional;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import static com.baomidou.mybatisplus.core.toolkit.Wrappers.lambdaQuery;
@@ -249,6 +251,32 @@ public class ResourceService {
             matched.put(resourceId, new ActivatedResourceResultBO(
                     resource.getId(), resource.getFileName(), resource.getFileSize(), resource.getFileMime(),
                     resource.getStorageType(), resource.getStorageKey(), resource.getOrgId()));
+        }
+        return matched;
+    }
+
+    /** 查询某个业务对象下由指定上传者已激活的资源 ID，供暂存或打回重交跳过重复绑定。 */
+    public Set<Long> findActivatedIdsForCreator(String bizType, Long bizId, Long orgId,
+                                                Long creatorId, List<Long> resourceIds) {
+        if (bizId == null || creatorId == null || resourceIds == null || resourceIds.isEmpty()) {
+            return Set.of();
+        }
+        List<Long> validIds = resourceIds.stream().filter(this::isResourceId).distinct().toList();
+        if (validIds.isEmpty()) {
+            return Set.of();
+        }
+        Map<Long, Resource> resources = loadResources(validIds);
+        Set<Long> matched = new HashSet<>();
+        for (Long resourceId : validIds) {
+            Resource resource = resources.get(resourceId);
+            if (resource != null
+                    && Objects.equals(resource.getCreatorId(), creatorId)
+                    && (orgId == null || Objects.equals(resource.getOrgId(), orgId))
+                    && Objects.equals(resource.getBizType(), bizType)
+                    && Objects.equals(resource.getBizId(), bizId)
+                    && resource.getProcessStatus() == FileProcessStatus.Activated) {
+                matched.add(resourceId);
+            }
         }
         return matched;
     }
