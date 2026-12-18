@@ -2,6 +2,7 @@ package online.longlian.app.common.handler;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import io.opentelemetry.api.OpenTelemetry;
 import online.longlian.app.common.annotation.NotWrap;
 import online.longlian.app.common.annotation.JsonLongIdString;
@@ -44,7 +45,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class ResultResponseBodyAdviceTest {
 
-    private final ObjectMapper objectMapper = JacksonConfig.createObjectMapper();
+    private final JsonMapper objectMapper = JacksonConfig.createObjectMapper();
     private final ResultResponseBodyAdvice advice =
             new ResultResponseBodyAdvice(new ApiResultMetrics(OpenTelemetry.noop()), objectMapper);
 
