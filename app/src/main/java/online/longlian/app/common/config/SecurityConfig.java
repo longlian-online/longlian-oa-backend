@@ -77,7 +77,7 @@ public class SecurityConfig {
                 .addFilterBefore(jwtAuthenticationFilter,
                         UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(openApiKeyAuthFilter, JwtAuthenticationFilter.class)
-                .addFilterBefore(openApiRequestBodyCachingFilter, OpenApiKeyAuthFilter.class);
+                .addFilterAfter(openApiRequestBodyCachingFilter, OpenApiKeyAuthFilter.class);
 
         return http.build();
     }

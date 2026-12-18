@@ -1,35 +1,25 @@
 package online.longlian.app.infra.webhook;
 
+import com.sun.net.httpserver.HttpServer;
 import online.longlian.app.common.properties.WebhookProperties;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.env.MockEnvironment;
 
-import javax.net.ssl.HttpsURLConnection;
-import javax.net.ssl.SNIHostName;
-import javax.net.ssl.SSLParameters;
-import javax.net.ssl.SSLSocket;
-import javax.net.ssl.SSLSocketFactory;
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.net.HttpURLConnection;
 import java.net.InetAddress;
-import java.net.ServerSocket;
-import java.net.Socket;
+import java.net.InetSocketAddress;
+import java.net.SocketTimeoutException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 class WebhookSecretEncryptorAndClientTest {
 
@@ -53,6 +43,42 @@ class WebhookSecretEncryptorAndClientTest {
     }
 
     @Test
+    void shouldRejectDefaultOrWeakMasterKeyInProductionProfile() {
+        MockEnvironment prodEnv = new MockEnvironment().withProperty("dummy", "1");
+        prodEnv.setActiveProfiles("prod");
+
+        WebhookProperties defaultProps = new WebhookProperties();
+        assertThatThrownBy(() -> new WebhookSecretEncryptor(defaultProps, prodEnv))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("longlian.webhook.secret-key");
+
+        WebhookProperties blankProps = new WebhookProperties();
+        blankProps.setSecretKey("   ");
+        assertThatThrownBy(() -> new WebhookSecretEncryptor(blankProps, prodEnv))
+                .isInstanceOf(IllegalStateException.class);
+
+        WebhookProperties shortProps = new WebhookProperties();
+        shortProps.setSecretKey("too-short-secret-key");
+        assertThatThrownBy(() -> new WebhookSecretEncryptor(shortProps, prodEnv))
+                .isInstanceOf(IllegalStateException.class);
+
+        WebhookProperties strongProps = new WebhookProperties();
+        strongProps.setSecretKey("prod-strong-webhook-master-key-at-least-32-bytes!");
+        WebhookSecretEncryptor prodEncryptor = new WebhookSecretEncryptor(strongProps, prodEnv);
+        String ciphertext = prodEncryptor.encrypt("whsec_prod");
+        assertThat(prodEncryptor.decrypt(ciphertext)).isEqualTo("whsec_prod");
+
+        MockEnvironment devEnv = new MockEnvironment();
+        devEnv.setActiveProfiles("dev");
+        assertThat(new WebhookSecretEncryptor(defaultProps, devEnv).generateSecret()).startsWith("whsec_");
+
+        MockEnvironment testEnv = new MockEnvironment();
+        testEnv.setActiveProfiles("test");
+        assertThat(new WebhookSecretEncryptor(defaultProps, testEnv).generateSecret()).startsWith("whsec_");
+        assertThat(new WebhookSecretEncryptor(defaultProps, null).generateSecret()).startsWith("whsec_");
+    }
+
+    @Test
     void shouldComputeDeterministicHmacSha256Signature() {
         String sig1 = WebhookDeliveryClient.sign("whsec_test", 1796040900L, "{\"hello\":\"world\"}");
         String sig2 = WebhookDeliveryClient.sign("whsec_test", 1796040900L, "{\"hello\":\"world\"}");
@@ -64,7 +90,7 @@ class WebhookSecretEncryptorAndClientTest {
     }
 
     @Test
-    void shouldSendSignedPostRequestAndReadResponseSnippets() throws Exception {
+    void shouldDeliverSignedPostOverPinnedAddressWithoutSecondDnsLookupAndNotFollowRedirects() throws Exception {
         WebhookProperties props = new WebhookProperties();
         props.setSecretKey("unit-test-master-key-123");
         props.setConnectTimeoutMs(1500);
@@ -74,96 +100,106 @@ class WebhookSecretEncryptorAndClientTest {
         Clock fixedClock = Clock.fixed(Instant.ofEpochSecond(1796040900L), ZoneOffset.UTC);
         WebhookDeliveryClient client = new WebhookDeliveryClient(props, encryptor, fixedClock);
 
-        HttpsURLConnection okConn = mock(HttpsURLConnection.class);
-        ByteArrayOutputStream sentBody = new ByteArrayOutputStream();
-        when(okConn.getOutputStream()).thenReturn(sentBody);
-        when(okConn.getResponseCode()).thenReturn(200);
-        when(okConn.getInputStream()).thenReturn(new ByteArrayInputStream(" {\"ok\":true} ".getBytes(StandardCharsets.UTF_8)));
+        AtomicReference<String> receivedHost = new AtomicReference<>();
+        AtomicReference<String> receivedEvent = new AtomicReference<>();
+        AtomicReference<String> receivedDelivery = new AtomicReference<>();
+        AtomicReference<String> receivedTimestamp = new AtomicReference<>();
+        AtomicReference<String> receivedSignature = new AtomicReference<>();
+        AtomicReference<String> receivedBody = new AtomicReference<>();
 
-        WebhookHttpResult okResult = client.sendToConnection(
-                okConn,
-                InetAddress.getByName("93.184.216.34"),
-                "hooks.example.com",
-                encrypted,
-                "project.created",
-                "dlv_1",
-                "{\"event\":\"test\"}");
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/ok", exchange -> {
+            receivedHost.set(exchange.getRequestHeaders().getFirst("Host"));
+            receivedEvent.set(exchange.getRequestHeaders().getFirst(WebhookDeliveryClient.HEADER_EVENT));
+            receivedDelivery.set(exchange.getRequestHeaders().getFirst(WebhookDeliveryClient.HEADER_DELIVERY));
+            receivedTimestamp.set(exchange.getRequestHeaders().getFirst(WebhookDeliveryClient.HEADER_TIMESTAMP));
+            receivedSignature.set(exchange.getRequestHeaders().getFirst(WebhookDeliveryClient.HEADER_SIGNATURE));
+            receivedBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            byte[] resp = " {\"ok\":true} ".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, resp.length);
+            exchange.getResponseBody().write(resp);
+            exchange.close();
+        });
+        server.createContext("/err", exchange -> {
+            byte[] resp = "x".repeat(700).getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(502, resp.length);
+            exchange.getResponseBody().write(resp);
+            exchange.close();
+        });
+        server.createContext("/empty", exchange -> {
+            exchange.sendResponseHeaders(204, -1);
+            exchange.close();
+        });
+        server.createContext("/redirect", exchange -> {
+            exchange.getResponseHeaders().add("Location", "http://127.0.0.1:" + server.getAddress().getPort() + "/ok");
+            exchange.sendResponseHeaders(302, -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            int port = server.getAddress().getPort();
+            // 使用不可解析域名 rebind.invalid，验证投递严格使用 pinnedAddresses 而不发起二次 DNS 查询
+            WebhookHttpResult okResult = client.executePinned(
+                    URI.create("http://rebind.invalid:" + port + "/ok"),
+                    List.of(InetAddress.getLoopbackAddress()),
+                    encrypted, "project.created", "dlv_1", "{\"event\":\"test\"}");
 
-        assertThat(okResult.statusCode()).isEqualTo(200);
-        assertThat(okResult.responseSnippet()).isEqualTo("{\"ok\":true}");
-        assertThat(sentBody.toString(StandardCharsets.UTF_8)).isEqualTo("{\"event\":\"test\"}");
-        verify(okConn).setInstanceFollowRedirects(false);
-        verify(okConn).setRequestProperty(WebhookDeliveryClient.HEADER_EVENT, "project.created");
-        verify(okConn).setRequestProperty(WebhookDeliveryClient.HEADER_DELIVERY, "dlv_1");
-        verify(okConn).setRequestProperty(WebhookDeliveryClient.HEADER_TIMESTAMP, "1796040900");
-        verify(okConn).setRequestProperty(
-                WebhookDeliveryClient.HEADER_SIGNATURE,
-                WebhookDeliveryClient.sign("whsec_demo", 1796040900L, "{\"event\":\"test\"}"));
+            assertThat(okResult.statusCode()).isEqualTo(200);
+            assertThat(okResult.responseSnippet()).isEqualTo("{\"ok\":true}");
+            assertThat(receivedHost.get()).isEqualTo("rebind.invalid:" + port);
+            assertThat(receivedEvent.get()).isEqualTo("project.created");
+            assertThat(receivedDelivery.get()).isEqualTo("dlv_1");
+            assertThat(receivedTimestamp.get()).isEqualTo("1796040900");
+            assertThat(receivedSignature.get()).isEqualTo(
+                    WebhookDeliveryClient.sign("whsec_demo", 1796040900L, "{\"event\":\"test\"}"));
+            assertThat(receivedBody.get()).isEqualTo("{\"event\":\"test\"}");
 
-        HttpsURLConnection errConn = mock(HttpsURLConnection.class);
-        when(errConn.getOutputStream()).thenReturn(new ByteArrayOutputStream());
-        when(errConn.getResponseCode()).thenReturn(502);
-        when(errConn.getErrorStream()).thenReturn(new ByteArrayInputStream("x".repeat(700).getBytes(StandardCharsets.UTF_8)));
+            WebhookHttpResult errResult = client.executePinned(
+                    URI.create("http://rebind.invalid:" + port + "/err"),
+                    List.of(InetAddress.getLoopbackAddress()),
+                    encrypted, "project.created", "dlv_2", "{}");
+            assertThat(errResult.statusCode()).isEqualTo(502);
+            assertThat(errResult.responseSnippet()).hasSize(500);
 
-        WebhookHttpResult errResult = client.sendToConnection(
-                errConn, InetAddress.getByName("93.184.216.34"), "hooks.example.com",
-                encrypted, "project.created", "dlv_2", "{}");
-        assertThat(errResult.statusCode()).isEqualTo(502);
-        assertThat(errResult.responseSnippet()).hasSize(500);
+            WebhookHttpResult emptyResult = client.executePinned(
+                    URI.create("http://rebind.invalid:" + port + "/empty"),
+                    List.of(InetAddress.getLoopbackAddress()),
+                    encrypted, "project.created", "dlv_3", "{}");
+            assertThat(emptyResult.statusCode()).isEqualTo(204);
+            assertThat(emptyResult.responseSnippet()).isNull();
 
-        HttpsURLConnection emptyConn = mock(HttpsURLConnection.class);
-        when(emptyConn.getOutputStream()).thenReturn(new ByteArrayOutputStream());
-        when(emptyConn.getResponseCode()).thenReturn(204);
-        when(emptyConn.getInputStream()).thenReturn(null);
-
-        WebhookDeliveryClient sendClient = new WebhookDeliveryClient(props, encryptor, fixedClock, uri -> emptyConn);
-        WebhookHttpResult emptyResult = sendClient.send(
-                "https://8.8.8.8/hook",
-                encrypted, "project.created", "dlv_3", "{}");
-        assertThat(emptyResult.responseSnippet()).isNull();
-
-        HttpURLConnection httpConn = mock(HttpURLConnection.class);
-        when(httpConn.getOutputStream()).thenReturn(new ByteArrayOutputStream());
-        when(httpConn.getResponseCode()).thenReturn(200);
-        when(httpConn.getInputStream()).thenReturn(new ByteArrayInputStream("ok".getBytes(StandardCharsets.UTF_8)));
-        WebhookDeliveryClient httpClient = new WebhookDeliveryClient(props, encryptor, fixedClock, uri -> httpConn);
-        WebhookHttpResult httpResult = httpClient.send(
-                "http://8.8.8.8:8080/hook",
-                encrypted, "webhook.ping", "ping_1", "{}", true);
-        assertThat(httpResult.statusCode()).isEqualTo(200);
-        assertThat(httpResult.responseSnippet()).isEqualTo("ok");
+            WebhookHttpResult redirectResult = client.executePinned(
+                    URI.create("http://rebind.invalid:" + port + "/redirect"),
+                    List.of(InetAddress.getLoopbackAddress()),
+                    encrypted, "project.created", "dlv_4", "{}");
+            assertThat(redirectResult.statusCode()).isEqualTo(302);
+        } finally {
+            server.stop(0);
+        }
     }
 
     @Test
-    void shouldPinAddressAndConfigureSniOnSslSocketFactory() throws IOException {
-        SSLSocketFactory delegate = mock(SSLSocketFactory.class);
-        SSLSocket sslSocket = mock(SSLSocket.class);
-        when(delegate.getDefaultCipherSuites()).thenReturn(new String[]{"TLS_AES_128_GCM_SHA256"});
-        when(delegate.getSupportedCipherSuites()).thenReturn(new String[]{"TLS_AES_256_GCM_SHA384"});
-        when(sslSocket.getSSLParameters()).thenReturn(new SSLParameters());
-        when(delegate.createSocket()).thenReturn(sslSocket);
-        when(delegate.createSocket(any(Socket.class), anyString(), anyInt(), anyBoolean())).thenReturn(sslSocket);
+    void shouldDelegateSendThroughCustomExecutorAndEnforceReadSnippetDeadline() throws Exception {
+        WebhookProperties props = new WebhookProperties();
+        props.setSecretKey("unit-test-master-key-123");
+        WebhookSecretEncryptor encryptor = new WebhookSecretEncryptor(props);
+        String encrypted = encryptor.encrypt("whsec_demo");
+        Clock fixedClock = Clock.fixed(Instant.ofEpochSecond(1796040900L), ZoneOffset.UTC);
 
-        try (ServerSocket server = new ServerSocket(0, 16, InetAddress.getLoopbackAddress())) {
-            int port = server.getLocalPort();
-            WebhookDeliveryClient.PinnedAddressSslSocketFactory factory =
-                    new WebhookDeliveryClient.PinnedAddressSslSocketFactory(
-                            delegate, InetAddress.getLoopbackAddress(), "hooks.example.com", 1000);
+        WebhookDeliveryClient sendClient = new WebhookDeliveryClient(
+                props, encryptor, fixedClock,
+                (uri, addrs, secret, event, deliveryId, body) -> new WebhookHttpResult(200, 5, "ok"));
 
-            assertThat(factory.getDefaultCipherSuites()).containsExactly("TLS_AES_128_GCM_SHA256");
-            assertThat(factory.getSupportedCipherSuites()).containsExactly("TLS_AES_256_GCM_SHA384");
-            assertThat(factory.createSocket()).isSameAs(sslSocket);
-            assertThat(factory.createSocket(new Socket(), "ignored.example", port, true)).isSameAs(sslSocket);
-            assertThat(factory.createSocket("ignored.example", port)).isSameAs(sslSocket);
-            assertThat(factory.createSocket(InetAddress.getLoopbackAddress(), port)).isSameAs(sslSocket);
-            assertThat(factory.createSocket("ignored.example", port, InetAddress.getLoopbackAddress(), 0))
-                    .isSameAs(sslSocket);
-            assertThat(factory.createSocket(InetAddress.getLoopbackAddress(), port, InetAddress.getLoopbackAddress(), 0))
-                    .isSameAs(sslSocket);
+        assertThat(sendClient.send("https://8.8.8.8/hook", encrypted, "project.created", "dlv_1", "{}").statusCode())
+                .isEqualTo(200);
+        assertThat(sendClient.send("http://8.8.8.8:8080/hook", encrypted, "webhook.ping", "ping_1", "{}", true).statusCode())
+                .isEqualTo(200);
 
-            SSLParameters configured = sslSocket.getSSLParameters();
-            assertThat(configured.getEndpointIdentificationAlgorithm()).isEqualTo("HTTPS");
-            assertThat(configured.getServerNames()).containsExactly(new SNIHostName("hooks.example.com"));
-        }
+        assertThat(WebhookDeliveryClient.readSnippet(null, System.nanoTime() + 1_000_000_000L)).isNull();
+        assertThat(WebhookDeliveryClient.readSnippet(new ByteArrayInputStream(new byte[0]), System.nanoTime() + 1_000_000_000L)).isNull();
+        assertThatThrownBy(() -> WebhookDeliveryClient.readSnippet(
+                new ByteArrayInputStream("slow".getBytes(StandardCharsets.UTF_8)),
+                System.nanoTime() - 1L))
+                .isInstanceOf(SocketTimeoutException.class);
     }
 }

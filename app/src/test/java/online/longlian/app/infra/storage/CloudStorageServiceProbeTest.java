@@ -1,16 +1,22 @@
 package online.longlian.app.infra.storage;
 
 import com.qcloud.cos.COSClient;
+import com.qcloud.cos.model.COSObject;
+import com.qcloud.cos.model.COSObjectInputStream;
 import com.qcloud.cos.model.GeneratePresignedUrlRequest;
+import com.qcloud.cos.model.GetObjectRequest;
 import com.qcloud.cos.model.ObjectMetadata;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.pojo.bo.common.PresignedUploadUrlParamsBO;
 import online.longlian.app.pojo.bo.common.ResourceProbeParamsBO;
+import org.apache.http.client.methods.HttpRequestBase;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.DisposableBean;
 
+import java.io.ByteArrayInputStream;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -25,7 +31,8 @@ import static org.mockito.Mockito.when;
 
 class CloudStorageServiceProbeTest {
 
-    private static final ResourceProbeParamsBO PROBE = new ResourceProbeParamsBO("resource.png", 3L, "image/png");
+    private static final ResourceProbeParamsBO PROBE = new ResourceProbeParamsBO("resource.png", 8L, "image/png");
+    private static final byte[] PNG_MAGIC = new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
     private static final long PRESIGNED_URL_TTL_SECONDS = 120;
 
     @Test
@@ -146,14 +153,94 @@ class CloudStorageServiceProbeTest {
     }
 
     @Test
-    void shouldAcceptCloudObjectsWithExpectedSize() {
+    void shouldAcceptCloudObjectsWithExpectedSizeMimeAndImageMagic() {
         for (CloudStorage cloud : cloudStorageServices()) {
             ObjectMetadata metadata = new ObjectMetadata();
-            metadata.setContentLength(3L);
+            metadata.setContentLength(8L);
+            metadata.setContentType("image/png");
             when(cloud.client().getObjectMetadata(cloud.bucket(), PROBE.storageKey())).thenReturn(metadata);
+            COSObject cosObject = new COSObject();
+            cosObject.setObjectContent(new COSObjectInputStream(
+                    new ByteArrayInputStream(PNG_MAGIC), mock(HttpRequestBase.class)));
+            when(cloud.client().getObject(any(GetObjectRequest.class))).thenReturn(cosObject);
 
             cloud.storage().probe(PROBE);
         }
+    }
+
+    @Test
+    void shouldRejectCloudObjectsWithMismatchedMimeOrSpoofedImagePayload() {
+        for (CloudStorage cloud : cloudStorageServices()) {
+            ObjectMetadata htmlMeta = new ObjectMetadata();
+            htmlMeta.setContentLength(8L);
+            htmlMeta.setContentType("text/html");
+            when(cloud.client().getObjectMetadata(cloud.bucket(), PROBE.storageKey())).thenReturn(htmlMeta);
+
+            assertThatThrownBy(() -> cloud.storage().probe(PROBE))
+                    .isInstanceOf(AppException.class)
+                    .hasMessageContaining("文件未完成上传或内容不匹配");
+
+            ObjectMetadata pngMeta = new ObjectMetadata();
+            pngMeta.setContentLength(8L);
+            pngMeta.setContentType("image/png; charset=binary");
+            when(cloud.client().getObjectMetadata(cloud.bucket(), PROBE.storageKey())).thenReturn(pngMeta);
+            COSObject fakeImage = new COSObject();
+            fakeImage.setObjectContent(new COSObjectInputStream(
+                    new ByteArrayInputStream("<script>".getBytes(StandardCharsets.UTF_8)), mock(HttpRequestBase.class)));
+            when(cloud.client().getObject(any(GetObjectRequest.class))).thenReturn(fakeImage);
+
+            assertThatThrownBy(() -> cloud.storage().probe(PROBE))
+                    .isInstanceOf(AppException.class)
+                    .hasMessageContaining("文件内容不是有效图片");
+
+            // Range GET 返回空对象或底层异常时按未完成上传拒绝
+            when(cloud.client().getObject(any(GetObjectRequest.class))).thenReturn(null);
+            assertThatThrownBy(() -> cloud.storage().probe(PROBE))
+                    .isInstanceOf(AppException.class)
+                    .hasMessageContaining("文件未完成上传或内容不匹配");
+
+            when(cloud.client().getObject(any(GetObjectRequest.class))).thenThrow(new IllegalStateException("io boom"));
+            assertThatThrownBy(() -> cloud.storage().probe(PROBE))
+                    .isInstanceOf(AppException.class)
+                    .hasMessageContaining("文件未完成上传或内容不匹配");
+
+            // 期望大小为 0 字节的图片直接判为无效图片
+            ObjectMetadata emptyImgMeta = new ObjectMetadata();
+            emptyImgMeta.setContentLength(0L);
+            emptyImgMeta.setContentType("image/png");
+            when(cloud.client().getObjectMetadata(cloud.bucket(), PROBE.storageKey())).thenReturn(emptyImgMeta);
+            assertThatThrownBy(() -> cloud.storage().probe(
+                    new ResourceProbeParamsBO(PROBE.storageKey(), 0L, "image/png")))
+                    .isInstanceOf(AppException.class)
+                    .hasMessageContaining("文件内容不是有效图片");
+
+            // 空白 expectedMimeType 时仅校验大小，不做类型与图片魔数检查
+            ObjectMetadata plainMeta = new ObjectMetadata();
+            plainMeta.setContentLength(8L);
+            when(cloud.client().getObjectMetadata(cloud.bucket(), PROBE.storageKey())).thenReturn(plainMeta);
+            cloud.storage().probe(new ResourceProbeParamsBO(PROBE.storageKey(), 8L, "   "));
+        }
+    }
+
+    @Test
+    void shouldValidateAllSupportedImageMagicHeaders() {
+        assertThat(CosStorageService.matchesImageMagic(new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF}, "image/jpeg")).isTrue();
+        assertThat(CosStorageService.matchesImageMagic(PNG_MAGIC, "image/png")).isTrue();
+        assertThat(CosStorageService.matchesImageMagic("GIF87a".getBytes(StandardCharsets.US_ASCII), "image/gif")).isTrue();
+        assertThat(CosStorageService.matchesImageMagic("GIF89a".getBytes(StandardCharsets.US_ASCII), "image/gif")).isTrue();
+        assertThat(CosStorageService.matchesImageMagic("RIFF1234WEBP".getBytes(StandardCharsets.US_ASCII), "image/webp")).isTrue();
+        assertThat(CosStorageService.matchesImageMagic("BM00".getBytes(StandardCharsets.US_ASCII), "image/bmp")).isTrue();
+        assertThat(CosStorageService.matchesImageMagic("0000ftypavif".getBytes(StandardCharsets.US_ASCII), "image/avif")).isTrue();
+        assertThat(CosStorageService.matchesImageMagic("0000ftypavis".getBytes(StandardCharsets.US_ASCII), "image/avif")).isTrue();
+        assertThat(CosStorageService.matchesImageMagic("0000ftypmif1".getBytes(StandardCharsets.US_ASCII), "image/avif")).isTrue();
+        assertThat(CosStorageService.matchesImageMagic("0000xxxxavif".getBytes(StandardCharsets.US_ASCII), "image/avif")).isFalse();
+        assertThat(CosStorageService.matchesImageMagic("0000ftypmp42".getBytes(StandardCharsets.US_ASCII), "image/avif")).isFalse();
+        assertThat(CosStorageService.matchesImageMagic("<svg></svg>".getBytes(StandardCharsets.US_ASCII), "image/svg+xml")).isFalse();
+        assertThat(CosStorageService.matchesImageMagic(new byte[]{0x01}, "image/png")).isFalse();
+        assertThat(CosStorageService.matchesImageMagic(new byte[]{0x01, 0x02}, "image/png")).isFalse();
+        assertThat(CosStorageService.matchesImageMagic("GIF".getBytes(StandardCharsets.US_ASCII), "image/gif")).isFalse();
+        assertThat(CosStorageService.matchesImageMagic("RIFF1234".getBytes(StandardCharsets.US_ASCII), "image/webp")).isFalse();
+        assertThat(CosStorageService.matchesImageMagic(null, "image/png")).isFalse();
     }
 
     @Test

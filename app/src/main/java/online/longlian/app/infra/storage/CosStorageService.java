@@ -7,8 +7,10 @@ import com.qcloud.cos.auth.COSCredentials;
 import com.qcloud.cos.exception.CosServiceException;
 import com.qcloud.cos.http.HttpMethodName;
 import com.qcloud.cos.model.AbortMultipartUploadRequest;
+import com.qcloud.cos.model.COSObject;
 import com.qcloud.cos.model.CompleteMultipartUploadRequest;
 import com.qcloud.cos.model.GeneratePresignedUrlRequest;
+import com.qcloud.cos.model.GetObjectRequest;
 import com.qcloud.cos.model.InitiateMultipartUploadRequest;
 import com.qcloud.cos.model.ObjectMetadata;
 import com.qcloud.cos.model.PartETag;
@@ -25,11 +27,14 @@ import online.longlian.app.pojo.bo.common.ResourceProbeParamsBO;
 import online.longlian.common.enumeration.StorageType;
 import org.springframework.beans.factory.DisposableBean;
 
+import java.io.IOException;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -64,7 +69,10 @@ class CosStorageService implements StorageService, DisposableBean {
         return StorageType.COS;
     }
 
-    private String getPresignUrl(String key, HttpMethodName method, String contentDisposition) {
+    private static final int IMAGE_MAGIC_PROBE_BYTES = 32;
+
+    private String getPresignUrl(String key, HttpMethodName method, String contentDisposition,
+                                 String contentType, Long contentLength) {
         Date expiration = new Date(System.currentTimeMillis() + presignedUrlTtlMillis);
         GeneratePresignedUrlRequest request = new GeneratePresignedUrlRequest(bucket, key, method);
         request.setExpiration(expiration);
@@ -73,6 +81,12 @@ class CosStorageService implements StorageService, DisposableBean {
             // COS 把它存为对象元数据，读取时经 CDN/预签名透传，浏览器下载名即原文件名。
             request.putCustomRequestHeader("Content-Disposition", contentDisposition);
         }
+        if (contentType != null && !contentType.isBlank()) {
+            request.setContentType(contentType);
+        }
+        if (contentLength != null && contentLength > 0) {
+            request.putCustomRequestHeader("Content-Length", String.valueOf(contentLength));
+        }
         URL url = cosClient.generatePresignedUrl(request);
         return url.toString();
     }
@@ -80,13 +94,14 @@ class CosStorageService implements StorageService, DisposableBean {
     @Override
     public PresignedUploadUrlResultBO generatePresignedUploadUrl(PresignedUploadUrlParamsBO params) {
         return new PresignedUploadUrlResultBO(
-                getPresignUrl(params.getKey(), HttpMethodName.PUT, params.getContentDisposition()),
+                getPresignUrl(params.getKey(), HttpMethodName.PUT, params.getContentDisposition(),
+                        params.getContentType(), params.getContentLength()),
                 params.getKey(), params.getContentDisposition());
     }
 
     @Override
     public String getResourceReadUrl(String key) {
-        return getPresignUrl(key, HttpMethodName.GET, null);
+        return getPresignUrl(key, HttpMethodName.GET, null, null, null);
     }
 
     @Override
@@ -101,7 +116,7 @@ class CosStorageService implements StorageService, DisposableBean {
     @Override
     public String getResourceReadUrl(String key, String fileName) {
         if (fileName == null) {
-            return getPresignUrl(key, HttpMethodName.GET, null);
+            return getPresignUrl(key, HttpMethodName.GET, null, null, null);
         }
         Date expiration = new Date(System.currentTimeMillis() + presignedUrlTtlMillis);
         GeneratePresignedUrlRequest request = new GeneratePresignedUrlRequest(bucket, key, HttpMethodName.GET);
@@ -118,15 +133,115 @@ class CosStorageService implements StorageService, DisposableBean {
     @Override
     public void probe(ResourceProbeParamsBO params) {
         try {
-            if (cosClient.getObjectMetadata(bucket, params.storageKey()).getContentLength()
-                    != params.expectedSize()) {
+            ObjectMetadata metadata = cosClient.getObjectMetadata(bucket, params.storageKey());
+            if (metadata == null || metadata.getContentLength() != params.expectedSize()) {
                 throw incompleteFile();
+            }
+            String expectedMime = normalizeMime(params.expectedMimeType());
+            if (expectedMime != null) {
+                String actualMime = normalizeMime(metadata.getContentType());
+                if (!expectedMime.equals(actualMime)) {
+                    throw incompleteFile();
+                }
+                if (expectedMime.startsWith("image/")) {
+                    validateImageMagicBytes(params.storageKey(), params.expectedSize(), expectedMime);
+                }
             }
         } catch (AppException e) {
             throw e;
         } catch (RuntimeException e) {
             throw incompleteFile();
         }
+    }
+
+    private void validateImageMagicBytes(String key, long expectedSize, String expectedMime) {
+        if (expectedSize <= 0) {
+            throw invalidImage();
+        }
+        GetObjectRequest request = new GetObjectRequest(bucket, key);
+        request.setRange(0, Math.min(IMAGE_MAGIC_PROBE_BYTES - 1L, expectedSize - 1L));
+        try (COSObject object = cosClient.getObject(request)) {
+            if (object == null || object.getObjectContent() == null) {
+                throw incompleteFile();
+            }
+            byte[] header = object.getObjectContent().readNBytes(IMAGE_MAGIC_PROBE_BYTES);
+            if (!matchesImageMagic(header, expectedMime)) {
+                throw invalidImage();
+            }
+        } catch (AppException e) {
+            throw e;
+        } catch (IOException | RuntimeException e) {
+            throw incompleteFile();
+        }
+    }
+
+    static boolean matchesImageMagic(byte[] header, String expectedMime) {
+        if (header == null || header.length < 2) {
+            return false;
+        }
+        return switch (expectedMime) {
+            case "image/jpeg" -> matchesBytesAt(header, 0, 0xFF, 0xD8, 0xFF);
+            case "image/png" -> matchesBytesAt(header, 0, 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A);
+            case "image/gif" -> isGifHeader(header);
+            case "image/webp" -> isWebpHeader(header);
+            case "image/bmp" -> matchesAsciiAt(header, 0, "BM");
+            case "image/avif" -> isAvifHeader(header);
+            default -> false;
+        };
+    }
+
+    private static boolean isGifHeader(byte[] header) {
+        return matchesAsciiAt(header, 0, "GIF87a") || matchesAsciiAt(header, 0, "GIF89a");
+    }
+
+    private static boolean isWebpHeader(byte[] header) {
+        return matchesAsciiAt(header, 0, "RIFF") && matchesAsciiAt(header, 8, "WEBP");
+    }
+
+    private static boolean isAvifHeader(byte[] header) {
+        if (header.length < 12 || !matchesAsciiAt(header, 4, "ftyp")) {
+            return false;
+        }
+        String brandRegion = new String(header, 8, header.length - 8, StandardCharsets.US_ASCII);
+        return brandRegion.contains("avif") || brandRegion.contains("avis") || brandRegion.contains("mif1");
+    }
+
+    private static boolean matchesBytesAt(byte[] data, int offset, int... expected) {
+        if (data.length < offset + expected.length) {
+            return false;
+        }
+        for (int i = 0; i < expected.length; i++) {
+            if ((data[offset + i] & 0xFF) != expected[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean matchesAsciiAt(byte[] data, int offset, String ascii) {
+        if (data.length < offset + ascii.length()) {
+            return false;
+        }
+        for (int i = 0; i < ascii.length(); i++) {
+            if ((data[offset + i] & 0xFF) != ascii.charAt(i)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static String normalizeMime(String mime) {
+        if (mime == null || mime.isBlank()) {
+            return null;
+        }
+        int semicolon = mime.indexOf(';');
+        String base = semicolon >= 0 ? mime.substring(0, semicolon) : mime;
+        String trimmed = base.trim().toLowerCase(Locale.ROOT);
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private AppException invalidImage() {
+        return new AppException(ResultCode.PARAM_ERROR, "文件内容不是有效图片");
     }
 
     @Override
@@ -141,10 +256,20 @@ class CosStorageService implements StorageService, DisposableBean {
 
     @Override
     public String initiateMultipartUpload(String key, String contentDisposition) {
+        return initiateMultipartUpload(key, contentDisposition, null);
+    }
+
+    @Override
+    public String initiateMultipartUpload(String key, String contentDisposition, String contentType) {
         InitiateMultipartUploadRequest request = new InitiateMultipartUploadRequest(bucket, key);
-        if (contentDisposition != null) {
+        if (contentDisposition != null || (contentType != null && !contentType.isBlank())) {
             ObjectMetadata metadata = new ObjectMetadata();
-            metadata.setContentDisposition(contentDisposition);
+            if (contentDisposition != null) {
+                metadata.setContentDisposition(contentDisposition);
+            }
+            if (contentType != null && !contentType.isBlank()) {
+                metadata.setContentType(contentType);
+            }
             request.setObjectMetadata(metadata);
         }
         return cosClient.initiateMultipartUpload(request).getUploadId();

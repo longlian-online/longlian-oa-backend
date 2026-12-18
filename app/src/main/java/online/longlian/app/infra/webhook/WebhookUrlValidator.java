@@ -76,7 +76,12 @@ public final class WebhookUrlValidator {
     }
 
     private static boolean isLocalOrInternalHost(String host) {
-        return "localhost".equalsIgnoreCase(host) || host.endsWith(".local") || host.endsWith(".internal");
+        String normalized = host.endsWith(".") ? host.substring(0, host.length() - 1) : host;
+        String lower = normalized.toLowerCase(java.util.Locale.ROOT);
+        return "localhost".equals(lower)
+                || lower.endsWith(".localhost")
+                || lower.endsWith(".local")
+                || lower.endsWith(".internal");
     }
 
     /**
@@ -89,7 +94,7 @@ public final class WebhookUrlValidator {
         }
         for (InetAddress address : addresses) {
             if (isForbiddenAddress(address)) {
-                throw new SecurityException("目标地址被 SSRF 防护策略拒绝: " + address.getHostAddress());
+                throw new SecurityException("目标地址被 SSRF 防护策略拒绝");
             }
         }
         return Arrays.asList(addresses);
@@ -113,43 +118,79 @@ public final class WebhookUrlValidator {
         return true; // skipcq: TCV-001 仅存在 IPv4 与 IPv6 两种 InetAddress 子类
     }
 
+    private record Ipv4Cidr(int network, int mask) {
+        static Ipv4Cidr of(int a, int b, int c, int d, int prefixBits) {
+            int mask = prefixBits == 0 ? 0 : -1 << (32 - prefixBits);
+            int addr = (a << 24) | (b << 16) | (c << 8) | d;
+            return new Ipv4Cidr(addr & mask, mask);
+        }
+
+        boolean contains(int address) {
+            return (address & mask) == network;
+        }
+    }
+
+    private record Ipv6Cidr(byte[] prefix, int prefixBits) {
+        boolean contains(byte[] ip) {
+            int fullBytes = prefixBits / 8;
+            for (int i = 0; i < fullBytes; i++) {
+                if (ip[i] != prefix[i]) {
+                    return false;
+                }
+            }
+            int remainingBits = prefixBits % 8;
+            if (remainingBits == 0) {
+                return true;
+            }
+            int mask = (0xFF << (8 - remainingBits)) & 0xFF;
+            return (ip[fullBytes] & mask) == (prefix[fullBytes] & mask);
+        }
+    }
+
+    private static final List<Ipv4Cidr> FORBIDDEN_IPV4_CIDRS = List.of(
+            Ipv4Cidr.of(0, 0, 0, 0, 8),         // 本网络
+            Ipv4Cidr.of(100, 64, 0, 0, 10),     // CGNAT
+            Ipv4Cidr.of(169, 254, 0, 0, 16),    // 链路本地/云元数据
+            Ipv4Cidr.of(192, 0, 0, 0, 24),      // IETF 协议保留
+            Ipv4Cidr.of(192, 0, 2, 0, 24),      // TEST-NET-1
+            Ipv4Cidr.of(198, 18, 0, 0, 15),     // 基准测试
+            Ipv4Cidr.of(198, 51, 100, 0, 24),   // TEST-NET-2
+            Ipv4Cidr.of(203, 0, 113, 0, 24),    // TEST-NET-3
+            Ipv4Cidr.of(224, 0, 0, 0, 3)        // 224.0.0.0/4 组播与 240.0.0.0/4 保留段
+    );
+
+    private static final List<Ipv6Cidr> FORBIDDEN_IPV6_CIDRS = List.of(
+            new Ipv6Cidr(new byte[]{(byte) 0xFC}, 7),                                                             // fc00::/7 ULA
+            new Ipv6Cidr(new byte[]{(byte) 0xFE, (byte) 0x80}, 10),                                               // fe80::/10 Link-local
+            new Ipv6Cidr(new byte[]{0x00, 0x64, (byte) 0xFF, (byte) 0x9B, 0, 0, 0, 0, 0, 0, 0, 0}, 96),           // 64:ff9b::/96 NAT64 Well-Known
+            new Ipv6Cidr(new byte[]{0x00, 0x64, (byte) 0xFF, (byte) 0x9B, 0x00, 0x01}, 48),                       // 64:ff9b:1::/48 NAT64 Local-Use
+            new Ipv6Cidr(new byte[]{0x01, 0x00, 0, 0, 0, 0, 0, 0}, 64),                                           // 100::/64 Discard-Only
+            new Ipv6Cidr(new byte[]{0x20, 0x01, 0x00, 0x00}, 32),                                                 // 2001::/32 Teredo
+            new Ipv6Cidr(new byte[]{0x20, 0x01, 0x0D, (byte) 0xB8}, 32),                                          // 2001:db8::/32 Documentation
+            new Ipv6Cidr(new byte[]{0x20, 0x02}, 16),                                                             // 2002::/16 6to4
+            new Ipv6Cidr(new byte[12], 96),                                                                       // ::/96 IPv4-compatible
+            new Ipv6Cidr(new byte[]{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, (byte) 0xFF, (byte) 0xFF}, 96),                 // ::ffff:0:0/96 IPv4-mapped
+            new Ipv6Cidr(new byte[]{0, 0, 0, 0, 0, 0, 0, 0, (byte) 0xFF, (byte) 0xFF, 0, 0}, 96)                  // ::ffff:0:0:0/96 IPv4-translated
+    );
+
     private static boolean isForbiddenIpv4(byte[] ip) {
-        int b0 = ip[0] & 0xFF;
-        int b1 = ip[1] & 0xFF;
-        // 0.0.0.0/8 (本网络)
-        if (b0 == 0) {
-            return true;
-        }
-        // 100.64.0.0/10 (CGNAT)
-        if (b0 == 100 && b1 >= 64 && b1 <= 127) {
-            return true;
-        }
-        // 169.254.0.0/16 (链路本地/云元数据)
-        if (b0 == 169 && b1 == 254) {
-            return true; // skipcq: TCV-001 已由前置 isLinkLocalAddress() 拦截，此处作兜底防御
-        }
-        // 192.0.0.0/24, 192.0.2.0/24, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/4+
-        if (b0 == 192 && b1 == 0) {
-            return true;
-        }
-        if (b0 == 198 && (b1 == 18 || b1 == 19)) {
-            return true;
-        }
-        if (b0 >= 224) {
-            return true;
+        int addr = ((ip[0] & 0xFF) << 24)
+                | ((ip[1] & 0xFF) << 16)
+                | ((ip[2] & 0xFF) << 8)
+                | (ip[3] & 0xFF);
+        for (Ipv4Cidr cidr : FORBIDDEN_IPV4_CIDRS) {
+            if (cidr.contains(addr)) {
+                return true;
+            }
         }
         return false;
     }
 
     private static boolean isForbiddenIpv6(byte[] ip) {
-        int firstByte = ip[0] & 0xFF;
-        // fc00::/7 (Unique Local Address)
-        if ((firstByte & 0xFE) == 0xFC) {
-            return true;
-        }
-        // fe80::/10 (Link-local)
-        if (firstByte == 0xFE && (ip[1] & 0xC0) == 0x80) {
-            return true; // skipcq: TCV-001 已由前置 isLinkLocalAddress() 拦截，此处作兜底防御
+        for (Ipv6Cidr cidr : FORBIDDEN_IPV6_CIDRS) {
+            if (cidr.contains(ip)) {
+                return true;
+            }
         }
         return false;
     }

@@ -78,7 +78,7 @@ public class ItemTaskFlowInitializer {
         if (template == null || template.getStatus() != Status.ENABLED) {
             throw new AppException(ResultCode.PARAM_ERROR, "任务模板不存在或已禁用");
         }
-        validateTemplateAccess(template, params.getOrgId(), params.getCreatorId());
+        validateTemplateAccess(template, params.getOrgId());
 
         List<TaskTemplateNode> templateNodes = taskTemplateNodeMapper.selectList(
                 new LambdaQueryWrapper<TaskTemplateNode>()
@@ -109,7 +109,7 @@ public class ItemTaskFlowInitializer {
         }
         Map<Long, BaseTask> baseTaskMap = baseTasks.stream()
                 .collect(Collectors.toMap(BaseTask::getId, Function.identity()));
-        requireDraftTasks(nodes, baseTaskMap, template, templateNodes);
+        requireDraftTasks(nodes, baseTaskMap, params.getOrgId(), templateNodes);
 
         LinkedHashSet<Long> assigneeIds = new LinkedHashSet<>();
         for (DraftNode node : nodes) {
@@ -198,7 +198,7 @@ public class ItemTaskFlowInitializer {
      * 启用任务可以新加。停用任务只能保留模板里已经有的份数，不能再追加。
      */
     private void requireDraftTasks(List<DraftNode> nodes, Map<Long, BaseTask> baseTaskMap,
-                                   TaskTemplate template, List<TaskTemplateNode> templateNodes) {
+                                   Long orgId, List<TaskTemplateNode> templateNodes) {
         Map<Long, Integer> allowedDisabled = new HashMap<>();
         for (TaskTemplateNode templateNode : templateNodes) {
             if (templateNode.getBaseTaskId() != null) {
@@ -211,7 +211,7 @@ public class ItemTaskFlowInitializer {
         }
         for (Map.Entry<Long, Integer> entry : submitted.entrySet()) {
             BaseTask task = baseTaskMap.get(entry.getKey());
-            if (!Objects.equals(task.getOrgId(), template.getOrgId())) {
+            if (!Objects.equals(task.getOrgId(), orgId)) {
                 throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "无权引用该任务");
             }
             if (task.getStatus() == Status.ENABLED) {
@@ -291,21 +291,14 @@ public class ItemTaskFlowInitializer {
     }
 
     /**
-     * 与可选模板列表规则一致：组织模板须属当前组织；个人模板须为操作人本人创建。
+     * 与可选模板列表规则一致：仅允许使用当前组织的组织通用模板。
      */
-    private void validateTemplateAccess(TaskTemplate template, Long orgId, Long creatorId) {
-        if (template.getScope() == TaskTemplateScope.ORGANIZATION) {
-            if (!orgId.equals(template.getOrgId())) {
-                throw new AppException(ResultCode.PARAM_ERROR, "任务模板不属于当前组织");
-            }
-            return;
+    private void validateTemplateAccess(TaskTemplate template, Long orgId) {
+        if (template.getScope() != TaskTemplateScope.ORGANIZATION) {
+            throw new AppException(ResultCode.PARAM_ERROR, "任务模板作用域无效");
         }
-        if (template.getScope() == TaskTemplateScope.PERSONAL) {
-            if (!creatorId.equals(template.getCreatorId())) {
-                throw new AppException(ResultCode.PARAM_ERROR, "无权使用他人个人模板");
-            }
-            return;
+        if (!Objects.equals(orgId, template.getOrgId())) {
+            throw new AppException(ResultCode.PARAM_ERROR, "任务模板不属于当前组织");
         }
-        throw new AppException(ResultCode.PARAM_ERROR, "任务模板作用域无效");
     }
 }

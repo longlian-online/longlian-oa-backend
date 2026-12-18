@@ -95,6 +95,13 @@ public interface StorageService {
     }
 
     /**
+     * 初始化分块上传任务并返回远端 uploadId，同时写入对象 Content-Type 元数据。
+     */
+    default String initiateMultipartUpload(String key, String contentDisposition, String contentType) {
+        return initiateMultipartUpload(key, contentDisposition);
+    }
+
+    /**
      * 为指定分块生成带时效的 PUT 预签名上传地址。
      */
     default String generatePresignedPartUploadUrl(String key, String uploadId, int partNumber, long ttlSeconds) {
