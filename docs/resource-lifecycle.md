@@ -13,7 +13,7 @@
 - **业务零心智负担**：业务更新封面、头像、企划附件或任务提交时，只需调用 `ResourceService.bindBizResource(s)` 绑定新文件，无需在各个修改或删除分支中手动维护旧资源的弃置状态。
 - **防漏释放与防误删**：避免业务分支遗漏造成对象存储永久泄漏；已绑定资源标为弃置后保留 `30d` 再物理删除，留出排障与恢复窗口。
 - **可控开销与线性扩展**：扫描过程保持恒定 `O(1)` JVM 内存（不将全库引用集加载进内存），引用反查全部命中主键或唯一索引（`O(log M)`），避免随业务数据膨胀拖垮数据库。
-- **职责收口**：资源状态推进、引用判定、存储物理删除与体积核对统一收敛在 `infra/storage` 与 `scheduled/task`。
+- **职责收口**：资源状态推进、引用判定与存储物理删除统一收敛在 `infra/storage` 与 `scheduled/task`。
 
 > 例外：组织文件页用户主动点击「删除任务提交文件」要求列表立即可见并立即停止签发读取链接，继续走同步入口 `ResourceDeprecationService#deprecateTaskSubmitFile`（同步校验封面、头像、企划附件与站点图标是否复用该资源）。
 
@@ -29,8 +29,7 @@
 | `biz_type` / `biz_id` | 业务类型与归属业务对象 ID；未绑定前 `biz_id = 0`，绑定激活后写入对应业务对象 ID |
 | `deprecated_at` | 已绑定资源进入保留期的弃置时间；从未绑定文件的回收不写该字段 |
 | `storage_cleaned_at` | 底层存储（COS / 本地目录）物理删除完成时间，非空表示物理回收完成 |
-| `cleanup_attempts` / `cleanup_next_at` / `cleanup_error` | 物理删除重试计数、下次重试时间与最近一次错误摘要（含对账标记的 `"对象不存在"`） |
-| `size_checked_at` | 最近一次与存储后端核对对象实际字节数的时间 |
+| `cleanup_attempts` / `cleanup_next_at` / `cleanup_error` | 物理删除重试计数、下次重试时间与最近一次错误摘要 |
 
 ### 生命周期流转
 
@@ -62,7 +61,7 @@ flowchart TD
 ## 三、未引用资源弃置方案（`resource-deprecation`）
 
 - **调度入口**：`ResourceDeprecationTask`（通过 `ScheduledTaskEngine` 调度并加分布式锁）
-- **目标调度频率**：每小时错峰执行（`0 15 * * * ?`）或每日凌晨低峰执行（`0 0 3 * * ?`）
+- **目标调度频率**：每周一次（例如每周日凌晨 `03:00`，Cron `0 0 3 ? * SUN`）
 
 ### 1. 游标分批与 `O(1)` 内存扫描
 
@@ -93,12 +92,12 @@ flowchart TD
 
 ---
 
-## 四、物理清理与存储体积对账方案（`resource-cleanup`）
+## 四、物理清理方案（`resource-cleanup`）
 
 - **调度入口**：`UnboundResourceCleanupTask`（通过 `ScheduledTaskEngine` 调度并加分布式锁）
 - **目标调度频率**：每小时整点执行（`0 0 * * * ?`），每步固定 `LIMIT 100`（单日最高可消化 2,400 条，兼顾低频与防积压）
 
-### 1. 三段执行职责
+### 1. 两段执行职责
 
 1. **`cleanupUnbound`（回收未绑定文件）**
    - 筛选 `biz_id = 0`、`process_status IN (Pending, Uploaded, Deprecated)`、`created_at <= executeTime - max(unboundResourceRetention, presignedUrlTtlSeconds)`、`storage_cleaned_at IS NULL` 且到达重试时间的记录。
@@ -106,11 +105,8 @@ flowchart TD
 2. **`cleanupAbandoned`（回收保留期满的弃置文件）**
    - 筛选 `biz_id != 0`、`process_status = Deprecated`、`deprecated_at <= executeTime - abandonedResourceRetention`、`storage_cleaned_at IS NULL` 且到达重试时间的记录。
    - 调用 `StorageService#delete` 物理删除并写入 `storage_cleaned_at`。
-3. **`reconcileSizes`（体积核对与缺失巡检）**
-   - 将「新文件首次核对延迟」与「存量文件复核周期」解耦：
-     - **首次核对延迟**（建议 `24h`）：仅针对 `created_at <= executeTime - firstCheckDelay` 且 `size_checked_at IS NULL` 的新文件，天然避开单次预签名（5 分钟）与分块上传会话（2 小时）在途窗口，及时发现缺失或修正实际体积；
-     - **存量复核周期**（建议 `7d`～`30d`）：对已核对过的存量文件按较长周期低频巡检，避免对象存储不可变文件产生高频无效 `HEAD` 请求。
-   - 调用 `StorageService#findContentLength`：存在则更新 `size_checked_at` 并在偏差时修正 `file_size`；已绑定资源对象缺失则在 `cleanup_error` 标记 `"对象不存在"`；调用异常时打 `WARN` 并推进 `size_checked_at` 防止阻塞后续队列。
+
+> **不执行定期体积核对**：单次直传激活与分块上传合并均已通过 `StorageService#probe` 严格比对对象真实字节数（`ContentLength == expectedSize`），对象存储文件写入后不可变，无需周期性全库发起 COS `HEAD` 对账。未来如确有全库对象缺失巡检需求，再以无 Cron、仅管理员手动触发的独立任务按需提供。
 
 ### 2. 失败退避与配置约定
 
@@ -121,8 +117,6 @@ flowchart TD
 | `storage.presigned-url-ttl-seconds` | `300` | 单次上传预签名有效期（秒），未绑定回收截止时间不短于该值 |
 | `storage.unbound-resource-retention` | `24h` | 未绑定上传的保留期，期满执行物理删除 |
 | `storage.abandoned-resource-retention` | `30d` | 已绑定弃置资源的保留期（自 `deprecated_at` 起算），期满执行物理删除 |
-| `storage.size-reconcile-first-delay` | `24h` | 新文件首次纳入体积核对的等待时长（避开在途上传窗口） |
-| `storage.size-reconcile-interval` | `7d`～`30d` | 存量已核对文件的复核周期（降低 COS `HEAD` 频次） |
 
 ---
 
