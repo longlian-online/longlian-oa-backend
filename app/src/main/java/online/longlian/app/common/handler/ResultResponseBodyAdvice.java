@@ -24,7 +24,10 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
  * 若命中 {@link StringHttpMessageConverter}（如 Controller 直接返回 {@code String}），
  * 将包装后的 {@link Result} 序列化为 JSON 字符串并声明 {@code application/json}，避免破坏 Spring Boot 默认转换器顺序。
  */
-@ControllerAdvice(basePackages = "online.longlian.app.controller")
+@ControllerAdvice(
+        basePackages = "online.longlian.app.controller",
+        assignableTypes = GlobalExceptionHandler.class
+)
 @RequiredArgsConstructor
 public class ResultResponseBodyAdvice implements ResponseBodyAdvice<Object> {
 
