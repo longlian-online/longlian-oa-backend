@@ -143,7 +143,7 @@ class UnboundResourceCleanupServiceTest {
                 .storageKey("cover/4.png")
                 .fileSize(10L)
                 .processStatus(FileProcessStatus.Activated)
-                .createdAt(EXECUTE_TIME.minusDays(2))
+                .createdAt(EXECUTE_TIME.minusDays(8))
                 .build();
         when(resourceMapper.selectList(any())).thenReturn(List.of(), List.of(), List.of(active));
         when(storageFactory.get(StorageType.LOCAL)).thenReturn(storageService);
@@ -157,7 +157,7 @@ class UnboundResourceCleanupServiceTest {
         verify(resourceMapper, times(3)).selectList(queries.capture());
         assertThat(queries.getAllValues().get(2).getSqlSegment()).contains("created_at");
         assertThat(queries.getAllValues().get(2).getParamNameValuePairs().values())
-                .contains(EXECUTE_TIME.minusHours(24));
+                .contains(EXECUTE_TIME.minusDays(7));
         ArgumentCaptor<LambdaUpdateWrapper<Resource>> sizeUpdates = ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
         verify(resourceMapper).update(isNull(), sizeUpdates.capture());
         assertThat(sizeUpdates.getValue().getParamNameValuePairs().values()).contains(25L);
