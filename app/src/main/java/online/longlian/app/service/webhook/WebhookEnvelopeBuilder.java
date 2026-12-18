@@ -1,8 +1,8 @@
 package online.longlian.app.service.webhook;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.infra.outbox.OutboxPermanentException;
 import online.longlian.app.infra.storage.ResourceService;
@@ -54,7 +54,7 @@ public class WebhookEnvelopeBuilder {
 
         try {
             return objectMapper.writeValueAsString(envelope);
-        } catch (JsonProcessingException exception) { // skipcq: TCV-001 信封为 Map<String, Object> 标量结构
+        } catch (JacksonException exception) { // skipcq: TCV-001 信封为 Map<String, Object> 标量结构
             throw new IllegalStateException("Webhook 事件信封序列化失败", exception); // skipcq: TCV-001
         }
     }
@@ -127,7 +127,7 @@ public class WebhookEnvelopeBuilder {
         }
         try {
             return new LinkedHashMap<>(objectMapper.readValue(json, MAP_TYPE));
-        } catch (JsonProcessingException exception) {
+        } catch (JacksonException exception) {
             throw new OutboxPermanentException("领域事件 payload 解析失败");
         }
     }

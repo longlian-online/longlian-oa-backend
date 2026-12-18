@@ -1,7 +1,7 @@
 package online.longlian.app.usecase.notification;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import online.longlian.app.common.util.MailUtil;
 import online.longlian.app.pojo.bo.user.UserEmailNotificationRecipientResultBO;
 import online.longlian.app.pojo.bo.notification.NotificationResolvedSourceBO;
@@ -115,7 +115,7 @@ public class InboxEmailOutboxHandler implements OutboxHandler {
         InboxEmailPayload payload;
         try {
             payload = objectMapper.readValue(json, InboxEmailPayload.class);
-        } catch (JsonProcessingException exception) {
+        } catch (JacksonException exception) {
             throw new OutboxPermanentException("payload 无法解析");
         }
         if (payload.notificationId() == null || payload.orgId() == null || payload.recipientUserId() == null

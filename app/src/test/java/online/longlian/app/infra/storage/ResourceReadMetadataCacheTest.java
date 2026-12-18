@@ -1,7 +1,7 @@
 package online.longlian.app.infra.storage;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import online.longlian.app.common.config.JacksonConfig;
 import online.longlian.app.pojo.entity.Resource;
 import online.longlian.common.enumeration.StorageType;
@@ -131,15 +131,15 @@ class ResourceReadMetadataCacheTest {
         String expectedJson = objectMapper.writeValueAsString(new ResourceReadMetadataCache.CachedMetadata(
                 1L, "cover/1.png", StorageType.LOCAL, 2L, "cover", "c.png"));
         verify(valueOps).set(ResourceReadMetadataCache.cacheKey(1L), expectedJson, Duration.ofDays(7));
-        verify(valueOps, never()).set(eq(ResourceReadMetadataCache.cacheKey(2L)), anyString(), any());
-        verify(valueOps, never()).set(eq(ResourceReadMetadataCache.cacheKey(3L)), anyString(), any());
+        verify(valueOps, never()).set(eq(ResourceReadMetadataCache.cacheKey(2L)), anyString(), any(Duration.class));
+        verify(valueOps, never()).set(eq(ResourceReadMetadataCache.cacheKey(3L)), anyString(), any(Duration.class));
     }
 
     @Test
     void putAll_swallowsRedisAndSerializationErrors() throws Exception {
         when(redis.opsForValue()).thenReturn(valueOps);
         doThrow(new RedisConnectionFailureException("redis write down"))
-                .when(valueOps).set(anyString(), anyString(), any());
+                .when(valueOps).set(anyString(), anyString(), any(Duration.class));
         Resource valid = Resource.builder()
                 .id(1L).storageKey("cover/1.png").storageType(StorageType.COS).orgId(2L).build();
 
@@ -147,7 +147,7 @@ class ResourceReadMetadataCacheTest {
 
         ObjectMapper failingMapper = mock(ObjectMapper.class);
         when(failingMapper.writeValueAsString(any()))
-                .thenThrow(new JsonProcessingException("broken") {
+                .thenThrow(new JacksonException("broken") {
                 });
         ResourceReadMetadataCache failingCache = new ResourceReadMetadataCache(redis, failingMapper);
         failingCache.putAll(List.of(valid));

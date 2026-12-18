@@ -5,9 +5,7 @@ import online.longlian.app.api.BaseApiTest;
 import online.longlian.app.common.result.ResultCode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 
-import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -24,9 +22,6 @@ import static org.hamcrest.Matchers.nullValue;
 class OrgOverviewApiTest extends BaseApiTest {
 
     private static final DateTimeFormatter TS = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-
-    @Autowired
-    private Clock clock;
 
     @Test
     @DisplayName("默认当年摘要、工种情况、成员在手与过滤排序聚合正确")
@@ -47,9 +42,9 @@ class OrgOverviewApiTest extends BaseApiTest {
         createOrganization(20L, "另一组织");
         createOrganizationMember(99L, 20L, 1L, "ORG_OWNER");
 
-        LocalDate today = LocalDate.now(clock);
+        LocalDateTime now = testNow();
+        LocalDate today = now.toLocalDate();
         LocalDate start = today.minusDays(29);
-        LocalDateTime now = LocalDateTime.now(clock);
 
         seedOverviewDataset(now);
         String token = loginAs("owner", "123456");

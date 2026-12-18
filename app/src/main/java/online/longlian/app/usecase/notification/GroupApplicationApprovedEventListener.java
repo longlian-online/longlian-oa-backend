@@ -1,7 +1,7 @@
 package online.longlian.app.usecase.notification;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.infra.outbox.OutboxService;
 import online.longlian.app.pojo.entity.OutboxMessage;
@@ -42,7 +42,7 @@ class GroupApplicationApprovedEventListener {
         try {
             return objectMapper.writeValueAsString(new GroupApplicationApprovedPayload(
                     event.applicationId(), event.orgId(), event.userId()));
-        } catch (JsonProcessingException exception) { // skipcq: TCV-001 标量 record 序列化不会失败
+        } catch (JacksonException exception) { // skipcq: TCV-001 标量 record 序列化不会失败
             throw new IllegalStateException("入组申请通过邮件 payload 序列化失败", exception); // skipcq: TCV-001
         }
     }

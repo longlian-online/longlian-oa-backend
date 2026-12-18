@@ -4,8 +4,8 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.properties.WebhookProperties;
@@ -233,7 +233,7 @@ public class OrgWebhookService {
         String body;
         try {
             body = objectMapper.writeValueAsString(envelope);
-        } catch (JsonProcessingException exception) { // skipcq: TCV-001 Map<String, Object> 标量结构序列化不会失败
+        } catch (JacksonException exception) { // skipcq: TCV-001 Map<String, Object> 标量结构序列化不会失败
             throw new IllegalStateException("测试事件序列化失败", exception); // skipcq: TCV-001
         }
 
@@ -342,7 +342,7 @@ public class OrgWebhookService {
             String payloadJson;
             try {
                 payloadJson = objectMapper.writeValueAsString(Map.of("deliveryId", deliveryId, "orgId", orgId));
-            } catch (JsonProcessingException exception) { // skipcq: TCV-001 Map<String, Object> 标量结构序列化不会失败
+            } catch (JacksonException exception) { // skipcq: TCV-001 Map<String, Object> 标量结构序列化不会失败
                 throw new IllegalStateException("Webhook outbox payload 序列化失败", exception); // skipcq: TCV-001
             }
             outboxService.enqueueAll(List.of(OutboxMessage.builder()

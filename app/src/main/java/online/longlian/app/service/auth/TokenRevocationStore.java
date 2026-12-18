@@ -1,7 +1,8 @@
 package online.longlian.app.service.auth;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import online.longlian.app.mapper.TokenBlacklistMapper;
@@ -70,7 +71,9 @@ public class TokenRevocationStore {
             if (cached == null) {
                 return null;
             }
-            TokenRevocationSnapshotBO entries = objectMapper.readValue(cached, TokenRevocationSnapshotBO.class);
+            TokenRevocationSnapshotBO entries = objectMapper.readerFor(TokenRevocationSnapshotBO.class)
+                    .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                    .readValue(cached);
             if (entries == null || !entries.isValid()) {
                 throw new IllegalArgumentException("撤销缓存结构无效");
             }

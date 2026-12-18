@@ -1,5 +1,6 @@
 package online.longlian.app.pojo.bo.common;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -29,6 +30,7 @@ public class TokenRevocationSnapshotBO {
         entries.add(TokenRevocationEntryBO.builder().key(key).expiredAtMillis(expiredAtMillis).build());
     }
 
+    @JsonIgnore
     public boolean isValid() {
         return entries != null && entries.stream().allMatch(this::isValidEntry);
     }

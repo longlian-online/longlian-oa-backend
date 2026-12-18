@@ -1,6 +1,6 @@
 package online.longlian.app.api.common;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.sun.net.httpserver.HttpServer;
 import online.longlian.app.api.BaseApiTest;
 import online.longlian.app.common.result.ResultCode;

@@ -1,13 +1,12 @@
 package online.longlian.app.service.user;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import online.longlian.app.pojo.bo.user.OrganizationEmailNotificationPreferenceBO;
 import online.longlian.common.enumeration.InboxNotificationKind;
 
 import java.util.EnumSet;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -36,7 +35,7 @@ final class EmailNotificationPreference {
         JsonNode root;
         try {
             root = objectMapper.readTree(config);
-        } catch (JsonProcessingException exception) {
+        } catch (JacksonException exception) {
             return DEFAULT;
         }
         if (!root.isObject()) {
@@ -72,9 +71,7 @@ final class EmailNotificationPreference {
             return Map.of();
         }
         Map<Long, OrganizationEmailNotificationPreferenceBO> result = new LinkedHashMap<>();
-        Iterator<Map.Entry<String, JsonNode>> fields = orgs.fields();
-        while (fields.hasNext()) {
-            Map.Entry<String, JsonNode> entry = fields.next();
+        for (Map.Entry<String, JsonNode> entry : orgs.properties()) {
             Long orgId = parsePositiveOrgId(entry.getKey());
             JsonNode orgNode = entry.getValue();
             if (orgId == null || !orgNode.isObject()) {

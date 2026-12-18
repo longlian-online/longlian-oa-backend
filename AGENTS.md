@@ -2,10 +2,10 @@
 
 ## 项目概述
 
-- **类型**: Spring Boot 3.5.16 REST API 后端
-- **Java**: 21
-- **数据库**: MariaDB 10.11 + MyBatis Plus 3.5.15 ORM
-- **认证**: Spring Security + JWT (jjwt 0.11.5)
+- **类型**: Spring Boot 4.2.0 REST API 后端
+- **Java**: 25
+- **数据库**: MariaDB 10.11 + MyBatis Plus 3.5.19 ORM
+- **认证**: Spring Security + JWT (jjwt 0.13.0)
 - **构建**: Maven 多模块 (common, app, generator)
 - **缓存**: Redis 缓存
 - **连接池**: HikariCP

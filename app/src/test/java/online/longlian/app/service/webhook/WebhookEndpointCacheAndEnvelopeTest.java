@@ -2,8 +2,9 @@ package online.longlian.app.service.webhook;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import online.longlian.app.infra.outbox.OutboxPermanentException;
 import online.longlian.app.infra.storage.ResourceService;
 import online.longlian.app.mapper.WebhookEndpointEventMapper;
@@ -35,7 +36,7 @@ import static org.mockito.Mockito.when;
 
 class WebhookEndpointCacheAndEnvelopeTest {
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper = JsonMapper.builder().build();
 
     @BeforeAll
     static void initMybatisLambdaCache() {
@@ -51,7 +52,7 @@ class WebhookEndpointCacheAndEnvelopeTest {
         ValueOperations<String, String> valueOps = mock(ValueOperations.class);
         when(redis.opsForValue()).thenReturn(valueOps);
         when(valueOps.get(anyString())).thenThrow(new RuntimeException("redis down"));
-        doThrow(new RuntimeException("redis write down")).when(valueOps).set(anyString(), anyString(), any());
+        doThrow(new RuntimeException("redis write down")).when(valueOps).set(anyString(), anyString(), any(java.time.Duration.class));
 
         WebhookEndpointMapper endpointMapper = mock(WebhookEndpointMapper.class);
         WebhookEndpointEventMapper endpointEventMapper = mock(WebhookEndpointEventMapper.class);

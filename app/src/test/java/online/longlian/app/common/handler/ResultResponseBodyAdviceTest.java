@@ -1,7 +1,8 @@
 package online.longlian.app.common.handler;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import io.opentelemetry.api.OpenTelemetry;
 import online.longlian.app.common.annotation.NotWrap;
 import online.longlian.app.common.annotation.JsonLongIdString;
@@ -18,7 +19,7 @@ import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.StringHttpMessageConverter;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.http.server.ServletServerHttpRequest;
 import org.springframework.http.server.ServletServerHttpResponse;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -44,7 +45,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class ResultResponseBodyAdviceTest {
 
-    private final ObjectMapper objectMapper = JacksonConfig.createObjectMapper();
+    private final JsonMapper objectMapper = JacksonConfig.createObjectMapper();
     private final ResultResponseBodyAdvice advice =
             new ResultResponseBodyAdvice(new ApiResultMetrics(OpenTelemetry.noop()), objectMapper);
 
@@ -133,7 +134,7 @@ class ResultResponseBodyAdviceTest {
     void shouldFailLoudlyWhenStringResultSerializationThrows() throws Exception {
         ObjectMapper failingMapper = mock(ObjectMapper.class);
         when(failingMapper.writeValueAsString(any()))
-                .thenThrow(new JsonProcessingException("broken") { });
+                .thenThrow(new JacksonException("broken") { });
         ResultResponseBodyAdvice failingAdvice =
                 new ResultResponseBodyAdvice(new ApiResultMetrics(OpenTelemetry.noop()), failingMapper);
         ServletServerHttpResponse response = new ServletServerHttpResponse(new MockHttpServletResponse());
@@ -175,7 +176,7 @@ class ResultResponseBodyAdviceTest {
                     .setControllerAdvice(
                             new GlobalExceptionHandler(),
                             new ResultResponseBodyAdvice(capture.metrics(), objectMapper))
-                    .setMessageConverters(new MappingJackson2HttpMessageConverter(objectMapper))
+                    .setMessageConverters(new JacksonJsonHttpMessageConverter(objectMapper))
                     .build();
 
             mockMvc.perform(get("/test/items/42/biz-error"))

@@ -24,8 +24,11 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -81,13 +84,23 @@ public class ScheduledTaskEngine implements SmartLifecycle {
      */
     private final ConcurrentHashMap<String, Thread> runningTasks = new ConcurrentHashMap<>();
 
+    /**
+     * 已注册的 Cron 调度句柄，用于在 SmartLifecycle 暂停/停机时取消旧调度，防止重启后重复触发。
+     */
+    private final List<ScheduledFuture<?>> scheduledFutures = new CopyOnWriteArrayList<>();
+
     // ==================== SmartLifecycle ====================
 
     @Override
     public void start() {
+        if (running.get()) {
+            return;
+        }
         Map<String, ScheduledTask> beans = applicationContext.getBeansOfType(ScheduledTask.class);
         Map<String, TaskRegistration> registrations = collectRegistrations(beans);
 
+        shutdown = false;
+        taskMap.clear();
         for (TaskRegistration registration : registrations.values()) {
             ScheduledTask task = registration.task();
             ScheduledTaskDefinitionBO def = registration.definition();
@@ -112,6 +125,7 @@ public class ScheduledTaskEngine implements SmartLifecycle {
     public void stop() {
         log.info("开始优雅关闭，等待运行中的定时任务完成");
         shutdown = true;
+        cancelScheduledFutures();
 
         if (runningTasks.isEmpty()) {
             log.info("优雅关闭完成，无运行中的任务");
@@ -208,7 +222,7 @@ public class ScheduledTaskEngine implements SmartLifecycle {
 
     private void scheduleCron(ScheduledTask task, ScheduledTaskDefinitionBO definition) {
         String cronExpression = definition.getCronExpression();
-        taskScheduler.schedule(
+        ScheduledFuture<?> future = taskScheduler.schedule(
                 () -> {
                     if (shutdown) {
                         log.info("系统正在关闭，跳过定时任务：{}", definition.getLabel());
@@ -217,6 +231,16 @@ public class ScheduledTaskEngine implements SmartLifecycle {
                     executeAndLog(task, definition, LocalDateTime.now(clock), TriggerSource.SCHEDULED, null);
                 },
                 new CronTrigger(cronExpression));
+        if (future != null) {
+            scheduledFutures.add(future);
+        }
+    }
+
+    private void cancelScheduledFutures() {
+        for (ScheduledFuture<?> future : scheduledFutures) {
+            future.cancel(false);
+        }
+        scheduledFutures.clear();
     }
 
     /**

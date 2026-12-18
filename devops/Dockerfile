@@ -1,18 +1,19 @@
 ARG INCLUDE_OTEL=false
 
 # 1. 构建阶段：容器内 Maven 打包
-FROM maven:3.9-eclipse-temurin-21 AS build
+FROM maven:3.9-eclipse-temurin-25 AS build
 ARG INCLUDE_OTEL
 WORKDIR /app
 
 # OpenTelemetry agent 与依赖无关，单独下载，避免 dependency:go-offline 把插件依赖也拉全。
 RUN mkdir -p /app/otel && \
     if [ "$INCLUDE_OTEL" = "true" ]; then \
-      curl -fL https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/download/v2.26.1/opentelemetry-javaagent.jar -o /app/otel/opentelemetry-javaagent.jar; \
+      curl -fL https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/download/v2.34.0/opentelemetry-javaagent.jar -o /app/otel/opentelemetry-javaagent.jar; \
       if ! jar tf /app/otel/opentelemetry-javaagent.jar > /dev/null 2>&1; then echo 'OTel agent download failed or invalid jar'; exit 1; fi; \
     fi
 
 COPY pom.xml .
+COPY lombok.config .
 COPY common/pom.xml common/pom.xml
 COPY app/pom.xml app/pom.xml
 COPY generator/pom.xml generator/pom.xml
@@ -29,7 +30,7 @@ RUN --mount=type=cache,id=m2,target=/root/.m2,sharing=locked \
     mvn package -Dmaven.test.skip=true -B -pl app -am
 
 # 2. 运行阶段
-FROM eclipse-temurin:21-jre-alpine AS runtime
+FROM eclipse-temurin:25-jre-alpine AS runtime
 WORKDIR /app
 
 # 创建非 root 用户，并提前准备持久化存储目录的写权限。
@@ -43,8 +44,8 @@ COPY --from=build /app/app/target/*.jar app.jar
 # 暂存目录始终存在；未启用 INCLUDE_OTEL 时复制空目录
 COPY --from=build /app/otel/ /app/
 
-# JVM 运行参数
-ENV JAVA_OPTS="-Xms256m -Xmx512m -Djava.security.egd=file:/dev/./urandom"
+# JVM 运行参数（开启 Java 25 紧凑对象头以降低 512m 堆内存占用）
+ENV JAVA_OPTS="-Xms256m -Xmx512m -XX:+UseCompactObjectHeaders -Djava.security.egd=file:/dev/./urandom"
 
 # 暴露服务端口
 EXPOSE 8080

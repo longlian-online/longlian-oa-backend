@@ -1,9 +1,8 @@
 package online.longlian.app.service.webhook;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import online.longlian.app.infra.webhook.WebhookEventCatalog;
@@ -74,14 +73,14 @@ public class WebhookEndpointCache {
             if (cached != null) {
                 return objectMapper.readValue(cached, MAP_TYPE);
             }
-        } catch (RuntimeException | JsonProcessingException exception) {
+        } catch (RuntimeException exception) {
             log.warn("读取 Webhook 订阅缓存失败，降级直查数据库 orgId={}", orgId, exception);
         }
 
         Map<String, List<Long>> loaded = queryFromDb(orgId);
         try {
             redis.opsForValue().set(key, objectMapper.writeValueAsString(loaded), CACHE_TTL);
-        } catch (RuntimeException | JsonProcessingException exception) {
+        } catch (RuntimeException exception) {
             log.warn("回填 Webhook 订阅缓存失败 orgId={}", orgId, exception);
         }
         return loaded;

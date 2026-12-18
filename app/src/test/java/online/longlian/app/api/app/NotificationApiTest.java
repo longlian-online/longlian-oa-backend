@@ -1,7 +1,7 @@
 package online.longlian.app.api.app;
 
 import io.restassured.response.Response;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import online.longlian.app.api.BaseApiTest;
 import online.longlian.app.common.constants.RedisConstants;
 import online.longlian.app.common.result.ResultCode;
