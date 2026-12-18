@@ -18,7 +18,7 @@ import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.StringHttpMessageConverter;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.http.server.ServletServerHttpRequest;
 import org.springframework.http.server.ServletServerHttpResponse;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -175,7 +175,7 @@ class ResultResponseBodyAdviceTest {
                     .setControllerAdvice(
                             new GlobalExceptionHandler(),
                             new ResultResponseBodyAdvice(capture.metrics(), objectMapper))
-                    .setMessageConverters(new MappingJackson2HttpMessageConverter(objectMapper))
+                    .setMessageConverters(new JacksonJsonHttpMessageConverter(objectMapper))
                     .build();
 
             mockMvc.perform(get("/test/items/42/biz-error"))
