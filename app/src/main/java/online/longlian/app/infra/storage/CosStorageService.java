@@ -36,7 +36,6 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.OptionalLong;
 import java.util.stream.Collectors;
 
 /**
@@ -248,18 +247,6 @@ class CosStorageService implements StorageService, DisposableBean {
     @Override
     public void delete(String key) {
         cosClient.deleteObject(bucket, key);
-    }
-
-    @Override
-    public OptionalLong findContentLength(String key) {
-        try {
-            return OptionalLong.of(cosClient.getObjectMetadata(bucket, key).getContentLength());
-        } catch (CosServiceException exception) {
-            if (exception.getStatusCode() == 404) {
-                return OptionalLong.empty();
-            }
-            throw exception;
-        }
     }
 
     @Override

@@ -8,7 +8,6 @@ import com.qcloud.cos.model.CompleteMultipartUploadRequest;
 import com.qcloud.cos.model.GeneratePresignedUrlRequest;
 import com.qcloud.cos.model.InitiateMultipartUploadRequest;
 import com.qcloud.cos.model.InitiateMultipartUploadResult;
-import com.qcloud.cos.model.ObjectMetadata;
 import online.longlian.app.mapper.ResourceMapper;
 import online.longlian.app.pojo.bo.common.MultipartCompletedPartBO;
 import online.longlian.common.enumeration.StorageType;
@@ -40,7 +39,6 @@ class CosStorageServiceTest {
     void shouldHandleNullStorageResizePresetAndEmptyDeprecationIds() {
         NullStorageService nullStorage = new NullStorageService();
         assertThat(nullStorage.getResourceReadUrl("k", "a.txt")).isEmpty();
-        assertThat(nullStorage.findContentLength("k")).isEmpty();
         assertThatThrownBy(() -> nullStorage.initiateMultipartUpload("k", "inline", "image/png"))
                 .isInstanceOf(UnsupportedOperationException.class);
         StorageService legacyMultipartStorage = new NullStorageService() {
@@ -61,35 +59,12 @@ class CosStorageServiceTest {
     }
 
     @Test
-    void shouldHandleSuccess404AndServerErrorOnFindContentLength() {
-        String bucket = "bucket-1";
-        COSClient client = mock(COSClient.class);
-        CosStorageService storage = new CosStorageService(bucket, 300L, client);
-
-        assertThat(storage.getStorageType()).isEqualTo(StorageType.COS);
-
-        ObjectMetadata meta = new ObjectMetadata();
-        meta.setContentLength(1234L);
-        when(client.getObjectMetadata(bucket, "ok")).thenReturn(meta);
-        assertThat(storage.findContentLength("ok")).hasValue(1234L);
-
-        CosServiceException notFound = new CosServiceException("404");
-        notFound.setStatusCode(404);
-        when(client.getObjectMetadata(bucket, "missing")).thenThrow(notFound);
-        assertThat(storage.findContentLength("missing")).isEmpty();
-
-        CosServiceException serverErr = new CosServiceException("500");
-        serverErr.setStatusCode(500);
-        when(client.getObjectMetadata(bucket, "err")).thenThrow(serverErr);
-        assertThatThrownBy(() -> storage.findContentLength("err")).isSameAs(serverErr);
-    }
-
-    @Test
     void shouldSupportCosMultipartLifecycle() throws Exception {
         String bucket = "bucket-1";
         COSClient client = mock(COSClient.class);
         CosStorageService storage = new CosStorageService(bucket, 300L, client);
 
+        assertThat(storage.getStorageType()).isEqualTo(StorageType.COS);
         assertThat(storage.supportsMultipart()).isTrue();
 
         InitiateMultipartUploadResult initResult = new InitiateMultipartUploadResult();

@@ -201,7 +201,7 @@ stateDiagram-v2
 
 ### 清理任务与碎片兜底
 
-1. **`UnboundResourceCleanupService#reconcileSizes`**：存储体积对账查询直接过滤 `created_at <= executeTime - sizeReconcileInterval`（默认满 24 小时才纳入首次对账），在 SQL 层天然避开单次预签名（5 分钟）与分块上传会话（2 小时）的在途上传窗口，无需额外判断上传状态。
+1. **`UnboundResourceCleanupService#cleanupUnbound`**：未绑定清理默认等待 `unboundResourceRetention = 24h`（远大于单次预签名 5 分钟与分块上传会话 2 小时），天然避开在途上传窗口；上传激活与分块合并已由 `probe` 强校验对象字节数，不再定期发起体积核对。
 2. **未合并孤儿分片**：若用户直接关闭浏览器标签页未触发 `abort`，COS `deleteObject` 无法删除未合并分片，依赖 COS 存储桶生命周期规则（`AbortIncompleteMultipartUpload`）自动清理。
 
 ---

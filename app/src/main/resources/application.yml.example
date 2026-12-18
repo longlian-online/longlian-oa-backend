@@ -126,8 +126,6 @@ storage:
   unbound-resource-retention: 24h
   # 曾绑定后废弃的文件从 deprecated_at 起保留，期满物理删除
   abandoned-resource-retention: 30d
-  # 与对象实际大小核对的间隔，不在统计请求里发起 HEAD
-  size-reconcile-interval: 24h
   # 关闭时读取走存储后端原生链接；开启后统一签发 CDN 路径令牌。
   cdn:
     enabled: false

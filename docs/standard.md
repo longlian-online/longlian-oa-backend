@@ -63,6 +63,11 @@
     - **非必要不做强一致副流程（默认异步隔离）**：凡是可容忍最终一致、失败不应阻断或回滚核心主流程的副流程（如清理孤儿配置、刷新缓存、统计、非关键通知等），优先使用 `@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)` 配合 `@Async` 在主事务提交后异步执行，并在监听器内部捕获异常记录日志，避免额外逻辑拖慢或拖垮核心业务流程。
     - **仅在确有强一致需求时使用同步 `@EventListener`**：`@EventListener` 默认在发布方**同线程、同事务**内同步执行，只用于必须与主事务同成同败的本地数据库写入（例如强一致业务约束，或需要保证事件不丢时在同步监听器中仅落库 `outbox_message`，由 `OutboxDispatcher` 在事务提交后异步投递）。
     - **同步监听器严禁外部 IO**：**严禁在同步 `@EventListener`（未标 `@Async`）中发起任何外部网络或远程 IO 调用**（如 HTTP 请求、Webhook 投递、发邮件、远程对象存储读写等），防止拖慢接口响应、拉长数据库事务或造成回滚不一致。
+20. **禁止在循环内操作外部资源（默认批量处理）**：
+    - **默认禁止**：无特殊理由，严禁在 `for` / `while` / `do-while` 以及 `forEach` / `Stream` 迭代回调中逐条访问外部资源，包括但不限于数据库（Mapper / `JdbcTemplate`）、HTTP/Webhook 请求、Redis、对象存储远程 IO（`COSClient` / `StorageService` 的上传校验与删除等）及邮件发送。
+    - **批量优先**：查询改用 `IN` 批量拉取后在内存按 ID 组装；写入改用批量 `INSERT` / 批量 `UPDATE`（如批内按业务类型分组后执行单条 `WHERE id IN (...)`）；Redis 改用 `multiGet` / `multiSet` / `delete(Collection)` 或 pipeline；需要分页防 OOM 时采用外层游标分批 + 批内批量操作。
+    - **显式豁免**：确有特殊理由无法合并为批量调用的（如游标分页分批扫描、有限次冲突重试、第三方 SDK 不支持批量接口），必须在方法上显式标注 `@AllowExternalIoInLoop(reason = "具体原因")`，禁止留空或静默违规。
+    - **自动化门禁与存量收敛**：该约束由 `ExternalIoInLoopRulesTest` 字节码门禁在 `mvn test` 与 CI 中强制守门（覆盖直接循环、同类私有方法间接调用与 `forEach`/`Stream` 回调）；存量历史方法登记在门禁基线白名单中，遵循**只减不增**原则，触及对应模块时顺手改为批量操作并移出白名单。
 
 ## Mapper
 1. 所有数据库操作（查询、插入、更新、删除、计数、分页）必须在 Mapper 层实现，由 Service 层调用；Mapper 继承 MyBatis Plus 的 `BaseMapper<Entity>`，通过具有明确业务语义的方法对外提供数据访问能力。
