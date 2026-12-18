@@ -370,8 +370,13 @@ class ExternalIoInLoopRulesTest {
 
     @SuppressWarnings("unused")
     private static final class SampleFixtures {
-        private ResourceMapper mapper;
-        private StorageService storage;
+        private final ResourceMapper mapper;
+        private final StorageService storage;
+
+        SampleFixtures(ResourceMapper mapper, StorageService storage) {
+            this.mapper = mapper;
+            this.storage = storage;
+        }
 
         void directMapperLoop(List<Long> ids) {
             for (Long id : ids) {
