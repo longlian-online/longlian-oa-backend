@@ -27,7 +27,7 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -59,7 +59,7 @@ class ResourceDeprecationServiceTest {
     }
 
     @Test
-    void deprecateUnreferenced_routesEachSupportedBizTypeToItsTargetedMapperMethod() {
+    void deprecateUnreferenced_batchesEachSupportedBizTypeIntoOneUpdatePerGroup() {
         LocalDateTime executeTime = LocalDateTime.of(2026, 11, 7, 3, 4, 5);
         int activated = FileProcessStatus.Activated.getCode();
         int deprecated = FileProcessStatus.Deprecated.getCode();
@@ -73,12 +73,11 @@ class ResourceDeprecationServiceTest {
 
         service.deprecateUnreferenced(executeTime);
 
-        verify(resourceMapper).deprecateUnreferencedProjectMedia(1L, 10L, executeTime, activated, deprecated);
-        verify(resourceMapper).deprecateUnreferencedProjectMedia(2L, 11L, executeTime, activated, deprecated);
-        verify(resourceMapper).deprecateUnreferencedAvatar(3L, 12L, executeTime, activated, deprecated);
-        verify(resourceMapper).deprecateUnreferencedProjectAttachment(4L, 13L, executeTime, activated, deprecated);
-        verify(resourceMapper).deprecateUnreferencedSiteIcon(5L, 14L, executeTime, activated, deprecated);
-        verify(resourceMapper).deprecateUnreferencedTaskSubmit(6L, 15L, executeTime, activated, deprecated);
+        verify(resourceMapper).deprecateUnreferencedProjectMedia(List.of(1L, 2L), executeTime, activated, deprecated);
+        verify(resourceMapper).deprecateUnreferencedAvatar(List.of(3L), executeTime, activated, deprecated);
+        verify(resourceMapper).deprecateUnreferencedProjectAttachment(List.of(4L), executeTime, activated, deprecated);
+        verify(resourceMapper).deprecateUnreferencedSiteIcon(List.of(5L), executeTime, activated, deprecated);
+        verify(resourceMapper).deprecateUnreferencedTaskSubmit(List.of(6L), executeTime, activated, deprecated);
         ArgumentCaptor<Wrapper<Resource>> query = ArgumentCaptor.forClass(Wrapper.class);
         verify(resourceMapper).selectList(query.capture());
         assertThat(query.getAllValues().get(0).getSqlSegment()).contains("process_status", "LIMIT");
@@ -96,11 +95,11 @@ class ResourceDeprecationServiceTest {
 
         service.deprecateUnreferenced(executeTime);
 
-        verify(resourceMapper, never()).deprecateUnreferencedProjectMedia(anyLong(), anyLong(), any(), anyInt(), anyInt());
-        verify(resourceMapper, never()).deprecateUnreferencedAvatar(anyLong(), anyLong(), any(), anyInt(), anyInt());
-        verify(resourceMapper, never()).deprecateUnreferencedProjectAttachment(anyLong(), anyLong(), any(), anyInt(), anyInt());
-        verify(resourceMapper, never()).deprecateUnreferencedSiteIcon(anyLong(), anyLong(), any(), anyInt(), anyInt());
-        verify(resourceMapper, never()).deprecateUnreferencedTaskSubmit(anyLong(), anyLong(), any(), anyInt(), anyInt());
+        verify(resourceMapper, never()).deprecateUnreferencedProjectMedia(anyList(), any(), anyInt(), anyInt());
+        verify(resourceMapper, never()).deprecateUnreferencedAvatar(anyList(), any(), anyInt(), anyInt());
+        verify(resourceMapper, never()).deprecateUnreferencedProjectAttachment(anyList(), any(), anyInt(), anyInt());
+        verify(resourceMapper, never()).deprecateUnreferencedSiteIcon(anyList(), any(), anyInt(), anyInt());
+        verify(resourceMapper, never()).deprecateUnreferencedTaskSubmit(anyList(), any(), anyInt(), anyInt());
         verifyNoInteractions(resourceReadMetadataCache);
         assertThat(output)
                 .contains("跳过异常已激活资源的弃置检查: id=1")
@@ -111,7 +110,7 @@ class ResourceDeprecationServiceTest {
     }
 
     @Test
-    void deprecateUnreferenced_scansPastAFullBatch() {
+    void deprecateUnreferenced_scansPastAFullBatchWithOneUpdatePerBatch() {
         List<Resource> firstPage = new ArrayList<>();
         for (long id = 1; id <= 100; id++) {
             firstPage.add(resource(id));
@@ -120,8 +119,8 @@ class ResourceDeprecationServiceTest {
 
         service.deprecateUnreferenced(LocalDateTime.of(2026, 11, 7, 0, 0));
 
-        verify(resourceMapper, times(101)).deprecateUnreferencedProjectMedia(
-                anyLong(), anyLong(), any(), anyInt(), anyInt());
+        verify(resourceMapper, times(2)).deprecateUnreferencedProjectMedia(
+                anyList(), any(), anyInt(), anyInt());
         verify(resourceMapper, times(2)).selectList(any());
     }
 
@@ -132,26 +131,32 @@ class ResourceDeprecationServiceTest {
         service.deprecateUnreferenced(LocalDateTime.of(2026, 11, 7, 0, 0));
 
         verify(resourceMapper, never()).deprecateUnreferencedProjectMedia(
-                anyLong(), anyLong(), any(), anyInt(), anyInt());
+                anyList(), any(), anyInt(), anyInt());
         assertThat(output).doesNotContain("资源弃置");
     }
 
     @Test
-    void deprecateUnreferenced_logsOnlyResourcesThatWereDeprecated(CapturedOutput output) {
+    void deprecateUnreferenced_logsAndEvictsOnlyResourcesThatWereDeprecated(CapturedOutput output) {
         LocalDateTime executeTime = LocalDateTime.of(2026, 11, 7, 3, 4, 5);
-        when(resourceMapper.selectList(any())).thenReturn(List.of(
-                resource(4L, "cover", 20L, 1L), resource(9L, "avatar", 3L, 1L)));
-        when(resourceMapper.deprecateUnreferencedProjectMedia(eq(4L), eq(20L), eq(executeTime),
+        when(resourceMapper.selectList(any())).thenReturn(
+                List.of(
+                        resource(4L, "cover", 20L, 1L),
+                        resource(5L, "cover", 21L, 1L),
+                        resource(9L, "avatar", 3L, 1L)),
+                List.of(Resource.builder().id(4L).build()));
+        when(resourceMapper.deprecateUnreferencedProjectMedia(eq(List.of(4L, 5L)), eq(executeTime),
                 anyInt(), anyInt())).thenReturn(1);
-        when(resourceMapper.deprecateUnreferencedAvatar(eq(9L), eq(3L), eq(executeTime),
+        when(resourceMapper.deprecateUnreferencedAvatar(eq(List.of(9L)), eq(executeTime),
                 anyInt(), anyInt())).thenReturn(0);
 
         service.deprecateUnreferenced(executeTime);
 
         assertThat(output).contains("资源弃置: id=4, bizType=cover, bizId=20, orgId=1, executeTime=2026-11-07T03:04:05")
                 .contains("资源弃置本轮完成: count=1, executeTime=2026-11-07T03:04:05")
+                .doesNotContain("id=5")
                 .doesNotContain("id=9");
         verify(resourceReadMetadataCache).evictAll(List.of(4L));
+        verify(resourceMapper, times(2)).selectList(any());
     }
 
     @Test
