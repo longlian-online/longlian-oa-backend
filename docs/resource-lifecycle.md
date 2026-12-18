@@ -69,15 +69,15 @@ flowchart TD
 
 ### 2. 按 `(biz_type, biz_id)` 主键 / 唯一索引精准反查
 
-弃置判定按每条资源的 `(biz_type, biz_id)` 精准路由到对应业务表，确保全部命中主键或唯一索引，并在单条原子 `UPDATE ... WHERE NOT EXISTS (...)` 中完成判定与状态更新：
+弃置判定在每批 100 条内先按 `biz_type` 分组（至多 5 组），每组执行 **1 条批量原子 `UPDATE resource ... WHERE id IN (...) AND NOT EXISTS (...)`**，在关联子查询中直接引用 `resource.biz_id` 与 `resource.id`，确保全部命中主键或唯一索引，避免批内逐条操作数据库：
 
 | `resource.biz_type` | 反查条件（全部满足则视为仍在引用，否则标为 `Deprecated`） | 命中索引 |
 | --- | --- | --- |
-| `cover` / `thumbnail` | `project WHERE id = #{bizId} AND deleted_at IS NULL AND (cover_file_id = #{id} OR thumbnail_file_id = #{id})` | `project` 主键 `PRIMARY(id)` |
-| `avatar` | `user WHERE id = #{bizId} AND deleted_at IS NULL AND avatar_file_id = #{id}` 或 `organization WHERE id = #{bizId} AND deleted_at IS NULL AND avatar_file_id = #{id}` | `user` / `organization` 主键 `PRIMARY(id)` |
-| `project_attachment` | `project_attachment WHERE project_id = #{bizId} AND file_id = #{id} AND deleted_at IS NULL` | 唯一索引 `uk_project_attachment_file(project_id, file_id)` |
-| `site_icon` | `organization_site WHERE id = #{bizId} AND deleted_at IS NULL AND icon_file_id = #{id}` | `organization_site` 主键 `PRIMARY(id)` |
-| `task_submit` | `task_instance WHERE id = #{bizId} AND deleted_at IS NULL AND draft_metadata LIKE CONCAT('%"fileId":"', #{id}, '"%')` 或 `task_submission WHERE task_instance_id = #{bizId} AND deleted_at IS NULL AND metadata LIKE CONCAT('%"fileId":"', #{id}, '"%')`（并校验关联 `task_instance.deleted_at IS NULL`） | `task_instance` 主键 `PRIMARY(id)` + `uk_task_submission_version(task_instance_id, version_no)` |
+| `cover` / `thumbnail` | `project WHERE project.id = resource.biz_id AND project.deleted_at IS NULL AND (project.cover_file_id = resource.id OR project.thumbnail_file_id = resource.id)` | `project` 主键 `PRIMARY(id)` |
+| `avatar` | `user WHERE user.id = resource.biz_id AND user.deleted_at IS NULL AND user.avatar_file_id = resource.id` 或 `organization WHERE organization.id = resource.biz_id AND organization.deleted_at IS NULL AND organization.avatar_file_id = resource.id` | `user` / `organization` 主键 `PRIMARY(id)` |
+| `project_attachment` | `project_attachment WHERE project_attachment.project_id = resource.biz_id AND project_attachment.file_id = resource.id AND project_attachment.deleted_at IS NULL` | 唯一索引 `uk_project_attachment_file(project_id, file_id)` |
+| `site_icon` | `organization_site WHERE organization_site.id = resource.biz_id AND organization_site.deleted_at IS NULL AND organization_site.icon_file_id = resource.id` | `organization_site` 主键 `PRIMARY(id)` |
+| `task_submit` | `task_instance WHERE id = resource.biz_id AND deleted_at IS NULL AND draft_metadata LIKE CONCAT('%"fileId":"', resource.id, '"%')` 或 `task_submission WHERE task_instance_id = resource.biz_id AND deleted_at IS NULL AND metadata LIKE CONCAT('%"fileId":"', resource.id, '"%')`（并校验关联 `task_instance.deleted_at IS NULL`） | `task_instance` 主键 `PRIMARY(id)` + `uk_task_submission_version(task_instance_id, version_no)` |
 
 该路由同时完整覆盖两类失效场景：
 - **业务对象删除**：对应行 `deleted_at IS NOT NULL`，反查为空 → 准确标为 `Deprecated`。
@@ -85,7 +85,7 @@ flowchart TD
 
 ### 3. 缓存一致性与安全兜底
 
-- **缓存驱逐**：本批存在被标为 `Deprecated` 的资源时，批量调用 `resourceReadMetadataCache.evictAll(...)` 清理读取元数据缓存。
+- **缓存驱逐**：仅当该分组批量 `UPDATE` 返回 `updated > 0` 时，执行一次批量 `SELECT` 取回本组实际弃置的资源 ID，批量调用 `resourceReadMetadataCache.evictAll(...)` 清理读取元数据缓存并输出日志（无弃置时零额外查询）。
 - **未知类型与异常数据防误删**：遇到未登记的 `biz_type` 或 `biz_id <= 0` 的异常 `Activated` 记录时，默认跳过不弃置并打印 `WARN` 日志（宁可暂不回收，绝不误删）。
 - **上线前置核验**：切换至按 `(biz_type, biz_id)` 精准反查前，需一次性核查生产存量 `Activated` 资源是否全部满足 `biz_id > 0` 且 `biz_type` 合法。
 - **防漏表守门**：通过架构测试或单元测试强制校验所有已声明的 `biz_type` 均已纳入弃置路由，防止新增文件业务类型时遗漏。
