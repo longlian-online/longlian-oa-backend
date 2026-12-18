@@ -259,9 +259,6 @@ public class ScheduledTaskEngine implements SmartLifecycle {
         String errorMessage = null;
         Exception executionException = null;
         try {
-            log.info("开始执行定时任务：{} | 触发方式={} | 业务执行时间={} | 触发人ID={}",
-                    definition.getLabel(), source.getDesc(), executeTime, triggeredBy);
-
             task.execute(executeTime);
 
             finalStatus = ScheduledTaskStatus.SUCCESS;
@@ -272,10 +269,7 @@ public class ScheduledTaskEngine implements SmartLifecycle {
         } finally {
             LocalDateTime endedAt = LocalDateTime.now(clock);
             long durationMs = java.time.Duration.between(startedAt, endedAt).toMillis();
-            if (finalStatus == ScheduledTaskStatus.SUCCESS) {
-                log.info("定时任务执行成功：{} | 触发方式={} | 耗时={}毫秒",
-                        definition.getLabel(), source.getDesc(), durationMs);
-            } else {
+            if (finalStatus == ScheduledTaskStatus.FAILED) {
                 log.error("定时任务执行失败：{} | 触发方式={} | 耗时={}毫秒",
                         definition.getLabel(), source.getDesc(), durationMs, executionException);
             }
