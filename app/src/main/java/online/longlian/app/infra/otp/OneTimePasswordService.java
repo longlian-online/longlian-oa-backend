@@ -3,6 +3,7 @@ package online.longlian.app.infra.otp;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import lombok.RequiredArgsConstructor;
+import online.longlian.app.common.annotation.AllowExternalIoInLoop;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.common.util.RandomCodeUtil;
@@ -49,6 +50,7 @@ public class OneTimePasswordService {
         return oneTimePassword;
     }
 
+    @AllowExternalIoInLoop(reason = "有限次随机码唯一性冲突重试，每次生成的候选码依赖前一次查重结果，无法提前批量查询")
     public String generateUniqueCode(int length, OTPType bizType) {
         for (int attempt = 0; attempt < CODE_CONFLICT_RETRY; attempt++) {
             String code = RandomCodeUtil.generateCode(length);

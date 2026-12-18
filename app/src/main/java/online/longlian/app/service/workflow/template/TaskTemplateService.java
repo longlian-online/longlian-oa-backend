@@ -61,33 +61,20 @@ public class TaskTemplateService {
     }
 
     public TaskTemplatePresetSummaryResultBO findEnabledPresetTemplate(Long templateId, Long orgId, Long viewerUserId) {
-        return findEnabledPresetTemplate(templateId, orgId, viewerUserId, true);
-    }
-
-    public TaskTemplatePresetSummaryResultBO findEnabledPresetTemplate(Long templateId, Long orgId, Long viewerUserId,
-                                                                       boolean allowPersonalTemplate) {
         if (templateId == null || templateId <= 0) {
             return null;
         }
         TaskTemplate template = taskTemplateMapper.selectById(templateId);
-        if (template == null || !Objects.equals(template.getOrgId(), orgId) || template.getStatus() != Status.ENABLED) {
+        if (template == null
+                || !Objects.equals(template.getOrgId(), orgId)
+                || template.getScope() != TaskTemplateScope.ORGANIZATION
+                || template.getStatus() != Status.ENABLED) {
             return null;
         }
-        if (!allowPersonalTemplate && template.getScope() != TaskTemplateScope.ORGANIZATION) {
-            return null;
-        }
-        boolean usableByViewer = template.getScope() == TaskTemplateScope.ORGANIZATION
-                || (template.getScope() == TaskTemplateScope.PERSONAL
-                && Objects.equals(template.getCreatorId(), viewerUserId));
-        return new TaskTemplatePresetSummaryResultBO(template.getId(), template.getName(), usableByViewer);
+        return new TaskTemplatePresetSummaryResultBO(template.getId(), template.getName(), true);
     }
 
     public void requireAssignablePresetTemplate(Long templateId, Long orgId, Long operatorId, Long currentBoundTemplateId) {
-        requireAssignablePresetTemplate(templateId, orgId, operatorId, currentBoundTemplateId, true);
-    }
-
-    public void requireAssignablePresetTemplate(Long templateId, Long orgId, Long operatorId,
-                                                Long currentBoundTemplateId, boolean allowPersonalTemplate) {
         if (templateId == null) {
             return;
         }
@@ -98,20 +85,9 @@ public class TaskTemplateService {
         if (!Objects.equals(template.getOrgId(), orgId)) {
             throw new AppException(ResultCode.PARAM_ERROR, "任务模板不属于当前组织");
         }
-        if (template.getScope() == TaskTemplateScope.ORGANIZATION) {
-            return;
+        if (template.getScope() != TaskTemplateScope.ORGANIZATION) {
+            throw new AppException(ResultCode.PARAM_ERROR, "任务模板作用域无效");
         }
-        if (!allowPersonalTemplate) {
-            throw new AppException(ResultCode.PARAM_ERROR, "任务模板不存在或已禁用");
-        }
-        if (template.getScope() == TaskTemplateScope.PERSONAL) {
-            if (Objects.equals(template.getCreatorId(), operatorId)
-                    || Objects.equals(templateId, currentBoundTemplateId)) {
-                return;
-            }
-            throw new AppException(ResultCode.PARAM_ERROR, "无权使用他人个人模板");
-        }
-        throw new AppException(ResultCode.PARAM_ERROR, "任务模板作用域无效");
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -152,7 +128,8 @@ public class TaskTemplateService {
         if (template == null) {
             throw new AppException(ResultCode.DATA_NOT_EXIT, "任务模板不存在");
         }
-        if (!template.getOrgId().equals(params.getOrgId())) {
+        if (!Objects.equals(template.getOrgId(), params.getOrgId())
+                || template.getScope() != TaskTemplateScope.ORGANIZATION) {
             throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "无权操作该任务模板");
         }
         taskTemplateMapper.update(null,
@@ -179,7 +156,8 @@ public class TaskTemplateService {
         if (template == null) {
             throw new AppException(ResultCode.DATA_NOT_EXIT, "任务模板不存在");
         }
-        if (!template.getOrgId().equals(orgId)) {
+        if (!Objects.equals(template.getOrgId(), orgId)
+                || template.getScope() != TaskTemplateScope.ORGANIZATION) {
             throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "无权操作该任务模板");
         }
         if (template.getStatus() == Status.DISABLED) {

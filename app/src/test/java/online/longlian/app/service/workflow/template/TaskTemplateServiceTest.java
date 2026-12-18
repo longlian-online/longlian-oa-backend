@@ -11,6 +11,7 @@ import online.longlian.app.pojo.entity.TaskTemplate;
 import online.longlian.app.infra.lock.LockService;
 import online.longlian.app.service.workflow.basetask.BaseTaskService;
 import online.longlian.common.enumeration.Status;
+import online.longlian.common.enumeration.TaskTemplateScope;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -84,7 +85,20 @@ class TaskTemplateServiceTest {
     @Test
     void changeTaskTemplateStatus_otherOrganization_rejectsWithoutUpdate() {
         when(taskTemplateMapper.selectById(8L)).thenReturn(TaskTemplate.builder()
-                .id(8L).orgId(2L).status(Status.ENABLED).build());
+                .id(8L).orgId(2L).scope(TaskTemplateScope.ORGANIZATION).status(Status.ENABLED).build());
+
+        assertThatThrownBy(() -> service.changeTaskTemplateStatus(TaskTemplateChangeStatusParamsBO.builder()
+                .templateId(8L).orgId(1L).status(Status.DISABLED).build()))
+                .isInstanceOfSatisfying(AppException.class, ex ->
+                        assertThat(ex.getCode()).isEqualTo(ResultCode.UNAUTHORIZED_OPERATION.getCode()));
+
+        verify(taskTemplateMapper, never()).update(any(), any());
+    }
+
+    @Test
+    void changeTaskTemplateStatus_personalTemplate_rejectsWithoutUpdate() {
+        when(taskTemplateMapper.selectById(8L)).thenReturn(TaskTemplate.builder()
+                .id(8L).orgId(1L).scope(TaskTemplateScope.PERSONAL).status(Status.ENABLED).build());
 
         assertThatThrownBy(() -> service.changeTaskTemplateStatus(TaskTemplateChangeStatusParamsBO.builder()
                 .templateId(8L).orgId(1L).status(Status.DISABLED).build()))
@@ -97,7 +111,7 @@ class TaskTemplateServiceTest {
     @Test
     void getTaskTemplateDetail_disabledTemplate_rejects() {
         when(taskTemplateMapper.selectById(8L)).thenReturn(TaskTemplate.builder()
-                .id(8L).orgId(1L).status(Status.DISABLED).build());
+                .id(8L).orgId(1L).scope(TaskTemplateScope.ORGANIZATION).status(Status.DISABLED).build());
 
         assertThatThrownBy(() -> service.getTaskTemplateDetail(8L, 1L))
                 .isInstanceOfSatisfying(AppException.class, ex -> {
@@ -109,12 +123,24 @@ class TaskTemplateServiceTest {
     }
 
     @Test
+    void getTaskTemplateDetail_personalTemplate_rejects() {
+        when(taskTemplateMapper.selectById(8L)).thenReturn(TaskTemplate.builder()
+                .id(8L).orgId(1L).scope(TaskTemplateScope.PERSONAL).status(Status.ENABLED).build());
+
+        assertThatThrownBy(() -> service.getTaskTemplateDetail(8L, 1L))
+                .isInstanceOfSatisfying(AppException.class, ex ->
+                        assertThat(ex.getCode()).isEqualTo(ResultCode.UNAUTHORIZED_OPERATION.getCode()));
+
+        verifyNoInteractions(taskTemplateAssembler);
+    }
+
+    @Test
     void shouldRejectDetailAccessFromWrongOrg() {
-        org.mockito.Mockito.when(taskTemplateMapper.selectById(10L))
-                .thenReturn(online.longlian.app.pojo.entity.TaskTemplate.builder().id(10L).orgId(2L).build());
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.getTaskTemplateDetail(10L, 1L))
-                .isInstanceOf(online.longlian.app.common.exception.AppException.class)
-                .extracting("code").isEqualTo(online.longlian.app.common.result.ResultCode.UNAUTHORIZED_OPERATION.getCode());
+        when(taskTemplateMapper.selectById(10L))
+                .thenReturn(TaskTemplate.builder().id(10L).orgId(2L).scope(TaskTemplateScope.ORGANIZATION).build());
+        assertThatThrownBy(() -> service.getTaskTemplateDetail(10L, 1L))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(ResultCode.UNAUTHORIZED_OPERATION.getCode());
     }
 
     @Test
@@ -126,26 +152,25 @@ class TaskTemplateServiceTest {
         assertThat(service.findEnabledPresetTemplate(8L, 1L, 10L)).isNull();
 
         when(taskTemplateMapper.selectById(8L)).thenReturn(TaskTemplate.builder()
-                .id(8L).orgId(2L).status(Status.ENABLED).build());
+                .id(8L).orgId(2L).scope(TaskTemplateScope.ORGANIZATION).status(Status.ENABLED).build());
         assertThat(service.findEnabledPresetTemplate(8L, 1L, 10L)).isNull();
 
         when(taskTemplateMapper.selectById(8L)).thenReturn(TaskTemplate.builder()
-                .id(8L).orgId(1L).status(Status.DISABLED).build());
+                .id(8L).orgId(1L).scope(TaskTemplateScope.ORGANIZATION).status(Status.DISABLED).build());
         assertThat(service.findEnabledPresetTemplate(8L, 1L, 10L)).isNull();
 
         when(taskTemplateMapper.selectById(8L)).thenReturn(TaskTemplate.builder()
                 .id(8L).orgId(1L).name("标准模板").status(Status.ENABLED)
-                .scope(online.longlian.common.enumeration.TaskTemplateScope.ORGANIZATION).creatorId(99L).build());
+                .scope(TaskTemplateScope.ORGANIZATION).creatorId(99L).build());
         var orgSummary = service.findEnabledPresetTemplate(8L, 1L, 10L);
         assertThat(orgSummary.id()).isEqualTo(8L);
         assertThat(orgSummary.usableByViewer()).isTrue();
 
         when(taskTemplateMapper.selectById(9L)).thenReturn(TaskTemplate.builder()
-                .id(9L).orgId(1L).name("个人模板").status(Status.ENABLED)
-                .scope(online.longlian.common.enumeration.TaskTemplateScope.PERSONAL).creatorId(10L).build());
-        assertThat(service.findEnabledPresetTemplate(9L, 1L, 10L).usableByViewer()).isTrue();
-        assertThat(service.findEnabledPresetTemplate(9L, 1L, 11L).usableByViewer()).isFalse();
-        assertThat(service.findEnabledPresetTemplate(9L, 1L, 10L, false)).isNull();
+                .id(9L).orgId(1L).name("废弃个人模板").status(Status.ENABLED)
+                .scope(TaskTemplateScope.PERSONAL).creatorId(10L).build());
+        assertThat(service.findEnabledPresetTemplate(9L, 1L, 10L)).isNull();
+        assertThat(service.findEnabledPresetTemplate(9L, 1L, 11L)).isNull();
     }
 
     @Test
@@ -158,28 +183,29 @@ class TaskTemplateServiceTest {
                 .extracting("code").isEqualTo(ResultCode.PARAM_ERROR.getCode());
 
         when(taskTemplateMapper.selectById(8L)).thenReturn(TaskTemplate.builder()
-                .id(8L).orgId(1L).status(Status.DISABLED).build());
+                .id(8L).orgId(1L).scope(TaskTemplateScope.ORGANIZATION).status(Status.DISABLED).build());
         assertThatThrownBy(() -> service.requireAssignablePresetTemplate(8L, 1L, 10L, 8L))
                 .isInstanceOf(AppException.class)
                 .extracting("code").isEqualTo(ResultCode.PARAM_ERROR.getCode());
 
         when(taskTemplateMapper.selectById(8L)).thenReturn(TaskTemplate.builder()
-                .id(8L).orgId(2L).status(Status.ENABLED).build());
+                .id(8L).orgId(2L).scope(TaskTemplateScope.ORGANIZATION).status(Status.ENABLED).build());
         assertThatThrownBy(() -> service.requireAssignablePresetTemplate(8L, 1L, 10L, null))
                 .isInstanceOf(AppException.class)
                 .extracting("code").isEqualTo(ResultCode.PARAM_ERROR.getCode());
 
         when(taskTemplateMapper.selectById(8L)).thenReturn(TaskTemplate.builder()
                 .id(8L).orgId(1L).status(Status.ENABLED)
-                .scope(online.longlian.common.enumeration.TaskTemplateScope.ORGANIZATION).creatorId(99L).build());
+                .scope(TaskTemplateScope.ORGANIZATION).creatorId(99L).build());
         service.requireAssignablePresetTemplate(8L, 1L, 10L, null);
 
         when(taskTemplateMapper.selectById(9L)).thenReturn(TaskTemplate.builder()
                 .id(9L).orgId(1L).status(Status.ENABLED)
-                .scope(online.longlian.common.enumeration.TaskTemplateScope.PERSONAL).creatorId(99L).build());
-        service.requireAssignablePresetTemplate(9L, 1L, 99L, null);
-        service.requireAssignablePresetTemplate(9L, 1L, 10L, 9L);
-        assertThatThrownBy(() -> service.requireAssignablePresetTemplate(9L, 1L, 10L, null))
+                .scope(TaskTemplateScope.PERSONAL).creatorId(99L).build());
+        assertThatThrownBy(() -> service.requireAssignablePresetTemplate(9L, 1L, 99L, null))
+                .isInstanceOf(AppException.class)
+                .extracting("code").isEqualTo(ResultCode.PARAM_ERROR.getCode());
+        assertThatThrownBy(() -> service.requireAssignablePresetTemplate(9L, 1L, 10L, 9L))
                 .isInstanceOf(AppException.class)
                 .extracting("code").isEqualTo(ResultCode.PARAM_ERROR.getCode());
 

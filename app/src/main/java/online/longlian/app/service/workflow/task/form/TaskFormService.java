@@ -34,6 +34,7 @@ public class TaskFormService {
     private static final int MAX_INTEGER_DIGITS = 18;
     private static final int MAX_DECIMAL_DIGITS = 12;
     private static final int MAX_PRECISION = 24;
+    private static final int MAX_NUMBER_TEXT_LENGTH = 64;
 
     /** Validates unique field keys and the supported form controls before taking a snapshot. */
     public List<TaskFormFieldBO> validateFields(List<TaskFormFieldBO> fields) {
@@ -223,11 +224,16 @@ public class TaskFormService {
     }
 
     private String normalizeNumber(TaskFormFieldBO field, String text) {
+        if (text.length() > MAX_NUMBER_TEXT_LENGTH) {
+            throw invalid(field.label() + "必须为有限数字");
+        }
         try {
             BigDecimal number = new BigDecimal(text).stripTrailingZeros();
-            int integerDigits = number.precision() - number.scale();
-            if (number.precision() > MAX_PRECISION || integerDigits > MAX_INTEGER_DIGITS
-                    || number.scale() > MAX_DECIMAL_DIGITS) {
+            long integerDigits = (long) number.precision() - (long) number.scale();
+            if (number.precision() > MAX_PRECISION
+                    || integerDigits > MAX_INTEGER_DIGITS
+                    || number.scale() > MAX_DECIMAL_DIGITS
+                    || number.scale() < -MAX_INTEGER_DIGITS) {
                 throw new NumberFormatException();
             }
             return number.toPlainString();

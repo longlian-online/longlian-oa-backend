@@ -227,24 +227,4 @@ class ProjectWorkflowPresetServiceTest {
         verify(projectTaskAssigneeMapper).deleteByBaseTaskId(100L);
     }
 
-    @Test
-    void shouldRejectPersonalTemplatesWhenAllowPersonalTemplateIsFalse() {
-        Project project = Project.builder().id(10L).orgId(1L).leaderId(100L).defaultTaskTemplateId(50L).build();
-        when(planningAccessPolicy.requireVisibleProject(10L, 1L)).thenReturn(project);
-        when(planningAccessPolicy.lockEnabledProject(10L, 1L)).thenReturn(project);
-        when(taskTemplateService.findEnabledPresetTemplate(50L, 1L, 100L, false)).thenReturn(null);
-        when(projectTaskAssigneeMapper.listByProjectId(10L)).thenReturn(List.of());
-
-        ProjectWorkflowPresetResultBO preset = service.getPreset(ProjectWorkflowPresetQueryParamsBO.builder()
-                .projectId(10L).orgId(1L).viewerUserId(100L)
-                .allowAdminOverride(false).allowPersonalTemplate(false).build());
-        assertThat(preset.getDefaultTaskTemplateId()).isNull();
-        assertThat(preset.isTemplateUsable()).isFalse();
-
-        service.updatePreset(ProjectWorkflowPresetUpdateParamsBO.builder()
-                .projectId(10L).orgId(1L).operatorId(100L)
-                .allowAdminOverride(false).allowPersonalTemplate(false)
-                .defaultTaskTemplateId(60L).assignees(List.of()).build());
-        verify(taskTemplateService).requireAssignablePresetTemplate(60L, 1L, 100L, 50L, false);
-    }
 }

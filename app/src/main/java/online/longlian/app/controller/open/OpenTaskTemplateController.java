@@ -39,7 +39,6 @@ public class OpenTaskTemplateController {
                 TaskTemplateOptionsParamsBO.builder()
                         .orgId(principal.orgId())
                         .userId(principal.userId())
-                        .includePersonal(false)
                         .build());
         return options.stream()
                 .map(bo -> new OpenTaskTemplateOptionVO(

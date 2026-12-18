@@ -284,5 +284,5 @@ longlian:
 1. **命名规范**：所有 `@Tag`、`@Operation`、`@Schema` 描述及错误提示对外统一使用「**白箱**」，严禁出现「龙联 OA」字样（`OpenApiExportApiTest` 会全文扫描导出规范做强断言）。
 2. **契约隔离与兼容**：新增入参/出参统一放在 `pojo/dto/open/` 与 `pojo/vo/open/`；已有 `Open*VO` 字段只增不删、不改类型，新增 ID 字段一律标注 `@JsonLongIdString` + `@Schema(type = "string")`。
 3. **写操作幂等接线**：所有写接口（`POST`、`PUT`、`PATCH`、`DELETE`）必须通过 `OpenIdempotencySupport.buildParams(request, principal)` + `openWriteCommandService.execute(...)` 包裹，并在 Swagger 上通过 `@Parameter` 声明必传请求头 `X-Idempotency-Key`。
-4. **权限与模板收口**：调用涉及企划/项目/任务管理的底层方法时，必须显式传入 `allowAdminOverride = false`；涉及流程模板的方法必须显式限制为组织通用模板（`allowPersonalTemplate = false`）。
+4. **权限与模板收口**：调用涉及企划/项目/任务管理的底层方法时，必须显式传入 `allowAdminOverride = false`；流程模板仅允许使用当前组织的组织通用模板。
 5. **双层测试覆盖**：同时补齐 `controller/open/` 单元测试（校验参数裁剪、`allowAdminOverride = false` 传递、边界分支）与 `app/src/test/java/online/longlian/app/api/open/` 下的端到端 API 集成测试（覆盖组织隔离、非当前负责人越权拒绝、幂等重放与冲突、OpenAPI Schema 导出兼容性）。

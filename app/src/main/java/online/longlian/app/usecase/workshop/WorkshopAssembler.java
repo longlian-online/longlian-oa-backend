@@ -1,22 +1,14 @@
 package online.longlian.app.usecase.workshop;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import lombok.RequiredArgsConstructor;
-import online.longlian.app.mapper.BaseTaskMapper;
-import online.longlian.app.mapper.TaskSubmissionMapper;
-import online.longlian.app.mapper.TaskTemplateNodeMapper;
-import online.longlian.app.pojo.bo.common.UserSummaryBO;
-import online.longlian.app.pojo.entity.BaseTask;
-import online.longlian.app.pojo.entity.Project;
-import online.longlian.app.pojo.entity.TaskTemplate;
-import online.longlian.app.pojo.entity.TaskTemplateNode;
-import online.longlian.app.pojo.bo.project.workshop.ProjectLatestSubmissionBO;
-import online.longlian.app.pojo.bo.project.workshop.WorkshopProjectInfoResultBO;
-import online.longlian.app.pojo.bo.project.workshop.WorkshopTaskTemplateNodeResultBO;
-import online.longlian.app.pojo.bo.project.workshop.WorkshopTaskTemplateResultBO;
-import online.longlian.app.service.user.UserSummaryResolver;
 import online.longlian.app.infra.storage.ImageResizePreset;
 import online.longlian.app.infra.storage.ResourceService;
+import online.longlian.app.mapper.TaskSubmissionMapper;
+import online.longlian.app.pojo.bo.common.UserSummaryBO;
+import online.longlian.app.pojo.bo.project.workshop.ProjectLatestSubmissionBO;
+import online.longlian.app.pojo.bo.project.workshop.WorkshopProjectInfoResultBO;
+import online.longlian.app.pojo.entity.Project;
+import online.longlian.app.service.user.UserSummaryResolver;
 import org.springframework.stereotype.Component;
 
 import java.util.Collections;
@@ -30,8 +22,6 @@ import java.util.stream.Collectors;
 class WorkshopAssembler {
 
     private final UserSummaryResolver userSummaryResolver;
-    private final BaseTaskMapper baseTaskMapper;
-    private final TaskTemplateNodeMapper taskTemplateNodeMapper;
     private final ResourceService resourceService;
     private final TaskSubmissionMapper taskSubmissionMapper;
 
@@ -79,66 +69,5 @@ class WorkshopAssembler {
                     return projectInfoResultBO;
                 })
                 .toList();
-    }
-
-    public List<WorkshopTaskTemplateResultBO> assembleTemplateList(List<TaskTemplate> templates, Long currentUserId) {
-        if (templates.isEmpty()) {
-            return Collections.emptyList();
-        }
-
-        List<Long> templateIds = templates.stream().map(TaskTemplate::getId).toList();
-        Map<Long, List<TaskTemplateNode>> nodeMap = taskTemplateNodeMapper.selectList(
-                        new LambdaQueryWrapper<TaskTemplateNode>()
-                                .in(TaskTemplateNode::getTaskTemplateId, templateIds)
-                                .orderByAsc(TaskTemplateNode::getSort)
-                                .orderByAsc(TaskTemplateNode::getParallelSort))
-                .stream()
-                .collect(Collectors.groupingBy(TaskTemplateNode::getTaskTemplateId));
-
-        List<Long> baseTaskIds = nodeMap.values().stream()
-                .flatMap(List::stream)
-                .map(TaskTemplateNode::getBaseTaskId)
-                .distinct()
-                .toList();
-        Map<Long, BaseTask> baseTaskMap = baseTaskIds.isEmpty()
-                ? Collections.emptyMap()
-                : baseTaskMapper.selectBatchIds(baseTaskIds).stream()
-                        .collect(Collectors.toMap(BaseTask::getId, Function.identity()));
-
-
-
-        return templates.stream()
-                .map(template -> {
-                    WorkshopTaskTemplateResultBO templateResultBO = new WorkshopTaskTemplateResultBO();
-                    templateResultBO.setId(template.getId());
-                    templateResultBO.setName(template.getName());
-                    templateResultBO.setDescription(template.getDescription());
-                    templateResultBO.setScope(template.getScope());
-                    templateResultBO.setIsMine(template.getCreatorId().equals(currentUserId));
-
-                    List<TaskTemplateNode> nodes = nodeMap.getOrDefault(template.getId(), Collections.emptyList());
-                    templateResultBO.setTaskCount(nodes.size());
-
-                    List<WorkshopTaskTemplateNodeResultBO> nodeResultBOs = nodes.stream()
-                            .map(node -> toNodeResultBO(node, baseTaskMap))
-                            .toList();
-                    templateResultBO.setNodes(nodeResultBOs);
-                    return templateResultBO;
-                })
-                .toList();
-    }
-
-    private WorkshopTaskTemplateNodeResultBO toNodeResultBO(TaskTemplateNode node, Map<Long, BaseTask> baseTaskMap) {
-        WorkshopTaskTemplateNodeResultBO resultBO = new WorkshopTaskTemplateNodeResultBO();
-        resultBO.setBaseTaskId(node.getBaseTaskId());
-        resultBO.setSort(node.getSort());
-        resultBO.setParallelSort(node.getParallelSort());
-
-        BaseTask baseTask = baseTaskMap.get(node.getBaseTaskId());
-        if (baseTask != null) {
-            resultBO.setBaseTaskName(baseTask.getName());
-            resultBO.setBaseTaskIcon(baseTask.getIcon());
-        }
-        return resultBO;
     }
 }

@@ -12,6 +12,4 @@ import lombok.NoArgsConstructor;
 public class TaskTemplateOptionsParamsBO {
     private Long orgId;
     private Long userId;
-    @Builder.Default
-    private boolean includePersonal = true;
 }

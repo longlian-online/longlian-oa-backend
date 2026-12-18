@@ -17,4 +17,7 @@ public class OpenApiProperties {
 
     /** 每密钥每分钟请求上限，超限返回 code 12（OPEN_RATE_LIMITED） */
     private int rateLimitPerMinute = 60;
+
+    /** /open/** 写请求允许缓冲的最大请求体字节数（默认 1MB），防止超大报文耗尽堆内存 */
+    private int maxRequestBodyBytes = 1024 * 1024;
 }

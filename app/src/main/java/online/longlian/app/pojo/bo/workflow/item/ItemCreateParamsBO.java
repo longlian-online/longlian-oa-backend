@@ -19,8 +19,6 @@ public class ItemCreateParamsBO {
     private Long creatorId;
     @Builder.Default
     private boolean allowAdminOverride = true;
-    @Builder.Default
-    private boolean allowPersonalTemplate = true;
     /** 不传则按模板原样生成。传入时以这份步骤创建，并可带执行人。 */
     private List<ItemNodeCreateParamsBO> nodes;
 }

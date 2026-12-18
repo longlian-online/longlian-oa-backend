@@ -44,8 +44,31 @@ urlencode() {
 }
 
 urldecode() {
-  decoded=$(printf '%s' "$1" | sed 's/%/\\x/g')
-  printf '%b' "$decoded"
+  printf '%s' "$1" | awk '
+    BEGIN {
+      for (i = 0; i < 16; i++) {
+        h = sprintf("%x", i)
+        hex[h] = i
+        hex[toupper(h)] = i
+      }
+    }
+    {
+      n = length($0)
+      for (i = 1; i <= n; i++) {
+        c = substr($0, i, 1)
+        if (c == "%" && i + 2 <= n) {
+          h1 = substr($0, i + 1, 1)
+          h2 = substr($0, i + 2, 1)
+          if ((h1 in hex) && (h2 in hex)) {
+            printf "%c", hex[h1] * 16 + hex[h2]
+            i += 2
+            continue
+          }
+        }
+        printf "%s", c
+      }
+    }
+  '
 }
 
 # 从 spring.datasource 抽出 url / username / password（本仓库 YAML 子集）

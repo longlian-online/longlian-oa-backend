@@ -64,7 +64,8 @@ public class MultipartUploadService {
 
         if (!storageService.supportsMultipart()) {
             PresignedUploadUrlResultBO uploadBO = storageService.generatePresignedUploadUrl(
-                    new PresignedUploadUrlParamsBO(file.getStorageKey(), contentDisposition));
+                    new PresignedUploadUrlParamsBO(
+                            file.getStorageKey(), contentDisposition, file.getFileMime(), file.getFileSize()));
             resourceMapper.insert(file);
             return new MultipartUploadInitResultBO(
                     MODE_SINGLE,
@@ -81,7 +82,8 @@ public class MultipartUploadService {
         StorageProperties.MultipartConfig multipart = storageProperties.getMultipart();
         long partSize = multipart.getPartSizeBytes();
         int partCount = calculatePartCount(file.getFileSize(), partSize);
-        String uploadId = storageService.initiateMultipartUpload(file.getStorageKey(), contentDisposition);
+        String uploadId = storageService.initiateMultipartUpload(
+                file.getStorageKey(), contentDisposition, file.getFileMime());
 
         MultipartUploadSession session = new MultipartUploadSession(
                 file.getId(),

@@ -6,6 +6,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import online.longlian.app.infra.outbox.OutboxDispatcher;
 import online.longlian.app.infra.storage.ResourceDeprecationService;
+import online.longlian.app.infra.storage.UnboundResourceCleanupService;
 
 import java.time.LocalDateTime;
 
@@ -62,10 +63,24 @@ class ScheduledTaskImplementationsTest {
         LocalDateTime executeTime = LocalDateTime.of(2026, 11, 7, 3, 4, 5);
 
         assertThat(task.getDefinition().getTaskName()).isEqualTo("resource-deprecation");
-        assertThat(task.getDefinition().getCronExpression()).isEqualTo("0 2/5 * * * ?");
+        assertThat(task.getDefinition().getCronExpression()).isEqualTo("0 0 3 ? * SUN");
         task.execute(executeTime);
 
         verify(deprecationService).deprecateUnreferenced(executeTime);
+    }
+
+    @Test
+    void shouldCleanupUnboundResourcesWithTheGivenExecuteTime() {
+        UnboundResourceCleanupService cleanupService = mock(UnboundResourceCleanupService.class);
+        UnboundResourceCleanupTask task = new UnboundResourceCleanupTask(cleanupService);
+        LocalDateTime executeTime = LocalDateTime.of(2026, 12, 18, 3, 0, 0);
+
+        assertThat(task.getDefinition().getTaskName()).isEqualTo("resource-cleanup");
+        assertThat(task.getDefinition().getDescription()).isEqualTo("回收过期的未绑定和已废弃文件");
+        assertThat(task.getDefinition().getCronExpression()).isEqualTo("0 0 * * * ?");
+        task.execute(executeTime);
+
+        verify(cleanupService).cleanup(executeTime);
     }
 
 }

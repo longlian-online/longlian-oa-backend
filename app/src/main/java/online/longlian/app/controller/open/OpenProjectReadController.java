@@ -170,7 +170,6 @@ public class OpenProjectReadController {
                         .orgId(principal.orgId())
                         .viewerUserId(principal.userId())
                         .allowAdminOverride(false)
-                        .allowPersonalTemplate(false)
                         .build());
         Long usableTemplateId = bo.isTemplateUsable() ? bo.getDefaultTaskTemplateId() : null;
         String usableTemplateName = bo.isTemplateUsable() ? bo.getDefaultTaskTemplateName() : null;

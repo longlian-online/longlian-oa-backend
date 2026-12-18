@@ -15,6 +15,4 @@ public class ProjectWorkflowPresetQueryParamsBO {
     private Long orgId;
     private Long viewerUserId;
     private boolean allowAdminOverride;
-    @Builder.Default
-    private boolean allowPersonalTemplate = true;
 }

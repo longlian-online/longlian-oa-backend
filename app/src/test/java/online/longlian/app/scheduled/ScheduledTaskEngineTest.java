@@ -141,7 +141,7 @@ class ScheduledTaskEngineTest {
     }
 
     @Test
-    void shouldRegisterAndExecuteEnabledCronTask() {
+    void shouldRegisterAndExecuteEnabledCronTask(CapturedOutput output) {
         ScheduledTask task = mock(ScheduledTask.class);
         ScheduledTaskDefinitionBO definition = new ScheduledTaskDefinitionBO(
                 "cron-task", "执行自动调度任务", "0 0/5 * * * ?", true);
@@ -162,6 +162,9 @@ class ScheduledTaskEngineTest {
         verify(task).execute(LocalDateTime.now(CLOCK));
         verify(taskLogService).updateLog(1L, ScheduledTaskStatus.SUCCESS, null,
                 LocalDateTime.now(CLOCK), 0L);
+        assertThat(output)
+                .doesNotContain("开始执行定时任务")
+                .doesNotContain("定时任务执行成功");
 
         engine.stop();
         runnableCaptor.getValue().run();
