@@ -67,6 +67,9 @@ public class OpenProjectItemService {
         vo.setCurrentNodeName(row.getCurrentNodeName());
         vo.setProgressPercent(row.getProgressPercent());
         vo.setHasSubmissionRecord(row.getHasSubmissionRecord());
+        vo.setSort(row.getSort());
+        vo.setTaskTemplateId(row.getTaskTemplateId());
+        vo.setCompletedAt(row.getCompletedAt());
         vo.setCreatedAt(row.getCreatedAt());
         vo.setUpdatedAt(row.getUpdatedAt());
         return vo;

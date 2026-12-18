@@ -89,10 +89,14 @@ public class OpenProjectReadApiTest extends OpenApiFoundationApiTestSupport {
                 .body("data.creator", equalTo(true))
                 .body("data.updatedAt", notNullValue());
 
-        // 详情不含管理视角与统计字段
+        // 详情返回进度统计与结构化标签/自定义字段，但不暴露站内权限放大标记 canManage
         String body = given().header("X-Api-Key", key).get("/open/v1/projects/41000").body().asString();
         org.assertj.core.api.Assertions.assertThat(body)
-                .doesNotContain("canManage").doesNotContain("inWorkshop").doesNotContain("progressPercent");
+                .doesNotContain("canManage")
+                .contains("\"inWorkshop\"")
+                .contains("\"progressPercent\"")
+                .contains("\"tags\"")
+                .contains("\"customFields\"");
     }
 
     @Test

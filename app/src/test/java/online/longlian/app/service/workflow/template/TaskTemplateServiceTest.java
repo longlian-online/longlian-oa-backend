@@ -145,6 +145,7 @@ class TaskTemplateServiceTest {
                 .scope(online.longlian.common.enumeration.TaskTemplateScope.PERSONAL).creatorId(10L).build());
         assertThat(service.findEnabledPresetTemplate(9L, 1L, 10L).usableByViewer()).isTrue();
         assertThat(service.findEnabledPresetTemplate(9L, 1L, 11L).usableByViewer()).isFalse();
+        assertThat(service.findEnabledPresetTemplate(9L, 1L, 10L, false)).isNull();
     }
 
     @Test

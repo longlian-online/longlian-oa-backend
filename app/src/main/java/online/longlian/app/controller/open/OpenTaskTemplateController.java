@@ -19,10 +19,10 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * 开放面流程模板查询。返回当前用户在密钥组织内可用的组织通用模板与个人模板。
+ * 开放面流程模板查询。仅返回当前密钥组织内启用中的组织通用模板（不暴露个人模板）。
  */
 @RequiredArgsConstructor
-@Tag(name = "开放接口-流程模板", description = "密钥认证的可用流程模板查询")
+@Tag(name = "开放接口-流程模板", description = "密钥认证的组织通用流程模板查询")
 @SecurityRequirement(name = "XApiKey")
 @RequestMapping("/open/v1/task-templates")
 @RestController
@@ -30,8 +30,8 @@ public class OpenTaskTemplateController {
 
     private final TaskTemplateOptionService taskTemplateOptionService;
 
-    @Operation(summary = "查询可用流程模板列表",
-            description = "返回当前组织通用模板与当前密钥用户的个人模板及节点定义，供创建项目使用")
+    @Operation(summary = "查询可用组织通用流程模板列表",
+            description = "仅返回当前组织启用中的组织通用模板及节点定义（不暴露个人模板），供创建项目与设置默认流程使用")
     @GetMapping
     public List<OpenTaskTemplateOptionVO> listTaskTemplates(
             @AuthenticationPrincipal OpenApiPrincipal principal) {
@@ -39,11 +39,13 @@ public class OpenTaskTemplateController {
                 TaskTemplateOptionsParamsBO.builder()
                         .orgId(principal.orgId())
                         .userId(principal.userId())
+                        .includePersonal(false)
                         .build());
         return options.stream()
                 .map(bo -> new OpenTaskTemplateOptionVO(
                         bo.getId(),
                         bo.getName(),
+                        bo.getDescription(),
                         bo.getNodes() == null ? List.of() : bo.getNodes().stream().map(this::toNodeVO).toList()))
                 .toList();
     }

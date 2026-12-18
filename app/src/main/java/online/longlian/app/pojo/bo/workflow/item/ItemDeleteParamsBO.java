@@ -14,4 +14,6 @@ public class ItemDeleteParamsBO {
     private Long itemId;
     private Long orgId;
     private Long userId;
+    @Builder.Default
+    private boolean allowAdminOverride = true;
 }

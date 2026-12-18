@@ -14,6 +14,8 @@ public class ProjectUpdateParamsBO {
     private Long projectId;
     private Long orgId;
     private Long userId;
+    @Builder.Default
+    private boolean allowAdminOverride = true;
     private String title;
     private String alias;
     private String metadata;

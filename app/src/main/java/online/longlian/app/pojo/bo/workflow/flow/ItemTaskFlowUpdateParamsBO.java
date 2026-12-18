@@ -11,6 +11,8 @@ public class ItemTaskFlowUpdateParamsBO {
     Long itemId;
     Long orgId;
     Long operatorId;
+    @Builder.Default
+    boolean allowAdminOverride = true;
     List<TaskFlowNodeParamsBO> nodes;
     List<TaskFlowNodeDeleteParamsBO> removed;
 

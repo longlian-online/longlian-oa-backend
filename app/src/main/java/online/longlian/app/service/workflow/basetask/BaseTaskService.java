@@ -82,6 +82,21 @@ public class BaseTaskService {
                 .toList();
     }
 
+    public List<BaseTaskOptionResultBO> listEnabledOptionsWithFields(Long orgId) {
+        return baseTaskMapper.selectList(new LambdaQueryWrapper<BaseTask>()
+                        .eq(BaseTask::getOrgId, orgId)
+                        .eq(BaseTask::getStatus, Status.ENABLED)
+                        .orderByAsc(BaseTask::getName)
+                        .orderByAsc(BaseTask::getId))
+                .stream()
+                .map(task -> new BaseTaskOptionResultBO(
+                        task.getId(), task.getName(), task.getIcon(), task.getColor(), task.getDescription(), task.getStatus(),
+                        org.springframework.util.StringUtils.hasText(task.getMetaSchema())
+                                ? taskFormService.parseFields(task.getMetaSchema())
+                                : List.of()))
+                .toList();
+    }
+
     public PageResultBO<BaseTaskListResultBO> listBaseTasks(BaseTaskListParamsBO params) {
         Page<BaseTask> page = new Page<>(params.getPage().getPageNum(), params.getPage().getPageSize());
         LambdaQueryWrapper<BaseTask> queryWrapper = baseTaskQueryBuilder.buildListQuery(params);

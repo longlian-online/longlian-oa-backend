@@ -67,7 +67,8 @@ class ItemTaskFlowEditor {
                 new ProjectAccessParamsBO(item.getProjectId(), params.getOrgId()));
         Long leaderId = project.effectiveLeaderId();
         if (!Objects.equals(leaderId, params.getOperatorId())
-                && !projectService.isPlanningManager(leaderId, params.getOperatorId(), params.getOrgId())) {
+                && !(params.isAllowAdminOverride()
+                && projectService.isPlanningManager(leaderId, params.getOperatorId(), params.getOrgId()))) {
             throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "仅企划负责人可编辑项目工作流");
         }
 

@@ -38,15 +38,16 @@ public class TaskTemplateOptionService {
                         .eq(TaskTemplate::getScope, TaskTemplateScope.ORGANIZATION)
                         .eq(TaskTemplate::getStatus, Status.ENABLED));
 
-        List<TaskTemplate> personalTemplates = taskTemplateMapper.selectList(
-                new LambdaQueryWrapper<TaskTemplate>()
-                        .eq(TaskTemplate::getCreatorId, params.getUserId())
-                        .eq(TaskTemplate::getScope, TaskTemplateScope.PERSONAL)
-                        .eq(TaskTemplate::getStatus, Status.ENABLED));
-
-        List<TaskTemplate> allTemplates = new ArrayList<>();
-        allTemplates.addAll(orgTemplates);
-        allTemplates.addAll(personalTemplates);
+        List<TaskTemplate> allTemplates = new ArrayList<>(orgTemplates);
+        if (params.isIncludePersonal()) {
+            List<TaskTemplate> personalTemplates = taskTemplateMapper.selectList(
+                    new LambdaQueryWrapper<TaskTemplate>()
+                            .eq(TaskTemplate::getOrgId, params.getOrgId())
+                            .eq(TaskTemplate::getCreatorId, params.getUserId())
+                            .eq(TaskTemplate::getScope, TaskTemplateScope.PERSONAL)
+                            .eq(TaskTemplate::getStatus, Status.ENABLED));
+            allTemplates.addAll(personalTemplates);
+        }
         allTemplates.sort(Comparator.comparing(TaskTemplate::getCreatedAt).reversed());
 
         Map<Long, List<TaskTemplateNode>> nodesByTemplate = nodesByTemplate(allTemplates);
@@ -57,6 +58,7 @@ public class TaskTemplateOptionService {
                     TaskTemplateOptionResultBO option = new TaskTemplateOptionResultBO();
                     option.setId(template.getId());
                     option.setName(template.getName());
+                    option.setDescription(template.getDescription());
                     option.setNodes(toNodes(nodesByTemplate.getOrDefault(template.getId(), List.of()), baseTasks));
                     return option;
                 })

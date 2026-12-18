@@ -16,6 +16,7 @@ public class MyTaskRowBO {
     private String projectName;
     private String nodeName;
     private Long nodeId;
+    private Long baseTaskId;
     private Integer stageSort;
     private LocalDateTime claimedAt;
     private Long revision;

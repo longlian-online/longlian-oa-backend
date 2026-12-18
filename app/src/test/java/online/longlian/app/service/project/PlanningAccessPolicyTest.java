@@ -56,6 +56,9 @@ class PlanningAccessPolicyTest {
 
     @Test
     void requireManager_throwsWhenNotManager() {
+        policy.requireManager(10L, 10L, 1L);
+        policy.requireManager(10L, 10L, 1L, "仅企划负责人可删除企划");
+
         when(orgRbacService.hasPermission(1L, 30L, OrgPermission.PLANNING_OVERRIDE)).thenReturn(false);
 
         assertThatThrownBy(() -> policy.requireManager(10L, 30L, 1L))

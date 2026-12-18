@@ -78,7 +78,7 @@ public class ItemTaskFlowInitializer {
         if (template == null || template.getStatus() != Status.ENABLED) {
             throw new AppException(ResultCode.PARAM_ERROR, "任务模板不存在或已禁用");
         }
-        validateTemplateAccess(template, params.getOrgId(), params.getCreatorId());
+        validateTemplateAccess(template, params.getOrgId(), params.getCreatorId(), params.isAllowPersonalTemplate());
 
         List<TaskTemplateNode> templateNodes = taskTemplateNodeMapper.selectList(
                 new LambdaQueryWrapper<TaskTemplateNode>()
@@ -159,6 +159,7 @@ public class ItemTaskFlowInitializer {
                     .build();
             taskInstanceMapper.insert(instance);
             createdNodes.add(new ItemCreatedNodeResultBO(
+                    taskNode.getId(),
                     instance.getId(),
                     taskNode.getBaseTaskId(),
                     taskNode.getName(),
@@ -166,7 +167,8 @@ public class ItemTaskFlowInitializer {
                     taskNode.getSort(),
                     taskNode.getParallelSort(),
                     instance.getStatus(),
-                    instance.getRevision() == null ? 0L : instance.getRevision()));
+                    instance.getRevision() == null ? 0L : instance.getRevision(),
+                    instance.getAssigneeId()));
             if (!assigned) {
                 continue;
             }
@@ -291,14 +293,18 @@ public class ItemTaskFlowInitializer {
     }
 
     /**
-     * 与可选模板列表规则一致：组织模板须属当前组织；个人模板须为操作人本人创建。
+     * 与可选模板列表规则一致：组织模板须属当前组织；个人模板在允许个人模板的场景下须为操作人本人创建。
      */
-    private void validateTemplateAccess(TaskTemplate template, Long orgId, Long creatorId) {
+    private void validateTemplateAccess(TaskTemplate template, Long orgId, Long creatorId,
+                                        boolean allowPersonalTemplate) {
         if (template.getScope() == TaskTemplateScope.ORGANIZATION) {
             if (!orgId.equals(template.getOrgId())) {
                 throw new AppException(ResultCode.PARAM_ERROR, "任务模板不属于当前组织");
             }
             return;
+        }
+        if (!allowPersonalTemplate) {
+            throw new AppException(ResultCode.PARAM_ERROR, "任务模板不存在或已禁用");
         }
         if (template.getScope() == TaskTemplateScope.PERSONAL) {
             if (!creatorId.equals(template.getCreatorId())) {

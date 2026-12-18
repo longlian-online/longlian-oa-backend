@@ -17,7 +17,9 @@ import online.longlian.app.pojo.entity.ItemTaskFlow;
 import online.longlian.app.pojo.entity.ItemTaskNode;
 import online.longlian.app.pojo.entity.Project;
 import online.longlian.app.pojo.entity.TaskInstance;
+import online.longlian.app.pojo.bo.common.UserSummaryBO;
 import online.longlian.app.pojo.bo.workflow.flow.ItemTaskFlowResultBO;
+import online.longlian.app.service.user.UserSummaryResolver;
 import online.longlian.app.service.workflow.item.ItemService;
 import online.longlian.common.enumeration.Status;
 import org.springframework.stereotype.Service;
@@ -25,6 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -41,6 +45,7 @@ public class ItemTaskFlowService {
     private final ProjectMapper projectMapper;
     private final ItemTaskFlowEditor itemTaskFlowEditor;
     private final ItemService itemService;
+    private final UserSummaryResolver userSummaryResolver;
 
     public ItemTaskFlowResultBO getItemTaskFlow(Long itemId, Long orgId) {
         Item item = itemMapper.selectById(itemId);
@@ -84,14 +89,24 @@ public class ItemTaskFlowService {
                         .map(TaskSubmission::getTaskInstanceId)
                         .collect(Collectors.toSet());
 
+        List<Long> assigneeIds = instances.stream()
+                .map(TaskInstance::getAssigneeId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<Long, UserSummaryBO> assignees = userSummaryResolver.resolveByIds(assigneeIds);
+
         return ItemTaskFlowResultBO.builder()
+                .itemId(item.getId())
                 .itemTitle(item.getTitle())
+                .projectId(project.getId())
+                .projectTitle(project.getTitle())
                 .status(item.getStatus())
                 .completedAt(item.getCompletedAt())
                 .name(flow.getName())
                 .description(flow.getDescription())
                 .hasSubmissionRecord(itemService.hasSubmissionRecord(itemId))
-                .nodes(itemTaskFlowAssembler.assembleNodes(nodes, instances, submittedInstanceIds))
+                .nodes(itemTaskFlowAssembler.assembleNodes(nodes, instances, submittedInstanceIds, assignees))
                 .build();
     }
 

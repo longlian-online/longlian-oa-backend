@@ -14,6 +14,10 @@ import java.time.LocalDateTime;
 public class OpenProjectAttachmentVO {
 
     @JsonLongIdString
+    @Schema(type = "string", description = "附件关联记录ID（用于删除附件）")
+    private Long id;
+
+    @JsonLongIdString
     @Schema(type = "string", description = "文件ID")
     private Long fileId;
 

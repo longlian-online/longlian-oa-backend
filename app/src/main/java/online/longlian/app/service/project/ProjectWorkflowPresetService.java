@@ -49,8 +49,11 @@ public class ProjectWorkflowPresetService {
         Project project = planningAccessPolicy.requireVisibleProject(params.getProjectId(), params.getOrgId());
         requirePresetAccess(project, params.getViewerUserId(), params.isAllowAdminOverride(), "仅企划负责人可查看默认分工");
 
-        TaskTemplatePresetSummaryResultBO template = taskTemplateService.findEnabledPresetTemplate(
-                project.getDefaultTaskTemplateId(), params.getOrgId(), params.getViewerUserId());
+        TaskTemplatePresetSummaryResultBO template = params.isAllowPersonalTemplate()
+                ? taskTemplateService.findEnabledPresetTemplate(
+                        project.getDefaultTaskTemplateId(), params.getOrgId(), params.getViewerUserId())
+                : taskTemplateService.findEnabledPresetTemplate(
+                        project.getDefaultTaskTemplateId(), params.getOrgId(), params.getViewerUserId(), false);
 
         List<ProjectTaskAssignee> rows = projectTaskAssigneeMapper.listByProjectId(project.getId());
         List<TaskAssigneeResultBO> assignees = resolveActiveAssignees(params.getOrgId(), rows);
@@ -88,11 +91,20 @@ public class ProjectWorkflowPresetService {
             organizationMembershipService.requireAssignableMember(userId, params.getOrgId());
         }
 
-        taskTemplateService.requireAssignablePresetTemplate(
-                params.getDefaultTaskTemplateId(),
-                params.getOrgId(),
-                params.getOperatorId(),
-                project.getDefaultTaskTemplateId());
+        if (params.isAllowPersonalTemplate()) {
+            taskTemplateService.requireAssignablePresetTemplate(
+                    params.getDefaultTaskTemplateId(),
+                    params.getOrgId(),
+                    params.getOperatorId(),
+                    project.getDefaultTaskTemplateId());
+        } else {
+            taskTemplateService.requireAssignablePresetTemplate(
+                    params.getDefaultTaskTemplateId(),
+                    params.getOrgId(),
+                    params.getOperatorId(),
+                    project.getDefaultTaskTemplateId(),
+                    false);
+        }
 
         LocalDateTime now = LocalDateTime.now(clock);
         projectMapper.updateDefaultTaskTemplateId(project.getId(), params.getDefaultTaskTemplateId(), now);

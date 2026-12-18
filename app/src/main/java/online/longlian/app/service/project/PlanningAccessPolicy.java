@@ -26,24 +26,41 @@ public class PlanningAccessPolicy {
     private final OrgRbacService orgRbacService;
 
     public boolean isManager(Long leaderId, Long userId, Long orgId) {
+        return canManage(leaderId, userId, orgId, true);
+    }
+
+    public boolean canManage(Long leaderId, Long userId, Long orgId, boolean allowAdminOverride) {
         if (leaderId != null && Objects.equals(leaderId, userId)) {
             return true;
         }
-        return orgRbacService.hasPermission(orgId, userId, OrgPermission.PLANNING_OVERRIDE);
+        return allowAdminOverride && orgRbacService.hasPermission(orgId, userId, OrgPermission.PLANNING_OVERRIDE);
     }
 
     public boolean isManager(Project project, Long userId) {
-        return isManager(project.getLeaderId(), userId, project.getOrgId());
+        return canManage(project, userId, true);
+    }
+
+    public boolean canManage(Project project, Long userId, boolean allowAdminOverride) {
+        return canManage(project.getLeaderId(), userId, project.getOrgId(), allowAdminOverride);
     }
 
     public void requireManager(Long creatorId, Long userId, Long orgId) {
-        if (!isManager(creatorId, userId, orgId)) {
+        requireManager(creatorId, userId, orgId, true);
+    }
+
+    public void requireManager(Long creatorId, Long userId, Long orgId, boolean allowAdminOverride) {
+        if (!canManage(creatorId, userId, orgId, allowAdminOverride)) {
             throw new AppException(ResultCode.UNAUTHORIZED_OPERATION);
         }
     }
 
     public void requireManager(Long creatorId, Long userId, Long orgId, String deniedMessage) {
-        if (!isManager(creatorId, userId, orgId)) {
+        requireManager(creatorId, userId, orgId, true, deniedMessage);
+    }
+
+    public void requireManager(Long creatorId, Long userId, Long orgId, boolean allowAdminOverride,
+                               String deniedMessage) {
+        if (!canManage(creatorId, userId, orgId, allowAdminOverride)) {
             throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, deniedMessage);
         }
     }
@@ -76,8 +93,14 @@ public class PlanningAccessPolicy {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public Project lockManagedProject(Long projectId, Long userId, Long orgId, String deniedMessage) {
+        return lockManagedProject(projectId, userId, orgId, true, deniedMessage);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Project lockManagedProject(Long projectId, Long userId, Long orgId, boolean allowAdminOverride,
+                                      String deniedMessage) {
         Project project = lockEnabledProject(projectId, orgId);
-        requireManager(project.getLeaderId(), userId, orgId, deniedMessage);
+        requireManager(project.getLeaderId(), userId, orgId, allowAdminOverride, deniedMessage);
         return project;
     }
 }

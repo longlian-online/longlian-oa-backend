@@ -16,6 +16,11 @@ public class TaskAttachmentResultBO {
     private String id;
     private String name;
     private String sizeText;
+    private Long sizeBytes;
     private String mediaType;
     private String availability;
+
+    public TaskAttachmentResultBO(String id, String name, String sizeText, String mediaType, String availability) {
+        this(id, name, sizeText, null, mediaType, availability);
+    }
 }

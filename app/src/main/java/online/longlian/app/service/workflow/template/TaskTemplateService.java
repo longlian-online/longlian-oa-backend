@@ -61,11 +61,19 @@ public class TaskTemplateService {
     }
 
     public TaskTemplatePresetSummaryResultBO findEnabledPresetTemplate(Long templateId, Long orgId, Long viewerUserId) {
+        return findEnabledPresetTemplate(templateId, orgId, viewerUserId, true);
+    }
+
+    public TaskTemplatePresetSummaryResultBO findEnabledPresetTemplate(Long templateId, Long orgId, Long viewerUserId,
+                                                                       boolean allowPersonalTemplate) {
         if (templateId == null || templateId <= 0) {
             return null;
         }
         TaskTemplate template = taskTemplateMapper.selectById(templateId);
         if (template == null || !Objects.equals(template.getOrgId(), orgId) || template.getStatus() != Status.ENABLED) {
+            return null;
+        }
+        if (!allowPersonalTemplate && template.getScope() != TaskTemplateScope.ORGANIZATION) {
             return null;
         }
         boolean usableByViewer = template.getScope() == TaskTemplateScope.ORGANIZATION
@@ -75,6 +83,11 @@ public class TaskTemplateService {
     }
 
     public void requireAssignablePresetTemplate(Long templateId, Long orgId, Long operatorId, Long currentBoundTemplateId) {
+        requireAssignablePresetTemplate(templateId, orgId, operatorId, currentBoundTemplateId, true);
+    }
+
+    public void requireAssignablePresetTemplate(Long templateId, Long orgId, Long operatorId,
+                                                Long currentBoundTemplateId, boolean allowPersonalTemplate) {
         if (templateId == null) {
             return;
         }
@@ -87,6 +100,9 @@ public class TaskTemplateService {
         }
         if (template.getScope() == TaskTemplateScope.ORGANIZATION) {
             return;
+        }
+        if (!allowPersonalTemplate) {
+            throw new AppException(ResultCode.PARAM_ERROR, "任务模板不存在或已禁用");
         }
         if (template.getScope() == TaskTemplateScope.PERSONAL) {
             if (Objects.equals(template.getCreatorId(), operatorId)
