@@ -20,6 +20,10 @@ public class OpenPlazaProjectGroupVO {
     @Schema(description = "企划标题")
     private String title;
 
+    @JsonLongIdString
+    @Schema(type = "string", description = "企划类型ID")
+    private Long typeId;
+
     @Schema(description = "企划类型名")
     private String typeName;
 

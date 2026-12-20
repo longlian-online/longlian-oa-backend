@@ -39,6 +39,7 @@ public class TaskAttachmentPresenter {
             if (resource != null) {
                 attachment.setName(resource.fileName());
                 attachment.setSizeText(sizeText(resource.fileSize()));
+                attachment.setSizeBytes(resource.fileSize());
                 attachment.setMediaType(mediaType(resource.fileMime()));
                 attachment.setAvailability("available");
             }

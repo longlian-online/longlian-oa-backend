@@ -70,4 +70,21 @@ class TaskTemplateOptionServiceTest {
         assertThat(options.get(0).getNodes().get(1).getBaseTaskName()).isNull();
         assertThat(options.get(0).getNodes().get(1).getBaseTaskStatus()).isNull();
     }
+
+    @Test
+    void listOptions_queriesOrganizationTemplatesOnlyAndMapsDescription() {
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(
+                TaskTemplate.builder().id(1L).name("通用模板").description("漫画四步").status(Status.ENABLED)
+                        .scope(TaskTemplateScope.ORGANIZATION).createdAt(java.time.LocalDateTime.now()).build()));
+        when(taskTemplateNodeMapper.selectList(any())).thenReturn(List.of());
+
+        List<TaskTemplateOptionResultBO> options = service.listOptions(
+                TaskTemplateOptionsParamsBO.builder().orgId(1L).userId(1L).build());
+
+        assertThat(options).singleElement().satisfies(opt -> {
+            assertThat(opt.getName()).isEqualTo("通用模板");
+            assertThat(opt.getDescription()).isEqualTo("漫画四步");
+        });
+        org.mockito.Mockito.verify(taskTemplateMapper, org.mockito.Mockito.times(1)).selectList(any());
+    }
 }

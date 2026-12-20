@@ -98,6 +98,8 @@ class ProjectServiceTest {
     private ProjectMemberSubmissionStats projectMemberSubmissionStats;
     @Mock
     private InboxNotificationService inboxNotificationService;
+    @Mock
+    private org.springframework.context.ApplicationEventPublisher eventPublisher;
 
     private ProjectService service;
 
@@ -127,6 +129,7 @@ class ProjectServiceTest {
                 org.mockito.Mockito.mock(online.longlian.app.infra.event.DomainEventBus.class),
                 org.mockito.Mockito.mock(online.longlian.app.service.user.UserSummaryResolver.class),
                 inboxNotificationService,
+                eventPublisher,
                 Clock.fixed(Instant.parse("2026-09-19T00:00:00Z"), ZoneOffset.UTC)
         );
         lenient().when(orgRbacService.hasPermission(any(), any(), any())).thenReturn(false);
@@ -972,6 +975,33 @@ class ProjectServiceTest {
         service.removeFromWorkshop(ProjectWorkshopRemoveParamsBO.builder()
                 .projectId(100L).orgId(1L).userId(2L).build());
         verify(projectWorkshopMapper).update(any(), any());
+    }
+
+    @Test
+    void patchProject_keepsUnchangedFieldsAndPublishesRenameEventAndBlocksAdminOverrideWhenDisabled() {
+        Project project = Project.builder()
+                .id(100L).orgId(1L).typeId(10L)
+                .title("旧标题").alias("旧别名").description("旧简介")
+                .metadata("{\"tags\":[{\"key\":\"连载\",\"color\":\"blue\"}],\"fields\":[{\"name\":\"作者\",\"value\":\"甲\"}]}")
+                .creatorId(2L).leaderId(2L).resourceStatus(Status.ENABLED)
+                .build();
+        when(projectMapper.selectById(100L)).thenReturn(project);
+
+        assertThatThrownBy(() -> service.patchProject(online.longlian.app.pojo.bo.project.ProjectPatchParamsBO.builder()
+                .projectId(100L).orgId(1L).userId(9L).allowAdminOverride(false)
+                .title("越权改名").build()))
+                .isInstanceOfSatisfying(AppException.class,
+                        ex -> assertThat(ex.getCode()).isEqualTo(ResultCode.UNAUTHORIZED_OPERATION.getCode()));
+        verify(orgRbacService, never()).hasPermission(any(), any(), any());
+
+        service.patchProject(online.longlian.app.pojo.bo.project.ProjectPatchParamsBO.builder()
+                .projectId(100L).orgId(1L).userId(2L).allowAdminOverride(false)
+                .title("新标题")
+                .customFields(List.of(new online.longlian.app.pojo.bo.project.ProjectCustomFieldBO("作者", "乙")))
+                .build());
+
+        verify(projectMapper).update(any(), any());
+        verify(eventPublisher).publishEvent(any(online.longlian.app.pojo.bo.common.DeletionTargetRenamedEvent.class));
     }
 
     private Project enabledProject(Long creatorId) {

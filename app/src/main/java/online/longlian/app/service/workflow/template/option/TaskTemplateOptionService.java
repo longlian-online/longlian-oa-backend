@@ -46,6 +46,7 @@ public class TaskTemplateOptionService {
                     TaskTemplateOptionResultBO option = new TaskTemplateOptionResultBO();
                     option.setId(template.getId());
                     option.setName(template.getName());
+                    option.setDescription(template.getDescription());
                     option.setNodes(toNodes(nodesByTemplate.getOrDefault(template.getId(), List.of()), baseTasks));
                     return option;
                 })

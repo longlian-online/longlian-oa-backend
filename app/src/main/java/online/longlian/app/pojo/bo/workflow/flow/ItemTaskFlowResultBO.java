@@ -16,7 +16,13 @@ import java.util.List;
 @AllArgsConstructor
 public class ItemTaskFlowResultBO {
 
+    private Long itemId;
+
     private String itemTitle;
+
+    private Long projectId;
+
+    private String projectTitle;
 
     private ItemStatus status;
 

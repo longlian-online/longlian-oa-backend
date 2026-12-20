@@ -14,6 +14,8 @@ public class PlazaProjectSummaryBO {
 
     private String title;
 
+    private Long typeId;
+
     private String typeName;
 
     private Long coverFileId;

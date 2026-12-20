@@ -22,6 +22,7 @@ import online.longlian.app.pojo.bo.project.ProjectMemberListParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectMemberResultBO;
 import online.longlian.app.pojo.bo.project.ProjectTransferLeaderParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectMemberSubmissionStatBO;
+import online.longlian.app.pojo.bo.common.DeletionTargetRenamedEvent;
 import online.longlian.app.pojo.bo.common.OrganizationMemberDetailsResultBO;
 import online.longlian.app.pojo.bo.project.ProjectAccessParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectAccessResultBO;
@@ -30,6 +31,7 @@ import online.longlian.app.pojo.bo.project.ProjectDeleteParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectDetailResultBO;
 import online.longlian.app.pojo.bo.project.ProjectListParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectListResultBO;
+import online.longlian.app.pojo.bo.project.ProjectPatchParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectSearchResultBO;
 import online.longlian.app.pojo.bo.project.ProjectUpdateParamsBO;
 import online.longlian.app.pojo.bo.project.workshop.ProjectWorkshopAddParamsBO;
@@ -58,9 +60,11 @@ import online.longlian.app.usecase.notification.InboxNotificationService;
 import online.longlian.app.pojo.bo.notification.NotificationBatchCreateParamsBO;
 import online.longlian.app.pojo.bo.notification.NotificationCreateBO;
 import online.longlian.app.infra.storage.ResourceService;
+import online.longlian.common.enumeration.DeletionTargetType;
 import online.longlian.common.enumeration.InboxNotificationKind;
 import online.longlian.common.enumeration.ProjectStatus;
 import online.longlian.common.enumeration.Status;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -95,6 +99,7 @@ public class ProjectService {
     private final DomainEventBus domainEventBus;
     private final UserSummaryResolver userSummaryResolver;
     private final InboxNotificationService inboxNotificationService;
+    private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
 
     public PageResultBO<ProjectMemberResultBO> getProjectMembers(ProjectMemberListParamsBO params) {
@@ -115,8 +120,8 @@ public class ProjectService {
             String avatarUrl = member.avatarFileId() == null ? null : avatars.get(member.avatarFileId());
             ProjectMemberSubmissionStatBO stat = submissionStats.get(member.userId());
             return new ProjectMemberResultBO(member.userId(), member.nickname(),
-                    avatarUrl, project.getCreatorId().equals(member.userId()),
-                    project.getLeaderId().equals(member.userId()),
+                    avatarUrl, Objects.equals(project.getCreatorId(), member.userId()),
+                    Objects.equals(project.getLeaderId(), member.userId()),
                     stat == null ? null : stat.lastSubmittedAt(), stat == null ? 0 : stat.completedCount());
         }).toList();
         return new PageResultBO<>(results, (long) members.size());
@@ -154,7 +159,8 @@ public class ProjectService {
             ProjectWorkshop joined = joinedByUser.get(member.userId());
             return new ProjectMemberKeysetItemBO(member.userId(), member.nickname(),
                     joined == null ? null : joined.getCreatedAt(),
-                    project.getCreatorId().equals(member.userId()),
+                    Objects.equals(project.getCreatorId(), member.userId()),
+                    Objects.equals(project.getLeaderId(), member.userId()),
                     stat == null ? 0 : stat.completedCount(),
                     stat == null ? null : stat.lastSubmittedAt());
         }).toList();
@@ -269,6 +275,13 @@ public class ProjectService {
         ProjectProgressBO progress = projectProgressHandler.computeProgress(projectId);
         boolean hasItems = itemMapper.selectCount(new LambdaQueryWrapper<Item>()
                 .eq(Item::getProjectId, projectId)) > 0;
+        List<Long> participantIds = java.util.stream.Stream.of(project.getCreatorId(), project.getLeaderId())
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<Long, UserSummaryBO> summaries = userSummaryResolver.resolveByIds(participantIds);
+        UserSummaryBO creatorSummary = summaries.get(project.getCreatorId());
+        UserSummaryBO leaderSummary = summaries.get(project.getLeaderId());
 
         return ProjectDetailResultBO.builder()
                 .id(project.getId())
@@ -285,7 +298,10 @@ public class ProjectService {
                 .claimedTaskCount(progress.getClaimedTaskCount())
                 .pendingTaskCount(progress.getPendingTaskCount())
                 .inWorkshop(inWorkshop)
+                .creatorId(project.getCreatorId())
+                .creatorNickname(creatorSummary == null ? null : DomainEventPayloads.normalizeNickname(creatorSummary.nickname()))
                 .leaderId(project.getLeaderId())
+                .leaderNickname(leaderSummary == null ? null : DomainEventPayloads.normalizeNickname(leaderSummary.nickname()))
                 .isCreator(isCreator)
                 .isLeader(isLeader)
                 .canManage(isPlanningManager(project.getLeaderId(), userId, orgId))
@@ -370,48 +386,77 @@ public class ProjectService {
     @Transactional(rollbackFor = Exception.class)
     public void updateProject(ProjectUpdateParamsBO params) {
         Project project = getVisibleProject(params.getProjectId(), params.getOrgId());
-        requirePlanningManager(project.getLeaderId(), params.getUserId(), params.getOrgId(), "仅企划负责人可编辑企划");
-        ProjectMetadataValidator.validate(params.getMetadata());
-        if (params.getStatus() == ProjectStatus.ARCHIVED) {
+        requirePlanningManager(project.getLeaderId(), params.getUserId(), params.getOrgId(),
+                params.isAllowAdminOverride(), "仅企划负责人可编辑企划");
+        applyProjectMutation(project, params.getOrgId(), params.getUserId(),
+                params.getTitle(), params.getAlias(), params.getMetadata(), params.getDescription(),
+                params.getTypeId(), params.getCoverFileId(), params.getThumbnailFileId(), params.getStatus());
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void patchProject(ProjectPatchParamsBO params) {
+        Project project = getVisibleProject(params.getProjectId(), params.getOrgId());
+        requirePlanningManager(project.getLeaderId(), params.getUserId(), params.getOrgId(),
+                params.isAllowAdminOverride(), "仅企划负责人可编辑企划");
+        String nextTitle = params.getTitle() != null ? params.getTitle() : project.getTitle();
+        String nextAlias = params.getAlias() != null ? params.getAlias() : project.getAlias();
+        String nextDescription = params.getDescription() != null ? params.getDescription() : project.getDescription();
+        String nextMetadata = ProjectMetadataCodec.merge(
+                project.getMetadata(), params.getTags(), params.getCustomFields());
+        applyProjectMutation(project, params.getOrgId(), params.getUserId(),
+                nextTitle, nextAlias, nextMetadata, nextDescription,
+                params.getTypeId(), params.getCoverFileId(), params.getThumbnailFileId(), params.getStatus());
+    }
+
+    private void applyProjectMutation(Project project, Long orgId, Long userId,
+                                      String title, String alias, String metadata, String description,
+                                      Long requestedTypeId, Long coverFileId, Long thumbnailFileId,
+                                      ProjectStatus status) {
+        ProjectMetadataValidator.validate(metadata);
+        if (status == ProjectStatus.ARCHIVED) {
             throw new AppException(ResultCode.PARAM_ERROR, "不允许将企划修改为已归档状态");
         }
-        if (params.getTypeId() != null) {
-            requireEnabledType(params.getTypeId(), params.getOrgId());
+        if (requestedTypeId != null) {
+            requireEnabledType(requestedTypeId, orgId);
         }
-        Long typeId = params.getTypeId() != null ? params.getTypeId() : project.getTypeId();
-        requireCustomFields(params.getOrgId(), typeId, params.getMetadata());
+        Long effectiveTypeId = requestedTypeId != null ? requestedTypeId : project.getTypeId();
+        requireCustomFields(orgId, effectiveTypeId, metadata);
 
+        LocalDateTime now = LocalDateTime.now(clock);
         projectMapper.update(null,
                 new LambdaUpdateWrapper<Project>()
-                        .eq(Project::getId, params.getProjectId())
-                        .set(Project::getTitle, params.getTitle())
-                        .set(Project::getAlias, params.getAlias())
-                        .set(Project::getMetadata, params.getMetadata())
-                        .set(Project::getDescription, params.getDescription())
-                        .set(params.getTypeId() != null, Project::getTypeId, params.getTypeId())
-                        .set(params.getCoverFileId() != null, Project::getCoverFileId, params.getCoverFileId())
-                        .set(params.getThumbnailFileId() != null, Project::getThumbnailFileId, params.getThumbnailFileId())
-                        .set(params.getStatus() != null, Project::getStatus, params.getStatus())
-                        .set(Project::getUpdatedAt, LocalDateTime.now(clock))
+                        .eq(Project::getId, project.getId())
+                        .set(Project::getTitle, title)
+                        .set(Project::getAlias, alias)
+                        .set(Project::getMetadata, metadata)
+                        .set(Project::getDescription, description)
+                        .set(requestedTypeId != null, Project::getTypeId, requestedTypeId)
+                        .set(coverFileId != null, Project::getCoverFileId, coverFileId)
+                        .set(thumbnailFileId != null, Project::getThumbnailFileId, thumbnailFileId)
+                        .set(status != null, Project::getStatus, status)
+                        .set(Project::getUpdatedAt, now)
         );
-        if (params.getCoverFileId() != null && !params.getCoverFileId().equals(project.getCoverFileId())) {
+        if (coverFileId != null && !coverFileId.equals(project.getCoverFileId())) {
             resourceService.bindBizResource(ResourceBindParamsBO.builder()
-                    .resourceId(params.getCoverFileId())
+                    .resourceId(coverFileId)
                     .bizType("cover")
-                    .bizId(params.getProjectId())
-                    .creatorId(params.getUserId())
-                    .orgId(params.getOrgId())
+                    .bizId(project.getId())
+                    .creatorId(userId)
+                    .orgId(orgId)
                     .build());
         }
-        if (params.getThumbnailFileId() != null
-                && !params.getThumbnailFileId().equals(project.getThumbnailFileId())) {
+        if (thumbnailFileId != null && !thumbnailFileId.equals(project.getThumbnailFileId())) {
             resourceService.bindBizResource(ResourceBindParamsBO.builder()
-                    .resourceId(params.getThumbnailFileId())
+                    .resourceId(thumbnailFileId)
                     .bizType("thumbnail")
-                    .bizId(params.getProjectId())
-                    .creatorId(params.getUserId())
-                    .orgId(params.getOrgId())
+                    .bizId(project.getId())
+                    .creatorId(userId)
+                    .orgId(orgId)
                     .build());
+        }
+        if (!Objects.equals(project.getTitle(), title)) {
+            eventPublisher.publishEvent(new DeletionTargetRenamedEvent(
+                    orgId, DeletionTargetType.PROJECT, project.getId(), title, now));
         }
     }
 
@@ -444,7 +489,8 @@ public class ProjectService {
     @Transactional(rollbackFor = Exception.class)
     public void deleteProject(ProjectDeleteParamsBO params) {
         Project project = getVisibleProject(params.getProjectId(), params.getOrgId());
-        requirePlanningManager(project.getLeaderId(), params.getUserId(), params.getOrgId(), "仅企划负责人可删除企划");
+        requirePlanningManager(project.getLeaderId(), params.getUserId(), params.getOrgId(),
+                params.isAllowAdminOverride(), "仅企划负责人可删除企划");
         if (itemMapper.selectCount(new LambdaQueryWrapper<Item>()
                 .eq(Item::getProjectId, params.getProjectId())) > 0) {
             throw new AppException(ResultCode.PARAM_ERROR, "企划已存在项目，请提交删除申请");
@@ -454,8 +500,12 @@ public class ProjectService {
     }
 
     public String requireCreatorProjectTitle(Long projectId, Long userId, Long orgId) {
+        return requireCreatorProjectTitle(projectId, userId, orgId, true);
+    }
+
+    public String requireCreatorProjectTitle(Long projectId, Long userId, Long orgId, boolean allowAdminOverride) {
         Project project = getVisibleProject(projectId, orgId);
-        requirePlanningManager(project.getLeaderId(), userId, orgId, "仅企划负责人可删除企划");
+        requirePlanningManager(project.getLeaderId(), userId, orgId, allowAdminOverride, "仅企划负责人可删除企划");
         return project.getTitle();
     }
 
@@ -463,7 +513,8 @@ public class ProjectService {
     public void transferLeader(ProjectTransferLeaderParamsBO params) {
         Project project = planningAccessPolicy.lockManagedProject(
                 params.getProjectId(), params.getOperatorId(), params.getOrgId(),
-                "仅企划负责人或组织管理员可转移企划负责人");
+                params.isAllowAdminOverride(),
+                params.isAllowAdminOverride() ? "仅企划负责人或组织管理员可转移企划负责人" : "仅企划负责人可转移企划负责人");
         if (Objects.equals(project.getLeaderId(), params.getNewLeaderId())) {
             throw new AppException(ResultCode.PARAM_ERROR, "该成员已是当前企划负责人");
         }
@@ -496,8 +547,9 @@ public class ProjectService {
         return planningAccessPolicy.isManager(creatorId, userId, orgId);
     }
 
-    private void requirePlanningManager(Long creatorId, Long userId, Long orgId, String deniedMessage) {
-        planningAccessPolicy.requireManager(creatorId, userId, orgId, deniedMessage);
+    private void requirePlanningManager(Long creatorId, Long userId, Long orgId, boolean allowAdminOverride,
+                                        String deniedMessage) {
+        planningAccessPolicy.requireManager(creatorId, userId, orgId, allowAdminOverride, deniedMessage);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

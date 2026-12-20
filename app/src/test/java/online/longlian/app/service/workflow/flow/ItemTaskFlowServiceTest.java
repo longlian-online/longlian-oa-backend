@@ -28,6 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -45,6 +46,7 @@ class ItemTaskFlowServiceTest {
     @Mock private ProjectMapper projectMapper;
     @Mock private ItemTaskFlowEditor itemTaskFlowEditor;
     @Mock private ItemService itemService;
+    @Mock private online.longlian.app.service.user.UserSummaryResolver userSummaryResolver;
 
     private ItemTaskFlowService service;
 
@@ -52,7 +54,7 @@ class ItemTaskFlowServiceTest {
     void setUp() {
         service = new ItemTaskFlowService(itemMapper, itemTaskFlowMapper, itemTaskNodeMapper,
                 taskInstanceMapper, taskSubmissionMapper, itemTaskFlowAssembler, projectMapper,
-                itemTaskFlowEditor, itemService);
+                itemTaskFlowEditor, itemService, userSummaryResolver);
     }
 
     @Test
@@ -92,7 +94,7 @@ class ItemTaskFlowServiceTest {
         when(itemTaskFlowMapper.selectOne(any())).thenReturn(ItemTaskFlow.builder()
                 .id(3L).itemId(1L).projectId(2L).name("漫画汉化流程").build());
         when(itemTaskNodeMapper.selectList(any())).thenReturn(List.of());
-        when(itemTaskFlowAssembler.assembleNodes(anyList(), anyList(), anySet())).thenReturn(List.of());
+        when(itemTaskFlowAssembler.assembleNodes(anyList(), anyList(), anySet(), anyMap())).thenReturn(List.of());
 
         ItemTaskFlowResultBO flowVO = service.getItemTaskFlow(1L, 1L);
 
@@ -112,7 +114,7 @@ class ItemTaskFlowServiceTest {
         when(itemTaskNodeMapper.selectList(any())).thenReturn(List.of(ItemTaskNode.builder()
                 .id(4L).itemTaskFlowId(3L).name("翻译").sort(1).parallelSort(1).build()));
         when(taskInstanceMapper.selectList(any())).thenReturn(List.of());
-        when(itemTaskFlowAssembler.assembleNodes(anyList(), anyList(), anySet())).thenReturn(List.of(
+        when(itemTaskFlowAssembler.assembleNodes(anyList(), anyList(), anySet(), anyMap())).thenReturn(List.of(
                 ItemTaskNodeResultBO.builder().id(5L).name("翻译").sort(1).parallelSort(1).build()));
 
         ItemTaskFlowResultBO flowVO = service.getItemTaskFlow(1L, 1L);
@@ -136,7 +138,7 @@ class ItemTaskFlowServiceTest {
                 .id(3L).itemId(1L).projectId(2L).name("漫画汉化流程").build());
         when(itemTaskNodeMapper.selectList(any())).thenReturn(List.of());
         when(itemService.hasSubmissionRecord(1L)).thenReturn(true);
-        when(itemTaskFlowAssembler.assembleNodes(anyList(), anyList(), anySet())).thenReturn(List.of());
+        when(itemTaskFlowAssembler.assembleNodes(anyList(), anyList(), anySet(), anyMap())).thenReturn(List.of());
 
         ItemTaskFlowResultBO flowVO = service.getItemTaskFlow(1L, 1L);
 

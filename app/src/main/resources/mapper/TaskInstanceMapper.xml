@@ -99,6 +99,7 @@
     <select id="selectPlazaProjectSummariesKeyset" resultType="online.longlian.app.pojo.bo.workflow.plaza.PlazaProjectSummaryBO">
         SELECT p.id AS projectId,
                p.title AS title,
+               p.type_id AS typeId,
                pt.name AS typeName,
                p.cover_file_id AS coverFileId,
                p.thumbnail_file_id AS thumbnailFileId,
@@ -131,7 +132,7 @@
             AND (p.updated_at &gt; #{afterUpdatedAt}
               OR (p.updated_at = #{afterUpdatedAt} AND p.id &gt; #{afterProjectId}))
         </if>
-        GROUP BY p.id, p.title, pt.name, p.cover_file_id, p.thumbnail_file_id, p.updated_at
+        GROUP BY p.id, p.title, p.type_id, pt.name, p.cover_file_id, p.thumbnail_file_id, p.updated_at
         ORDER BY p.updated_at ASC, p.id ASC
         LIMIT #{size}
     </select>
@@ -142,6 +143,7 @@
                ti.project_id AS projectId,
                ti.item_id AS itemId,
                ti.status AS status,
+               ti.revision AS revision,
                ti.created_at AS createdAt,
                n.name AS nodeName,
                n.id AS nodeId,
@@ -184,6 +186,7 @@
                p.title AS projectName,
                n.name AS nodeName,
                n.id AS nodeId,
+               n.base_task_id AS baseTaskId,
                n.sort AS stageSort,
                ti.revision AS revision,
                ti.claimed_at AS claimedAt

@@ -87,7 +87,14 @@ public class MyTaskService {
                 .thenComparing(MyTaskRowBO::getInstanceId);
         record Prepared(MyTaskRowBO row, MyTaskResultBO result) {
         }
-        Stream<Prepared> prepared = rows.stream()
+        Stream<MyTaskRowBO> filteredRows = rows.stream();
+        if (params.projectId() != null) {
+            filteredRows = filteredRows.filter(row -> params.projectId().equals(row.getProjectId()));
+        }
+        if (params.baseTaskId() != null) {
+            filteredRows = filteredRows.filter(row -> params.baseTaskId().equals(row.getBaseTaskId()));
+        }
+        Stream<Prepared> prepared = filteredRows
                 .map(row -> new Prepared(row, toResultBO(row,
                         nodesByItem.getOrDefault(row.getItemId(), Collections.emptyList()))));
         if (params.bucket() != null) {
@@ -106,10 +113,18 @@ public class MyTaskService {
         if (page.isEmpty()) {
             return new MyTaskKeysetResultBO(List.of(), null, null, false);
         }
+        List<MyTaskResultBO> submittableInPage = page.stream()
+                .map(Prepared::result)
+                .filter(result -> result.getWaitingStageName() == null)
+                .toList();
+        if (!submittableInPage.isEmpty()) {
+            markRejected(submittableInPage, params.userId());
+        }
         List<MyTaskKeysetItemBO> items = page.stream()
                 .map(entry -> new MyTaskKeysetItemBO(
                         entry.row().getInstanceId(),
                         entry.result().getNodeName(),
+                        entry.row().getBaseTaskId(),
                         entry.row().getItemId(),
                         entry.result().getItemTitle(),
                         entry.row().getProjectId(),
@@ -118,7 +133,16 @@ public class MyTaskService {
                         TaskInstanceStatus.CLAIMED,
                         entry.row().getRevision(),
                         entry.row().getClaimedAt(),
-                        entry.result().getWaitingStageName() != null ? MyTaskBucket.WAITING : MyTaskBucket.SUBMITTABLE))
+                        entry.result().getWaitingStageName() != null ? MyTaskBucket.WAITING : MyTaskBucket.SUBMITTABLE,
+                        entry.result().isRejected(),
+                        entry.result().getStageSort(),
+                        entry.result().getSlotIndex(),
+                        entry.result().getSlotTotal(),
+                        entry.result().getSerialStep(),
+                        entry.result().getWaitingStageName(),
+                        entry.result().getWaitingSlotIndex(),
+                        entry.result().getWaitingSlotTotal(),
+                        entry.result().getWaitingSerialStep()))
                 .toList();
         MyTaskRowBO last = page.get(page.size() - 1).row();
         return new MyTaskKeysetResultBO(items, last.getClaimedAt(), last.getInstanceId(), hasMore);

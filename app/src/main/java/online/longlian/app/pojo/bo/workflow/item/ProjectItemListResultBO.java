@@ -22,6 +22,12 @@ public class ProjectItemListResultBO {
 
     private ItemStatus status;
 
+    private Long sort;
+
+    private Long taskTemplateId;
+
+    private LocalDateTime completedAt;
+
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;

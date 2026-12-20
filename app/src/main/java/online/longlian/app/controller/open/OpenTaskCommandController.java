@@ -60,7 +60,7 @@ public class OpenTaskCommandController {
     }
 
     @Operation(summary = "放弃任务",
-            description = "须匹配当前 revision（expectedRevision）；接取人放弃规则同站内，"
+            description = "须匹配当前 revision（expectedRevision）；仅当前接取人本人或企划当前负责人本人可放弃（管理身份不放大权限），"
                     + "成功无业务数据，同幂等键重发不重复执行",
             parameters = @Parameter(name = "X-Idempotency-Key", in = ParameterIn.HEADER, required = true,
                     description = "调用方生成的幂等键（最长 64 字符），同键重发回放首次结果"))
@@ -82,7 +82,7 @@ public class OpenTaskCommandController {
     @Operation(summary = "提交任务",
             description = "values 键名必须来自 GET /open/v1/items/{itemId}/flow 对应节点的 submitFields[].key，未定义键会被拒绝；"
                     + "text/textarea/select 传字符串，number 传十进制数字字符串，file 传 {\"fileId\":\"<正整数字符串>\"}（由 POST /open/v1/files 上传 task_submit 获得）；"
-                    + "提交规则同站内，响应只含本次提交版本号，同幂等键重发回放首次结果、提交版本数不涨",
+                    + "可选 handoverNote 留给下一阶段执行人；提交规则同站内，响应只含本次提交版本号，同幂等键重发回放首次结果、提交版本数不涨",
             parameters = @Parameter(name = "X-Idempotency-Key", in = ParameterIn.HEADER, required = true,
                     description = "调用方生成的幂等键（最长 64 字符），同键重发回放首次结果"))
     @ApiResponse(responseCode = "200", description = "成功，Result.data 为提交版本号",
@@ -97,6 +97,6 @@ public class OpenTaskCommandController {
                 OpenIdempotencySupport.buildParams(request, IdempotencySource.OPEN_API, principal.keyId());
         return openWriteCommandService.execute(checkParams,
                 () -> openTaskCommandService.submitTask(
-                        instanceId, principal.userId(), principal.orgId(), dto.getValues()));
+                        instanceId, principal.userId(), principal.orgId(), dto.getValues(), dto.getHandoverNote()));
     }
 }

@@ -237,5 +237,9 @@ class MyTaskServiceTest {
                         org.assertj.core.groups.Tuple.tuple(21L, true),
                         org.assertj.core.groups.Tuple.tuple(22L, true),
                         org.assertj.core.groups.Tuple.tuple(23L, true));
+
+        var keyset = service.listMyTasksKeyset(new online.longlian.app.pojo.bo.workflow.mytask.MyTaskKeysetParamsBO(
+                7L, 9L, MyTaskBucket.SUBMITTABLE, 100L, 200L, null, null, 20));
+        assertThat(keyset.list()).isEmpty();
     }
 }

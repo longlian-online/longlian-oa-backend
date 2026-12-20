@@ -25,6 +25,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
@@ -74,8 +75,9 @@ public class ProjectAttachmentService {
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public void createProjectAttachment(ProjectAttachmentCreateParamsBO params) {
-        requireProjectCreator(params.getProjectId(), params.getUserId(), params.getOrgId());
+    public Long createProjectAttachment(ProjectAttachmentCreateParamsBO params) {
+        requireProjectCreator(params.getProjectId(), params.getUserId(), params.getOrgId(),
+                params.isAllowAdminOverride());
         resourceService.bindBizResource(ResourceBindParamsBO.builder()
                 .resourceId(params.getFileId())
                 .bizType(BIZ_TYPE)
@@ -84,18 +86,21 @@ public class ProjectAttachmentService {
                 .orgId(params.getOrgId())
                 .build());
         LocalDateTime now = LocalDateTime.now(clock);
-        projectAttachmentMapper.insert(ProjectAttachment.builder()
+        ProjectAttachment entity = ProjectAttachment.builder()
                 .projectId(params.getProjectId())
                 .fileId(params.getFileId())
                 .uploaderId(params.getUserId())
                 .createdAt(now)
                 .updatedAt(now)
-                .build());
+                .build();
+        projectAttachmentMapper.insert(entity);
+        return entity.getId();
     }
 
     @Transactional(rollbackFor = Exception.class)
     public void deleteProjectAttachment(ProjectAttachmentDeleteParamsBO params) {
-        requireProjectCreator(params.getProjectId(), params.getUserId(), params.getOrgId());
+        requireProjectCreator(params.getProjectId(), params.getUserId(), params.getOrgId(),
+                params.isAllowAdminOverride());
         ProjectAttachment attachment = requireAttachment(params.getProjectId(), params.getAttachmentId());
         projectAttachmentHandler.deleteAttachment(attachment);
     }
@@ -147,10 +152,11 @@ public class ProjectAttachmentService {
         return attachment;
     }
 
-    /** 附件属于企划编辑范围；加锁保证与企划删除互斥。负责人和本组织管理者可增删。 */
-    private void requireProjectCreator(Long projectId, Long userId, Long orgId) {
+    /** 附件属于企划编辑范围；加锁保证与企划删除互斥。负责人和（允许代管时）本组织管理者可增删。 */
+    private void requireProjectCreator(Long projectId, Long userId, Long orgId, boolean allowAdminOverride) {
         Long leaderId = projectService.lockEnabledProject(new ProjectAccessParamsBO(projectId, orgId)).effectiveLeaderId();
-        if (!leaderId.equals(userId) && !projectService.isPlanningManager(leaderId, userId, orgId)) {
+        if (!Objects.equals(leaderId, userId)
+                && !(allowAdminOverride && projectService.isPlanningManager(leaderId, userId, orgId))) {
             throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "仅企划负责人可编辑附件");
         }
     }

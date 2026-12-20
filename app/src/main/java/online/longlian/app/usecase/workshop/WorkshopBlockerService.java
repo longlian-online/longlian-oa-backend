@@ -51,7 +51,9 @@ public class WorkshopBlockerService {
             throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "仅具备企划代管权限的成员可查看全组织阻塞");
         }
 
-        Long typeId = workshopProjectHandler.resolveTypeId(params.getOrgId(), params.getProjectType());
+        Long typeId = params.getTypeId() != null
+                ? workshopProjectHandler.requireEnabledTypeId(params.getOrgId(), params.getTypeId())
+                : workshopProjectHandler.resolveTypeId(params.getOrgId(), params.getProjectType());
         Long leaderId = scope == WorkshopBlockerScope.MINE ? params.getUserId() : null;
 
         List<WorkshopBlockerNodeRowBO> rows = taskInstanceMapper.selectWorkshopBlockerNodeRows(

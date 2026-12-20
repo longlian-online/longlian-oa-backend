@@ -125,9 +125,11 @@ public class OpenTaskReadApiTest extends OpenApiFoundationApiTestSupport {
                 .body("data.nodes[0].revision", equalTo(1))
                 .body("data.nodes[0].submitFields[0].key", equalTo("note"))
                 .body("data.nodes[0].submitFields[0].required", equalTo(true));
-        // 冻结纪律：不含图标与站内编辑标记
+        // 不含前端 UI 图标，但返回 nodeId 与 removable 供开放面动态编排工作流
         org.assertj.core.api.Assertions.assertThat(response.body().asString())
-                .doesNotContain("icon").doesNotContain("removable");
+                .doesNotContain("icon")
+                .contains("\"nodeId\":\"42030\"")
+                .contains("\"removable\":true");
     }
 
     @Test

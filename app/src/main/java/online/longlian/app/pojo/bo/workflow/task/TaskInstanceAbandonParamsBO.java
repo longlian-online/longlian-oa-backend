@@ -14,4 +14,6 @@ public class TaskInstanceAbandonParamsBO {
     private Long userId;
     private Long orgId;
     private String expectedRevision;
+    @Builder.Default
+    private boolean allowAdminOverride = true;
 }
