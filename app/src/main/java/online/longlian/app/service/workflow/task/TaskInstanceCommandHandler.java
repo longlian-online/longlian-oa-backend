@@ -462,7 +462,7 @@ class TaskInstanceCommandHandler {
             throw new AppException(ResultCode.OPERATION_FAIL, "该任务不可放弃");
         }
         if (!userId.equals(instance.getAssigneeId()) && !projectCreator) {
-            throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "仅接取人或企划负责人可放弃任务");
+            throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "仅接取人、企划负责人或具备企划代管权限的成员可放弃任务");
         }
         requireNoCompletedLaterStage(instance);
         int updated = taskInstanceMapper.update(null,
@@ -486,7 +486,7 @@ class TaskInstanceCommandHandler {
             throw new AppException(ResultCode.OPERATION_FAIL, "该任务不可打回");
         }
         if (!projectCreator && !isNextStageExecutor(instance, userId)) {
-            throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "仅企划负责人或下一阶段执行人可打回该任务");
+            throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "仅企划负责人、具备企划代管权限的成员或下一阶段执行人可打回该任务");
         }
         requireNoCompletedLaterStage(instance);
         List<TaskSubmission> currentSubmissions = taskSubmissionMapper.selectList(

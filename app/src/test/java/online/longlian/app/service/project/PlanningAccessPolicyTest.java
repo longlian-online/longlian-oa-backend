@@ -45,6 +45,15 @@ class PlanningAccessPolicyTest {
     }
 
     @Test
+    void hasPlanningOverride_delegatesToOrgRbacService() {
+        when(orgRbacService.hasPermission(1L, 20L, OrgPermission.PLANNING_OVERRIDE)).thenReturn(true);
+        when(orgRbacService.hasPermission(1L, 30L, OrgPermission.PLANNING_OVERRIDE)).thenReturn(false);
+
+        assertThat(policy.hasPlanningOverride(1L, 20L)).isTrue();
+        assertThat(policy.hasPlanningOverride(1L, 30L)).isFalse();
+    }
+
+    @Test
     void isManager_orgAdminReturnsTrueAndRegularMemberReturnsFalse() {
         when(orgRbacService.hasPermission(1L, 20L, OrgPermission.PLANNING_OVERRIDE)).thenReturn(true);
         when(orgRbacService.hasPermission(1L, 30L, OrgPermission.PLANNING_OVERRIDE)).thenReturn(false);

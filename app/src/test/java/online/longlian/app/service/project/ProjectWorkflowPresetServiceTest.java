@@ -115,7 +115,7 @@ class ProjectWorkflowPresetServiceTest {
         ProjectWorkflowPresetResultBO result = service.getPreset(ProjectWorkflowPresetQueryParamsBO.builder()
                 .projectId(10L).orgId(1L).viewerUserId(100L).allowAdminOverride(true).build());
 
-        verify(planningAccessPolicy).requireManager(100L, 100L, 1L, "仅企划负责人可查看默认分工");
+        verify(planningAccessPolicy).requireManager(100L, 100L, 1L, "仅企划负责人或具备企划代管权限的成员可查看默认分工");
         assertThat(result.getDefaultTaskTemplateId()).isEqualTo(50L);
         assertThat(result.getDefaultTaskTemplateName()).isEqualTo("常规流程");
         assertThat(result.isTemplateUsable()).isTrue();
@@ -190,7 +190,7 @@ class ProjectWorkflowPresetServiceTest {
                 .build());
 
         LocalDateTime now = LocalDateTime.now(clock);
-        verify(planningAccessPolicy).requireManager(100L, 100L, 1L, "仅企划负责人可编辑默认分工");
+        verify(planningAccessPolicy).requireManager(100L, 100L, 1L, "仅企划负责人或具备企划代管权限的成员可编辑默认分工");
         verify(baseTaskService).lockBaseTasks(1L, List.of(20L, 21L));
         verify(organizationMembershipService).requireAssignableMember(301L, 1L);
         verify(taskTemplateService).requireAssignablePresetTemplate(50L, 1L, 100L, 40L);

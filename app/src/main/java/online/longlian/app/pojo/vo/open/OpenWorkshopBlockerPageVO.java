@@ -15,8 +15,11 @@ import java.util.List;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Schema(description = "开放接口工坊阻塞追踪响应（固定仅含当前密钥用户负责的企划）")
+@Schema(description = "开放接口工坊阻塞追踪响应")
 public class OpenWorkshopBlockerPageVO {
+
+    @Schema(description = "当前密钥用户是否有权切换至全组织视角（scope=ORG）")
+    private boolean canViewOrg;
 
     @Schema(description = "阻塞项目四类汇总计数")
     private SummaryVO summary;
@@ -72,6 +75,9 @@ public class OpenWorkshopBlockerPageVO {
 
         @Schema(description = "当前企划负责人昵称")
         private String leaderNickname;
+
+        @Schema(description = "该企划是否由当前密钥用户担任负责人")
+        private boolean mine;
 
         @Schema(description = "该企划内最长阻塞小时数")
         private long maxStaleHours;

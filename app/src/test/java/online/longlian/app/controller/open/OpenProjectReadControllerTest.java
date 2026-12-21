@@ -5,6 +5,7 @@ import online.longlian.app.pojo.bo.project.ProjectAttachmentDownloadResultBO;
 import online.longlian.app.pojo.bo.project.ProjectAttachmentResultBO;
 import online.longlian.app.pojo.bo.project.ProjectDetailResultBO;
 import online.longlian.app.pojo.bo.project.ProjectTypeInfoResultBO;
+import online.longlian.app.pojo.bo.project.ProjectWorkflowPresetQueryParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectWorkflowPresetResultBO;
 import online.longlian.app.pojo.bo.project.ProjectWorkflowPresetResultBO.TaskAssigneeResultBO;
 import online.longlian.app.pojo.dto.open.OpenProjectItemListDTO;
@@ -24,6 +25,7 @@ import online.longlian.common.enumeration.ProjectStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -32,6 +34,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -80,7 +83,7 @@ class OpenProjectReadControllerTest {
                 .id(50L).title("企划").alias("P").coverUrl("https://c").thumbnailUrl("https://t")
                 .typeId(3L).typeName("漫画").status(ProjectStatus.IN_PROGRESS).description("简介")
                 .creatorId(11L).creatorNickname("甲").leaderId(12L).leaderNickname("乙")
-                .isCreator(true).isLeader(false).inWorkshop(true).hasItems(true)
+                .isCreator(true).isLeader(false).canManage(true).inWorkshop(true).hasItems(true)
                 .progressPercent(60).claimedTaskCount(1).pendingTaskCount(2)
                 .metadata("{\"tags\":[{\"key\":\"连载\",\"color\":\"blue\"}],\"fields\":[{\"name\":\"原作\",\"value\":\"作者\"}]}")
                 .createdAt(now).updatedAt(now).build());
@@ -89,6 +92,7 @@ class OpenProjectReadControllerTest {
         assertThat(detail.getId()).isEqualTo(50L);
         assertThat(detail.isCreator()).isTrue();
         assertThat(detail.isLeader()).isFalse();
+        assertThat(detail.isCanManage()).isTrue();
         assertThat(detail.isInWorkshop()).isTrue();
         assertThat(detail.isHasItems()).isTrue();
         assertThat(detail.getTypeName()).isEqualTo("漫画");
@@ -136,6 +140,10 @@ class OpenProjectReadControllerTest {
                 .build());
 
         OpenProjectWorkflowPresetVO usable = controller.getProjectWorkflowPreset(principal, 50L);
+        ArgumentCaptor<ProjectWorkflowPresetQueryParamsBO> queryCaptor =
+                ArgumentCaptor.forClass(ProjectWorkflowPresetQueryParamsBO.class);
+        verify(projectWorkflowPresetService).getPreset(queryCaptor.capture());
+        assertThat(queryCaptor.getValue().isAllowAdminOverride()).isTrue();
         assertThat(usable.getDefaultTaskTemplateId()).isEqualTo(200L);
         assertThat(usable.getDefaultTaskTemplateName()).isEqualTo("标准流程");
         assertThat(usable.getAssignees()).hasSize(1);

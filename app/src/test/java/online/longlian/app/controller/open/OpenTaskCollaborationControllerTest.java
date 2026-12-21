@@ -69,7 +69,7 @@ class OpenTaskCollaborationControllerTest {
     }
 
     @Test
-    void handoverNotesRejectResetAssignProxySubmitAndDrafts_delegateWithStrictLeader() {
+    void handoverNotesRejectResetAssignProxySubmitAndDrafts_delegateWithPlanningOverride() {
         LocalDateTime now = LocalDateTime.of(2026, 5, 1, 12, 0);
         when(taskInstanceService.listPreviousStageHandoverNotes(any())).thenReturn(List.of(
                 new TaskHandoverNoteResultBO("499", "翻译",
@@ -89,7 +89,7 @@ class OpenTaskCollaborationControllerTest {
         ArgumentCaptor<TaskInstanceRejectParamsBO> rejectCaptor =
                 ArgumentCaptor.forClass(TaskInstanceRejectParamsBO.class);
         verify(taskInstanceService).rejectTask(rejectCaptor.capture());
-        assertThat(rejectCaptor.getValue().isAllowAdminOverride()).isFalse();
+        assertThat(rejectCaptor.getValue().isAllowAdminOverride()).isTrue();
         assertThat(rejectCaptor.getValue().getReviewComment()).isEqualTo("漏译第2页");
 
         assertThat(controller.resetTask(req(), principal, 500L, null)).isNull();
@@ -106,7 +106,7 @@ class OpenTaskCollaborationControllerTest {
         ArgumentCaptor<TaskInstanceAssignParamsBO> assignCaptor =
                 ArgumentCaptor.forClass(TaskInstanceAssignParamsBO.class);
         verify(taskInstanceService).assignTask(assignCaptor.capture());
-        assertThat(assignCaptor.getValue().isAllowAdminOverride()).isFalse();
+        assertThat(assignCaptor.getValue().isAllowAdminOverride()).isTrue();
 
         when(taskInstanceReadSupport.requireLatestSubmissionVersionNoForUpdate(500L)).thenReturn(1, 2);
         OpenTaskProxySubmitDTO proxyDto = new OpenTaskProxySubmitDTO();
@@ -120,7 +120,7 @@ class OpenTaskCollaborationControllerTest {
         ArgumentCaptor<TaskInstanceProxySubmitParamsBO> proxyCaptor =
                 ArgumentCaptor.forClass(TaskInstanceProxySubmitParamsBO.class);
         verify(taskInstanceService).proxySubmitTask(proxyCaptor.capture());
-        assertThat(proxyCaptor.getValue().isAllowAdminOverride()).isFalse();
+        assertThat(proxyCaptor.getValue().isAllowAdminOverride()).isTrue();
 
         when(taskInstanceService.getTaskDraft(any())).thenReturn(
                 new TaskDraftValuesResultBO(Map.of("k", "draft"), "草稿备注"));

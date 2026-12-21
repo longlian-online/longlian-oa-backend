@@ -72,9 +72,9 @@ public class OpenProjectReadApiTest extends OpenApiFoundationApiTestSupport {
         insertType(40001L, "漫画", 1);
         long coverFileId = insertAttachmentResource(40010L, 0L);
         jdbcTemplate.update(
-                "INSERT INTO `project` (id, org_id, type_id, title, alias, description, cover_file_id, status, resource_status, creator_id, created_at, updated_at) "
-                        + "VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, ?, NOW(), '2026-01-02 08:00:00')",
-                41000L, ORG_ID, 40001L, "开放企划", "别名", "简介", coverFileId, USER_ID);
+                "INSERT INTO `project` (id, org_id, type_id, title, alias, description, cover_file_id, status, resource_status, creator_id, leader_id, created_at, updated_at) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, NOW(), '2026-01-02 08:00:00')",
+                41000L, ORG_ID, 40001L, "开放企划", "别名", "简介", coverFileId, USER_ID, USER_ID);
 
         given().header("X-Api-Key", key).get("/open/v1/projects/41000").then()
                 .statusCode(200)
@@ -87,12 +87,14 @@ public class OpenProjectReadApiTest extends OpenApiFoundationApiTestSupport {
                 .body("data.coverUrl", notNullValue())
                 .body("data.thumbnailUrl", nullValue())
                 .body("data.creator", equalTo(true))
+                .body("data.leader", equalTo(true))
+                .body("data.canManage", equalTo(true))
                 .body("data.updatedAt", notNullValue());
 
-        // 详情返回进度统计与结构化标签/自定义字段，但不暴露站内权限放大标记 canManage
+        // 详情返回进度统计、管理权标识 canManage 与结构化标签/自定义字段
         String body = given().header("X-Api-Key", key).get("/open/v1/projects/41000").body().asString();
         org.assertj.core.api.Assertions.assertThat(body)
-                .doesNotContain("canManage")
+                .contains("\"canManage\":true")
                 .contains("\"inWorkshop\"")
                 .contains("\"progressPercent\"")
                 .contains("\"tags\"")

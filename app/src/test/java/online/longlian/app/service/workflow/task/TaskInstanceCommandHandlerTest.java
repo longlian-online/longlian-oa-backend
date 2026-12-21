@@ -156,7 +156,7 @@ class TaskInstanceCommandHandlerTest {
 
         assertThatThrownBy(() -> handler.abandon(instance, 10L, false, "0"))
                 .isInstanceOf(AppException.class)
-                .hasMessageContaining("仅接取人或企划负责人可放弃任务");
+                .hasMessageContaining("仅接取人、企划负责人或具备企划代管权限的成员可放弃任务");
     }
 
     @Test
@@ -375,7 +375,7 @@ class TaskInstanceCommandHandlerTest {
 
         assertThatThrownBy(() -> handler.reject(instance, 10L, false, "0", "bad"))
                 .isInstanceOf(AppException.class)
-                .hasMessageContaining("仅企划负责人或下一阶段执行人可打回该任务");
+                .hasMessageContaining("仅企划负责人、具备企划代管权限的成员或下一阶段执行人可打回该任务");
     }
 
     @Test
@@ -397,7 +397,7 @@ class TaskInstanceCommandHandlerTest {
 
         assertThatThrownBy(() -> handler.reject(instance, 20L, false, "0", "bad"))
                 .isInstanceOf(AppException.class)
-                .hasMessageContaining("仅企划负责人或下一阶段执行人可打回该任务");
+                .hasMessageContaining("仅企划负责人、具备企划代管权限的成员或下一阶段执行人可打回该任务");
     }
 
     @Test
@@ -456,7 +456,7 @@ class TaskInstanceCommandHandlerTest {
 
         assertThatThrownBy(() -> handler.reject(instance, 20L, false, "0", "bad"))
                 .isInstanceOf(AppException.class)
-                .hasMessageContaining("仅企划负责人或下一阶段执行人可打回该任务");
+                .hasMessageContaining("仅企划负责人、具备企划代管权限的成员或下一阶段执行人可打回该任务");
     }
 
     // ---- #223 claimed_at：接取写入、放弃清空、打回/重置不动 ----

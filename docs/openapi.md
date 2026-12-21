@@ -21,12 +21,14 @@
 - 用户与组织上下文完全由服务端根据密钥散列解析并封装为 `OpenApiPrincipal`；`OrganizationScopeInterceptor` 对非 `UserDetailImpl` 自动短路，忽略任何外部传入的 `X-Org-Id`。
 - 跨组织资源与物理不存在（或已软删除、所属企划已停用）的资源统一返回 `ResultCode.DATA_NOT_EXIT (6)`，不向外部泄露其他组织或资源的存在性。
 
-### 3. 最小权限原则：不放大管理员身份（`allowAdminOverride = false`）
+### 3. 权限边界：排除后台管理面，按 RBAC 实时继承「企划代管」
 
 - **排除后台与账户自管理面**：组织管理端（`/orgadmin/**`，含成员启停、角色权限、预制字段/标签/企划类型/流程模板管理、删除审批、组织协作概况）、系统管理端（`/admin/**`）、站点导航（`/app/sites`）以及登录会话与 OpenAPI 密钥自身的创建/吊销接口，一律不进入 `/open/v1/**`。
-- **禁止继承「企划代管」特权**：OpenAPI 密钥属于长期静态凭证，为收敛密钥泄露爆炸半径，密钥调用时**不加载**持有人在站内的组织管理员角色或 `org:planning-override`（企划代管）权限。底层领域服务统一通过 `allowAdminOverride = false` 收口：
-  - 所有企划级与项目级管理操作（编辑企划、删除或申请删除企划、转移负责人、读写工作流预设、增删企划附件、创建/改名/删除/申请删除/完结/重排项目、在线编辑项目任务流、指派任务、代理提交、非执行人本人撤销接取、非紧邻下一阶段执行人打回任务）**严格校验 `project.leaderId == principal.userId()`**；
-  - 工坊阻塞巡检（`GET /open/v1/workshop/blockers`）在开放面固定锁定为 `WorkshopBlockerScope.MINE`（仅查询密钥持有人当前负责的企划），不暴露全组织范围参数。
+- **支持「企划代管」实时继承（`allowAdminOverride = true`）**：企划协作权限与站内保持一致，通过 `PlanningAccessPolicy` 实时校验密钥持有人在当前组织是否具备 `OrgPermission.PLANNING_OVERRIDE`（`org:planning-override`，含 `ORG_OWNER`），不缓存角色快照，授权与收回实时生效；仅拥有其他管理权限而无 `org:planning-override` 的管理员仍无权代管：
+  - 所有企划级与项目级管理操作（编辑企划、删除或申请删除企划、转移负责人、读写工作流预设、增删企划附件、创建/改名/删除/申请删除/完结/重排项目、在线编辑项目任务流、指派任务、代理提交、非执行人本人撤销接取、非紧邻下一阶段执行人打回任务）允许**企划当前负责人（`project.leaderId == principal.userId()`）或具备 `org:planning-override` 权限的成员**调用；
+  - 工坊阻塞巡检（`GET /open/v1/workshop/blockers`）默认使用 `scope = MINE`（仅查询本人负责的企划，兼容老客户端），具备 `org:planning-override` 权限时可显式传 `scope = ORG` 巡检全组织阻塞，响应返回 `canViewOrg` 与 `mine`；
+  - 权限感知字段：`GET /open/v1/me` 返回 `hasPlanningOverride`，`GET /open/v1/projects`、`GET /open/v1/workshop/projects` 与 `GET /open/v1/projects/{projectId}` 返回 `canManage`；
+  - **执行人本人边界不变**：任务正式提交（`/submit`）、重置（`/reset`）、草稿读写与转正式提交（`/draft`）仍严格仅限当前接取人本人。
 
 ### 4. 组织协作标准化：仅暴露与接受组织通用流程模板
 
@@ -77,7 +79,7 @@ sequenceDiagram
             else 幂等冲突 (同 key 但 method/path/bodyHash 不一致，或唯一索引并发冲突)
                 Idem-->>Client: HTTP 200 + Result(code=13, OPEN_IDEMPOTENCY_CONFLICT)
             else 首次执行
-                Idem->>Domain: 执行领域写操作 (allowAdminOverride = false)
+                Idem->>Domain: 执行领域写操作 (allowAdminOverride = true，按 RBAC 校验企划代管)
                 Domain-->>Idem: 业务返回 VO
                 Idem->>Idem: 同事务写入 idempotency_record 快照
                 Idem-->>Ctrl: 业务返回 VO
@@ -123,7 +125,7 @@ longlian:
 | **域 C：项目与任务流编排** | `OpenProjectItemLifecycleController`<br>`OpenProjectItemService`<br>`OpenItemFlowController`<br>`OpenItemFlowCommandController`<br>`usecase/deletion/DeletionTargetRenamedListener` | 项目列表、新建项目并初始化任务流、修改项目标题（同事务同步待审核删除申请 `target_title`）、删除/删除申请、标记完成、项目顺序查询与乐观并发重排、项目任务流查询与在线编辑 |
 | **域 D：任务发现与协作** | `OpenTaskReadController` / `OpenTaskQueryService`<br>`OpenTaskCommandController` / `OpenTaskCommandService`<br>`OpenTaskCollaborationController`<br>`OpenMyTaskController` / `OpenMyTaskService`<br>`OpenMySubmissionController` / `OpenMySubmissionService`<br>`OpenTaskPlazaController` / `OpenTaskPlazaService` | 任务大厅与任务类型筛选、我的待办（含被打回信号）、我的提交历史、任务详情/历史版本/上一阶段交接备注、接取/放弃/指派/提交/代理提交/重置/打回、草稿读取/保存/转正式提交、任务附件读取链接签发 |
 | **域 E：文件直传与分块** | `OpenFileController` / `OpenFileService` | 单文件预签名上传（`task_submit`/`project_attachment`/`cover`/`thumbnail`）及复用 `MultipartUploadService` 的大文件分块上传 `init`/`part-urls`/`complete`/`abort` |
-| **域 F：工坊巡检与通知** | `OpenWorkshopController`<br>`OpenNotificationController` | 个人工坊企划游标查询、本人负责企划阻塞巡检（固定 `MINE` 范围）、站内通知未读探测/游标列表/单条与全量标记已读 |
+| **域 F：工坊巡检与通知** | `OpenWorkshopController`<br>`OpenNotificationController` | 个人工坊企划游标查询、工坊阻塞巡检（默认 `MINE`，具备企划代管权限可切 `ORG`）、站内通知未读探测/游标列表/单条与全量标记已读 |
 
 ---
 
@@ -145,7 +147,7 @@ longlian:
 | `0` | `SUCCESS` | 请求执行成功（或幂等键命中首次成功快照回放） |
 | `1` | `UNAUTHORIZED` | `X-Api-Key` 缺失、格式无效、已吊销、密码已重置或成员/组织已被停用 |
 | `2` | `PARAM_ERROR` | DTO 校验不通过、写请求缺 `X-Idempotency-Key`、游标非法、缺失企划必填自定义字段或传入了个人流程模板 |
-| `3` | `UNAUTHORIZED_OPERATION` | 非企划当前负责人调用负责人管理写接口、非当前接取人操作草稿/提交，或误带 `Authorization: Bearer` 头 |
+| `3` | `UNAUTHORIZED_OPERATION` | 非企划负责人且无企划代管权限调用管理接口、无企划代管权限传 `scope=ORG`、非当前接取人操作草稿/提交，或误带 `Authorization: Bearer` 头 |
 | `4` | `NOT_FOUND` | 请求路径不存在 |
 | `5` | `OPERATION_FAIL` | 状态机或乐观并发冲突（如重复接取、前置阶段未完成、`expectedRevision` 或 `expectedItemIds` 失配、直接删除非空企划/有提交记录项目） |
 | `6` | `DATA_NOT_EXIT` | 目标资源不存在、已删除或不属于当前密钥所在组织 |
@@ -172,7 +174,7 @@ longlian:
 
 | # | 方法与路径 | Controller | 权限边界 | 请求入参 | 响应 VO | 核心说明 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | `GET /open/v1/me` | `OpenMeController` | 组织成员 | 无 | `OpenMeVO` | 返回当前密钥绑定的 `userId`、`username`、`nickname`、`orgId`、`orgName`、`keyId`、`keyName` |
+| 1 | `GET /open/v1/me` | `OpenMeController` | 组织成员 | 无 | `OpenMeVO` | 返回当前密钥绑定的 `userId`、`username`、`nickname`、`orgId`、`orgName`、`keyId`、`keyName` 与 `hasPlanningOverride` |
 | 2 | `GET /open/v1/members` | `OpenDirectoryController` | 组织成员 | 无 | `List<OpenMemberOptionVO>` | 返回当前组织全部启用成员（不含邮箱与头像链接） |
 | 3 | `GET /open/v1/projects/types` | `OpenProjectReadController` | 组织成员 | 无 | `List<OpenProjectTypeVO>` | 返回启用企划类型及关联的 `customFields`（`presetFieldId`、`name`、`required`） |
 | 4 | `GET /open/v1/preset-fields` | `OpenDirectoryController` | 组织成员 | 无 | `List<OpenPresetFieldVO>` | 返回组织预设自定义字段字典 |
@@ -190,22 +192,22 @@ longlian:
 
 | # | 方法与路径 | Controller | 权限边界 | 请求入参 / DTO | 响应 VO | 核心说明 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 9 | `GET /open/v1/projects` | `OpenProjectReadController` | 组织成员 | `OpenProjectListDTO` | `OpenPageVO<OpenProjectVO>` | `(updated_at, id)` 游标分页；支持 `keyword`、`status`、`typeId`、`onlyLeader`、`inWorkshop`、`updatedSince` |
+| 9 | `GET /open/v1/projects` | `OpenProjectReadController` | 组织成员 | `OpenProjectListDTO` | `OpenPageVO<OpenProjectVO>` | `(updated_at, id)` 游标分页；支持 `keyword`、`status`、`typeId`、`onlyLeader`、`inWorkshop`、`updatedSince`，含 `canManage` |
 | 10 | `POST /open/v1/projects` | `OpenProjectController` | 组织成员（幂等） | `OpenProjectCreateDTO` | `OpenResourceCreatedVO` | 新建企划，创建人自动成为 `leaderId` 并加入工坊，校验类型必填自定义字段 |
-| 11 | `GET /open/v1/projects/{projectId}` | `OpenProjectReadController` | 组织成员 | 路径 `projectId` | `OpenProjectDetailVO` | 返回企划详情、结构化 `tags`/`customFields`、`leaderId`、`leader` 标识、`hasItems`、`inWorkshop` 及封面/缩略图只读链接 |
-| 12 | `PUT /open/v1/projects/{projectId}` | `OpenProjectLifecycleController` | **当前 `leaderId`**（幂等） | `OpenProjectUpdateDTO` | `void` | 全量编辑企划；标题变更同事务发布 `DeletionTargetRenamedEvent` 同步待审核删除申请标题快照 |
-| 13 | `PATCH /open/v1/projects/{projectId}` | `OpenProjectLifecycleController` | **当前 `leaderId`**（幂等） | `OpenProjectPatchDTO` | `void` | 局部合并编辑企划；严禁未传字段被默认值覆盖 |
-| 14 | `DELETE /open/v1/projects/{projectId}` | `OpenProjectLifecycleController` | **当前 `leaderId`**（幂等） | 路径 `projectId` | `void` | 直接软删除无项目的空企划；存在项目时拒绝 |
-| 15 | `POST /open/v1/projects/{projectId}/deletion-requests` | `OpenProjectLifecycleController` | **当前 `leaderId`**（幂等） | `OpenDeletionReasonDTO` | `void` | 为已有项目的企划提交删除审核申请 |
-| 16 | `PUT /open/v1/projects/{projectId}/leader` | `OpenProjectLifecycleController` | **当前 `leaderId`**（幂等） | `OpenProjectTransferLeaderDTO` | `void` | 转移负责人给本组织启用成员，自动加入工坊并发送通知 |
+| 11 | `GET /open/v1/projects/{projectId}` | `OpenProjectReadController` | 组织成员 | 路径 `projectId` | `OpenProjectDetailVO` | 返回企划详情、结构化 `tags`/`customFields`、`leaderId`、`leader` 与 `canManage` 标识、`hasItems`、`inWorkshop` 及封面/缩略图只读链接 |
+| 12 | `PUT /open/v1/projects/{projectId}` | `OpenProjectLifecycleController` | **负责人或企划代管**（幂等） | `OpenProjectUpdateDTO` | `void` | 全量编辑企划；标题变更同事务发布 `DeletionTargetRenamedEvent` 同步待审核删除申请标题快照 |
+| 13 | `PATCH /open/v1/projects/{projectId}` | `OpenProjectLifecycleController` | **负责人或企划代管**（幂等） | `OpenProjectPatchDTO` | `void` | 局部合并编辑企划；严禁未传字段被默认值覆盖 |
+| 14 | `DELETE /open/v1/projects/{projectId}` | `OpenProjectLifecycleController` | **负责人或企划代管**（幂等） | 路径 `projectId` | `void` | 直接软删除无项目的空企划；存在项目时拒绝 |
+| 15 | `POST /open/v1/projects/{projectId}/deletion-requests` | `OpenProjectLifecycleController` | **负责人或企划代管**（幂等） | `OpenDeletionReasonDTO` | `void` | 为已有项目的企划提交删除审核申请 |
+| 16 | `PUT /open/v1/projects/{projectId}/leader` | `OpenProjectLifecycleController` | **负责人或企划代管**（幂等） | `OpenProjectTransferLeaderDTO` | `void` | 转移负责人给本组织启用成员，自动加入工坊并发送通知 |
 | 17 | `POST /open/v1/projects/{projectId}/workshop` | `OpenProjectLifecycleController` | 组织成员（幂等） | 路径 `projectId` | `void` | 将企划加入个人工坊（已加入时幂等成功） |
 | 18 | `DELETE /open/v1/projects/{projectId}/workshop` | `OpenProjectLifecycleController` | 组织成员（幂等） | 路径 `projectId` | `void` | 将企划移出个人工坊（企划当前负责人不可退出） |
 | 19 | `GET /open/v1/projects/{projectId}/members` | `OpenProjectReadController` | 组织成员 | `cursor`, `limit` | `OpenPageVO<OpenProjectMemberVO>` | 按 `userId` 键集游标分页，返回成员有效完成任务数与最近提交时间 |
-| 20 | `GET /open/v1/projects/{projectId}/workflow-preset` | `OpenProjectCommandController` | **当前 `leaderId`** | 路径 `projectId` | `OpenProjectWorkflowPresetVO` | 读取工作流预设；停用项或非组织通用模板按未设置过滤 |
-| 21 | `PUT /open/v1/projects/{projectId}/workflow-preset` | `OpenProjectCommandController` | **当前 `leaderId`**（幂等） | `OpenProjectWorkflowPresetUpdateDTO` | `OpenProjectWorkflowPresetVO` | 全量更新企划默认组织通用模板与按 `baseTaskId` 的默认执行人 |
+| 20 | `GET /open/v1/projects/{projectId}/workflow-preset` | `OpenProjectReadController` | **负责人或企划代管** | 路径 `projectId` | `OpenProjectWorkflowPresetVO` | 读取工作流预设；停用项或非组织通用模板按未设置过滤 |
+| 21 | `PUT /open/v1/projects/{projectId}/workflow-preset` | `OpenProjectCommandController` | **负责人或企划代管**（幂等） | `OpenProjectWorkflowPresetUpdateDTO` | `OpenProjectWorkflowPresetVO` | 全量更新企划默认组织通用模板与按 `baseTaskId` 的默认执行人 |
 | 22 | `GET /open/v1/projects/{projectId}/attachments` | `OpenProjectReadController` | 组织成员 | 路径 `projectId` | `List<OpenProjectAttachmentVO>` | 查询企划参考附件列表（不含直出下载链接） |
-| 23 | `POST /open/v1/projects/{projectId}/attachments` | `OpenProjectLifecycleController` | **当前 `leaderId`**（幂等） | `OpenProjectAttachmentCreateDTO` | `OpenResourceCreatedVO` | 挂载已上传的 `project_attachment` 文件为企划附件（单企划上限 20 个） |
-| 24 | `DELETE /open/v1/projects/{projectId}/attachments/{attachmentId}` | `OpenProjectLifecycleController` | **当前 `leaderId`**（幂等） | 路径 `projectId`, `attachmentId` | `void` | 软删除指定企划附件 |
+| 23 | `POST /open/v1/projects/{projectId}/attachments` | `OpenProjectLifecycleController` | **负责人或企划代管**（幂等） | `OpenProjectAttachmentCreateDTO` | `OpenResourceCreatedVO` | 挂载已上传的 `project_attachment` 文件为企划附件（单企划上限 20 个） |
+| 24 | `DELETE /open/v1/projects/{projectId}/attachments/{attachmentId}` | `OpenProjectLifecycleController` | **负责人或企划代管**（幂等） | 路径 `projectId`, `attachmentId` | `void` | 软删除指定企划附件 |
 | 25 | `GET /open/v1/projects/{projectId}/attachments/{fileId}/read-url` | `OpenProjectReadController` | 组织成员 | 路径 `projectId`, `fileId` | `OpenReadUrlVO` | 按次签发企划附件短期只读下载链接 |
 
 ### 3. 域 C：项目与任务流编排（10 个）
@@ -213,15 +215,15 @@ longlian:
 | # | 方法与路径 | Controller | 权限边界 | 请求入参 / DTO | 响应 VO | 核心说明 |
 | --- | --- | --- | --- | --- | --- | --- |
 | 26 | `GET /open/v1/projects/{projectId}/items` | `OpenProjectReadController` | 组织成员 | `OpenProjectItemListDTO` | `OpenPageVO<OpenProjectItemVO>` | 游标分页查询项目；支持 `keyword`、`status`、`updatedSince`，含 `sort`、`progressPercent`、`currentNodeName`、`hasSubmissionRecord`、`completedAt` |
-| 27 | `POST /open/v1/projects/{projectId}/items` | `OpenProjectCommandController` | **当前 `leaderId`**（幂等） | `OpenProjectItemCreateDTO` | `OpenProjectItemCreatedVO` | 新建项目并生成任务流（仅接受组织通用模板或 `"0"` 自定义节点，显式传 `assigneeId` 不隐式回填预设） |
-| 28 | `PUT /open/v1/projects/{projectId}/items/{itemId}` | `OpenProjectItemLifecycleController` | **当前 `leaderId`**（幂等） | `OpenProjectItemUpdateDTO` | `void` | 修改项目标题（1～100 字），同事务同步 `PENDING` 删除申请 `target_title` |
-| 29 | `DELETE /open/v1/projects/{projectId}/items/{itemId}` | `OpenProjectItemLifecycleController` | **当前 `leaderId`**（幂等） | 路径 `projectId`, `itemId` | `void` | 直接软删除无任何历史提交记录的项目 |
-| 30 | `POST /open/v1/projects/{projectId}/items/{itemId}/deletion-requests` | `OpenProjectItemLifecycleController` | **当前 `leaderId`**（幂等） | `OpenDeletionReasonDTO` | `void` | 为存在历史提交记录的项目提交删除审核申请 |
-| 31 | `POST /open/v1/projects/{projectId}/items/{itemId}/complete` | `OpenProjectItemLifecycleController` | **当前 `leaderId`**（幂等） | 路径 `projectId`, `itemId` | `void` | 所有任务节点均 `COMPLETED` 后将项目标记为已完成（重复调用幂等保持原 `completedAt`） |
-| 32 | `GET /open/v1/projects/{projectId}/items/order` | `OpenProjectItemLifecycleController` | **当前 `leaderId`** | 路径 `projectId` | `List<OpenProjectItemOrderEntryVO>` | 查询企划下全部项目当前手动排序序列 |
-| 33 | `PUT /open/v1/projects/{projectId}/items/order` | `OpenProjectItemLifecycleController` | **当前 `leaderId`**（幂等） | `OpenProjectItemReorderDTO` | `void` | 校验 `expectedItemIds` 基线一致性后重排项目顺序 |
+| 27 | `POST /open/v1/projects/{projectId}/items` | `OpenProjectCommandController` | **负责人或企划代管**（幂等） | `OpenProjectItemCreateDTO` | `OpenProjectItemCreatedVO` | 新建项目并生成任务流（仅接受组织通用模板或 `"0"` 自定义节点，显式传 `assigneeId` 不隐式回填预设） |
+| 28 | `PUT /open/v1/projects/{projectId}/items/{itemId}` | `OpenProjectItemLifecycleController` | **负责人或企划代管**（幂等） | `OpenProjectItemUpdateDTO` | `void` | 修改项目标题（1～100 字），同事务同步 `PENDING` 删除申请 `target_title` |
+| 29 | `DELETE /open/v1/projects/{projectId}/items/{itemId}` | `OpenProjectItemLifecycleController` | **负责人或企划代管**（幂等） | 路径 `projectId`, `itemId` | `void` | 直接软删除无任何历史提交记录的项目 |
+| 30 | `POST /open/v1/projects/{projectId}/items/{itemId}/deletion-requests` | `OpenProjectItemLifecycleController` | **负责人或企划代管**（幂等） | `OpenDeletionReasonDTO` | `void` | 为存在历史提交记录的项目提交删除审核申请 |
+| 31 | `POST /open/v1/projects/{projectId}/items/{itemId}/complete` | `OpenProjectItemLifecycleController` | **负责人或企划代管**（幂等） | 路径 `projectId`, `itemId` | `void` | 所有任务节点均 `COMPLETED` 后将项目标记为已完成（重复调用幂等保持原 `completedAt`） |
+| 32 | `GET /open/v1/projects/{projectId}/items/order` | `OpenProjectItemLifecycleController` | **负责人或企划代管** | 路径 `projectId` | `List<OpenProjectItemOrderEntryVO>` | 查询企划下全部项目当前手动排序序列 |
+| 33 | `PUT /open/v1/projects/{projectId}/items/order` | `OpenProjectItemLifecycleController` | **负责人或企划代管**（幂等） | `OpenProjectItemReorderDTO` | `void` | 校验 `expectedItemIds` 基线一致性后重排项目顺序 |
 | 34 | `GET /open/v1/items/{itemId}/flow` | `OpenItemFlowController` | 组织成员 | 路径 `itemId` | `OpenItemFlowVO` | 查询项目完整任务流、项目状态、`hasSubmissionRecord`、各节点 `submitFields` 快照与 `revision` |
-| 35 | `PUT /open/v1/items/{itemId}/flow` | `OpenItemFlowCommandController` | **当前 `leaderId`**（幂等） | `OpenItemFlowUpdateDTO` | `void` | 在线增删改排项目任务流节点（既有节点与待删节点校验 `revision`；已完成节点锁死保护历史产物） |
+| 35 | `PUT /open/v1/items/{itemId}/flow` | `OpenItemFlowCommandController` | **负责人或企划代管**（幂等） | `OpenItemFlowUpdateDTO` | `void` | 在线增删改排项目任务流节点（既有节点与待删节点校验 `revision`；已完成节点锁死保护历史产物） |
 
 ### 4. 域 D：任务发现、执行与上下游协作（17 个）
 
@@ -234,12 +236,12 @@ longlian:
 | 40 | `GET /open/v1/tasks/{instanceId}/submissions` | `OpenTaskReadController` | 组织成员 | 路径 `instanceId` | `List<OpenSubmissionVersionVO>` | 按版本号倒序返回全部提交记录（含版本 `status`、`reviewComment`、`reviewedAt`、`reviewer`、`handoverNote`） |
 | 41 | `GET /open/v1/tasks/{instanceId}/handover-notes` | `OpenTaskCollaborationController` | **当前接取人** 或 **当前 `leaderId`** | 路径 `instanceId` | `List<OpenTaskHandoverNoteVO>` | 查询紧邻上一阶段各已完成并行槽位留给本阶段的交接备注 |
 | 42 | `POST /open/v1/tasks/{instanceId}/claim` | `OpenTaskCommandController` | 组织成员（幂等） | 路径 `instanceId` | `OpenTaskClaimVO` | 接取 `PENDING` 任务；未在工坊时自动加入并返回 `autoJoinedProject` |
-| 43 | `POST /open/v1/tasks/{instanceId}/abandon` | `OpenTaskCommandController` | **当前接取人** 或 **当前 `leaderId`**（幂等） | `OpenTaskAbandonDTO` | `void` | 放弃任务或由当前负责人强制撤销指派，校验 `expectedRevision` |
-| 44 | `POST /open/v1/tasks/{instanceId}/assign` | `OpenTaskCollaborationController` | **当前 `leaderId`**（幂等） | `OpenTaskAssignDTO` | `OpenTaskClaimVO` | 将 `PENDING` 任务指派给本组织启用成员，校验 `expectedRevision` |
+| 43 | `POST /open/v1/tasks/{instanceId}/abandon` | `OpenTaskCommandController` | **当前接取人 / 负责人 / 企划代管**（幂等） | `OpenTaskAbandonDTO` | `void` | 放弃任务或由负责人/代管人强制撤销指派，校验 `expectedRevision` |
+| 44 | `POST /open/v1/tasks/{instanceId}/assign` | `OpenTaskCollaborationController` | **负责人或企划代管**（幂等） | `OpenTaskAssignDTO` | `OpenTaskClaimVO` | 将 `PENDING` 任务指派给本组织启用成员，校验 `expectedRevision` |
 | 45 | `POST /open/v1/tasks/{instanceId}/submit` | `OpenTaskCommandController` | **当前接取人**（幂等） | `OpenTaskSubmitDTO` | `OpenTaskSubmitVO` | 正式提交已解锁任务（校验 `values`，可选携带 `handoverNote`，返回新 `versionNo`） |
-| 46 | `POST /open/v1/tasks/{instanceId}/proxy-submit` | `OpenTaskCollaborationController` | **当前 `leaderId`**（幂等） | `OpenTaskProxySubmitDTO` | `OpenTaskSubmitVO` | 当前负责人代理组织启用成员提交已解锁任务（支持可选补录时间 `submittedAt`） |
+| 46 | `POST /open/v1/tasks/{instanceId}/proxy-submit` | `OpenTaskCollaborationController` | **负责人或企划代管**（幂等） | `OpenTaskProxySubmitDTO` | `OpenTaskSubmitVO` | 负责人或代管人代理组织启用成员提交已解锁任务（支持可选补录时间 `submittedAt`） |
 | 47 | `POST /open/v1/tasks/{instanceId}/reset` | `OpenTaskCollaborationController` | **原执行人本人**（幂等） | 路径 `instanceId` | `void` | 在下游阶段无已完成节点时主动撤回本人已完成提交（项目若已完成则自动重开） |
-| 48 | `POST /open/v1/tasks/{instanceId}/reject` | `OpenTaskCollaborationController` | **紧邻下一阶段已接取执行人** 或 **当前 `leaderId`**（幂等） | `OpenTaskRejectDTO` | `void` | 校验 `expectedRevision` 并附必填 `reviewComment` 打回已完成任务，触发站内与邮件通知 |
+| 48 | `POST /open/v1/tasks/{instanceId}/reject` | `OpenTaskCollaborationController` | **紧邻下一阶段执行人 / 负责人 / 企划代管**（幂等） | `OpenTaskRejectDTO` | `void` | 校验 `expectedRevision` 并附必填 `reviewComment` 打回已完成任务，触发站内与邮件通知 |
 | 49 | `GET /open/v1/tasks/{instanceId}/draft` | `OpenTaskCollaborationController` | **当前接取人** | 路径 `instanceId` | `OpenTaskDraftVO` | 读取本人暂存草稿字段与交接备注草稿 |
 | 50 | `PUT /open/v1/tasks/{instanceId}/draft` | `OpenTaskCollaborationController` | **当前接取人**（幂等） | `OpenTaskSubmitDTO` | `void` | 保存或更新已解锁任务暂存草稿（允许未填完必填项） |
 | 51 | `POST /open/v1/tasks/{instanceId}/draft/submit` | `OpenTaskCollaborationController` | **当前接取人**（幂等） | 路径 `instanceId` | `OpenTaskSubmitVO` | 将已保存草稿按正式提交规则校验并转为正式版本 |
@@ -261,8 +263,8 @@ longlian:
 
 | # | 方法与路径 | Controller | 权限边界 | 请求入参 / DTO | 响应 VO | 核心说明 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 58 | `GET /open/v1/workshop/projects` | `OpenWorkshopController` | 组织成员 | `OpenWorkshopProjectListDTO` | `OpenPageVO<OpenProjectVO>` | 游标查询个人工坊企划；支持 `keyword`、`typeId`、`onlyMine`、`updatedSince`，含结构化 `tags` 与 `customFields` |
-| 59 | `GET /open/v1/workshop/blockers` | `OpenWorkshopController` | 组织成员（固定 `MINE` 范围） | `OpenWorkshopBlockerListDTO` | `OpenWorkshopBlockerPageVO` | 分页巡检本人当前负责企划中的阻塞项目、卡点槽位与统计摘要；支持 `blockerType`、`minStaleDays`、`onlyRejected`、`typeId`、`assigneeUserId`、`keyword`、`sortBy` |
+| 58 | `GET /open/v1/workshop/projects` | `OpenWorkshopController` | 组织成员 | `OpenWorkshopProjectListDTO` | `OpenPageVO<OpenProjectVO>` | 游标查询个人工坊企划；支持 `keyword`、`typeId`、`onlyLeader`、`updatedSince`，含结构化 `tags`、`customFields` 与 `canManage` |
+| 59 | `GET /open/v1/workshop/blockers` | `OpenWorkshopController` | 组织成员（`scope=ORG` 需企划代管） | `OpenWorkshopBlockerListDTO` | `OpenWorkshopBlockerPageVO` | 分页巡检阻塞项目、卡点槽位与统计摘要；支持 `scope`（默认 `MINE`，具备企划代管权限可切 `ORG`）、`blockerType`、`minStaleDays`、`onlyRejected`、`typeId`、`assigneeId`、`keyword`、`sortBy`，返回 `canViewOrg` 与 `mine` |
 | 60 | `GET /open/v1/notifications/status` | `OpenNotificationController` | 组织成员 | 无 | `OpenNotificationStatusVO` | 轻量探测当前组织下是否存在未读站内通知（`hasUnread`） |
 | 61 | `GET /open/v1/notifications` | `OpenNotificationController` | 组织成员 | `OpenNotificationListDTO` | `OpenNotificationPageVO` | `(created_at, id)` 游标查询站内通知列表（支持 `unreadOnly`），附带总未读数 `unreadCount` |
 | 62 | `PUT /open/v1/notifications/{id}/read` | `OpenNotificationController` | **通知接收人本人**（幂等） | 路径 `id` | `OpenNotificationReadVO` | 标记单条通知已读，返回 `{id, readAt}` |
@@ -284,5 +286,5 @@ longlian:
 1. **命名规范**：所有 `@Tag`、`@Operation`、`@Schema` 描述及错误提示对外统一使用「**白箱**」，严禁出现「龙联 OA」字样（`OpenApiExportApiTest` 会全文扫描导出规范做强断言）。
 2. **契约隔离与兼容**：新增入参/出参统一放在 `pojo/dto/open/` 与 `pojo/vo/open/`；已有 `Open*VO` 字段只增不删、不改类型，新增 ID 字段一律标注 `@JsonLongIdString` + `@Schema(type = "string")`。
 3. **写操作幂等接线**：所有写接口（`POST`、`PUT`、`PATCH`、`DELETE`）必须通过 `OpenIdempotencySupport.buildParams(request, principal)` + `openWriteCommandService.execute(...)` 包裹，并在 Swagger 上通过 `@Parameter` 声明必传请求头 `X-Idempotency-Key`。
-4. **权限与模板收口**：调用涉及企划/项目/任务管理的底层方法时，必须显式传入 `allowAdminOverride = false`；流程模板仅允许使用当前组织的组织通用模板。
-5. **双层测试覆盖**：同时补齐 `controller/open/` 单元测试（校验参数裁剪、`allowAdminOverride = false` 传递、边界分支）与 `app/src/test/java/online/longlian/app/api/open/` 下的端到端 API 集成测试（覆盖组织隔离、非当前负责人越权拒绝、幂等重放与冲突、OpenAPI Schema 导出兼容性）。
+4. **权限与模板收口**：调用涉及企划/项目/任务管理的底层方法时，统一传入 `allowAdminOverride = true`（走 `PlanningAccessPolicy` 校验负责人或 `org:planning-override`）；不得暴露组织管理后台（`/orgadmin/**`）能力；流程模板仅允许使用当前组织的组织通用模板。
+5. **双层测试覆盖**：同时补齐 `controller/open/` 单元测试（校验参数裁剪、`allowAdminOverride = true` 传递、边界分支）与 `app/src/test/java/online/longlian/app/api/open/` 下的端到端 API 集成测试（覆盖组织隔离、企划代管权限矩阵与实时回收、幂等重放与冲突、OpenAPI Schema 导出兼容性）。

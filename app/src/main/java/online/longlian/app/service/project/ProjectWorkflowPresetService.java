@@ -47,7 +47,8 @@ public class ProjectWorkflowPresetService {
 
     public ProjectWorkflowPresetResultBO getPreset(ProjectWorkflowPresetQueryParamsBO params) {
         Project project = planningAccessPolicy.requireVisibleProject(params.getProjectId(), params.getOrgId());
-        requirePresetAccess(project, params.getViewerUserId(), params.isAllowAdminOverride(), "仅企划负责人可查看默认分工");
+        requirePresetAccess(project, params.getViewerUserId(), params.isAllowAdminOverride(),
+                "仅企划负责人或具备企划代管权限的成员可查看默认分工");
 
         TaskTemplatePresetSummaryResultBO template = taskTemplateService.findEnabledPresetTemplate(
                 project.getDefaultTaskTemplateId(), params.getOrgId(), params.getViewerUserId());
@@ -66,7 +67,8 @@ public class ProjectWorkflowPresetService {
     @Transactional(rollbackFor = Exception.class)
     public void updatePreset(ProjectWorkflowPresetUpdateParamsBO params) {
         Project project = planningAccessPolicy.lockEnabledProject(params.getProjectId(), params.getOrgId());
-        requirePresetAccess(project, params.getOperatorId(), params.isAllowAdminOverride(), "仅企划负责人可编辑默认分工");
+        requirePresetAccess(project, params.getOperatorId(), params.isAllowAdminOverride(),
+                "仅企划负责人或具备企划代管权限的成员可编辑默认分工");
 
         List<TaskAssigneeParamsBO> items = params.getAssignees() == null ? List.of() : params.getAssignees();
         LinkedHashSet<Long> baseTaskIds = new LinkedHashSet<>();

@@ -387,7 +387,7 @@ public class ProjectService {
     public void updateProject(ProjectUpdateParamsBO params) {
         Project project = getVisibleProject(params.getProjectId(), params.getOrgId());
         requirePlanningManager(project.getLeaderId(), params.getUserId(), params.getOrgId(),
-                params.isAllowAdminOverride(), "仅企划负责人可编辑企划");
+                params.isAllowAdminOverride(), "仅企划负责人或具备企划代管权限的成员可编辑企划");
         applyProjectMutation(project, params.getOrgId(), params.getUserId(),
                 params.getTitle(), params.getAlias(), params.getMetadata(), params.getDescription(),
                 params.getTypeId(), params.getCoverFileId(), params.getThumbnailFileId(), params.getStatus());
@@ -397,7 +397,7 @@ public class ProjectService {
     public void patchProject(ProjectPatchParamsBO params) {
         Project project = getVisibleProject(params.getProjectId(), params.getOrgId());
         requirePlanningManager(project.getLeaderId(), params.getUserId(), params.getOrgId(),
-                params.isAllowAdminOverride(), "仅企划负责人可编辑企划");
+                params.isAllowAdminOverride(), "仅企划负责人或具备企划代管权限的成员可编辑企划");
         String nextTitle = params.getTitle() != null ? params.getTitle() : project.getTitle();
         String nextAlias = params.getAlias() != null ? params.getAlias() : project.getAlias();
         String nextDescription = params.getDescription() != null ? params.getDescription() : project.getDescription();
@@ -490,7 +490,7 @@ public class ProjectService {
     public void deleteProject(ProjectDeleteParamsBO params) {
         Project project = getVisibleProject(params.getProjectId(), params.getOrgId());
         requirePlanningManager(project.getLeaderId(), params.getUserId(), params.getOrgId(),
-                params.isAllowAdminOverride(), "仅企划负责人可删除企划");
+                params.isAllowAdminOverride(), "仅企划负责人或具备企划代管权限的成员可删除企划");
         if (itemMapper.selectCount(new LambdaQueryWrapper<Item>()
                 .eq(Item::getProjectId, params.getProjectId())) > 0) {
             throw new AppException(ResultCode.PARAM_ERROR, "企划已存在项目，请提交删除申请");
@@ -505,7 +505,8 @@ public class ProjectService {
 
     public String requireCreatorProjectTitle(Long projectId, Long userId, Long orgId, boolean allowAdminOverride) {
         Project project = getVisibleProject(projectId, orgId);
-        requirePlanningManager(project.getLeaderId(), userId, orgId, allowAdminOverride, "仅企划负责人可删除企划");
+        requirePlanningManager(project.getLeaderId(), userId, orgId, allowAdminOverride,
+                "仅企划负责人或具备企划代管权限的成员可删除企划");
         return project.getTitle();
     }
 
@@ -514,7 +515,7 @@ public class ProjectService {
         Project project = planningAccessPolicy.lockManagedProject(
                 params.getProjectId(), params.getOperatorId(), params.getOrgId(),
                 params.isAllowAdminOverride(),
-                params.isAllowAdminOverride() ? "仅企划负责人或组织管理员可转移企划负责人" : "仅企划负责人可转移企划负责人");
+                params.isAllowAdminOverride() ? "仅企划负责人或具备企划代管权限的成员可转移企划负责人" : "仅企划负责人可转移企划负责人");
         if (Objects.equals(project.getLeaderId(), params.getNewLeaderId())) {
             throw new AppException(ResultCode.PARAM_ERROR, "该成员已是当前企划负责人");
         }

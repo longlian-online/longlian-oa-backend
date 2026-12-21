@@ -157,7 +157,7 @@ public class ProjectAttachmentService {
         Long leaderId = projectService.lockEnabledProject(new ProjectAccessParamsBO(projectId, orgId)).effectiveLeaderId();
         if (!Objects.equals(leaderId, userId)
                 && !(allowAdminOverride && projectService.isPlanningManager(leaderId, userId, orgId))) {
-            throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "仅企划负责人可编辑附件");
+            throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "仅企划负责人或具备企划代管权限的成员可编辑附件");
         }
     }
 }

@@ -150,14 +150,23 @@ class OpenEnrichedAndLifecycleApiTest extends BaseApiTest {
         createProj.then().body("code", equalTo(ResultCode.SUCCESS.getCode()));
         String projectId = createProj.jsonPath().getString("data.id");
 
-        // 组织所有者尝试 PATCH 非本人负责企划，严格按未授权拒绝（allowAdminOverride = false）
-        given().header("X-Api-Key", ownerKey)
+        // 普通成员（无企划代管权限）尝试 PATCH 非本人负责企划，仍按未授权拒绝
+        given().header("X-Api-Key", workerKey)
                 .header("X-Idempotency-Key", UUID.randomUUID().toString())
                 .contentType(ContentType.JSON)
                 .body(Map.of("description", "越权修改"))
                 .patch("/open/v1/projects/" + projectId)
                 .then()
                 .body("code", equalTo(ResultCode.UNAUTHORIZED_OPERATION.getCode()));
+
+        // 组织所有者具备企划代管权限，可 PATCH 非本人负责企划
+        given().header("X-Api-Key", ownerKey)
+                .header("X-Idempotency-Key", UUID.randomUUID().toString())
+                .contentType(ContentType.JSON)
+                .body(Map.of("description", "所有者代管简介"))
+                .patch("/open/v1/projects/" + projectId)
+                .then()
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
 
         // PATCH 仅改简介与自定义字段，原 tags 与 alias 必须完整保留
         given().header("X-Api-Key", leaderKey)
@@ -175,7 +184,8 @@ class OpenEnrichedAndLifecycleApiTest extends BaseApiTest {
                 .body("data.description", equalTo("局部更新后简介"))
                 .body("data.tags[0].key", equalTo("连载"))
                 .body("data.customFields[0].value", equalTo("作者乙"))
-                .body("data.leader", equalTo(true));
+                .body("data.leader", equalTo(true))
+                .body("data.canManage", equalTo(true));
 
         // PUT 全量覆盖编辑企划
         given().header("X-Api-Key", leaderKey)
@@ -247,12 +257,37 @@ class OpenEnrichedAndLifecycleApiTest extends BaseApiTest {
                 .then()
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()));
 
-        // 工坊阻塞追踪应能看到阶段1已接取未提交
+        // 工坊阻塞追踪：负责人默认 MINE 可看到阶段1阻塞；所有者默认 MINE 看不到，切 ORG 可看到全组织阻塞且 mine=false
         given().header("X-Api-Key", leaderKey)
                 .get("/open/v1/workshop/blockers")
                 .then()
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()))
-                .body("data.summary.claimedStaleItemCount", equalTo(1));
+                .body("data.canViewOrg", equalTo(false))
+                .body("data.summary.claimedStaleItemCount", equalTo(1))
+                .body("data.list[0].mine", equalTo(true));
+
+        given().header("X-Api-Key", ownerKey)
+                .get("/open/v1/workshop/blockers")
+                .then()
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.canViewOrg", equalTo(true))
+                .body("data.total", equalTo(0));
+
+        given().header("X-Api-Key", ownerKey)
+                .queryParam("scope", "ORG")
+                .get("/open/v1/workshop/blockers")
+                .then()
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.canViewOrg", equalTo(true))
+                .body("data.total", equalTo(1))
+                .body("data.summary.claimedStaleItemCount", equalTo(1))
+                .body("data.list[0].mine", equalTo(false));
+
+        given().header("X-Api-Key", workerKey)
+                .queryParam("scope", "ORG")
+                .get("/open/v1/workshop/blockers")
+                .then()
+                .body("code", equalTo(ResultCode.UNAUTHORIZED_OPERATION.getCode()));
 
         // worker 保存草稿 → 读取草稿 → 提交草稿
         given().header("X-Api-Key", workerKey)

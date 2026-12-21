@@ -69,7 +69,7 @@ class OpenProjectLifecycleControllerTest {
     }
 
     @Test
-    void updateAndPatchProject_enforcesStrictLeaderAndValidatesEmptyOrBlankPatch() {
+    void updateAndPatchProject_allowsPlanningOverrideAndValidatesEmptyOrBlankPatch() {
         OpenProjectUpdateDTO updateDto = new OpenProjectUpdateDTO();
         updateDto.setTitle(" 新企划 ");
         updateDto.setAlias(" P1 ");
@@ -81,7 +81,7 @@ class OpenProjectLifecycleControllerTest {
 
         ArgumentCaptor<ProjectUpdateParamsBO> updateCaptor = ArgumentCaptor.forClass(ProjectUpdateParamsBO.class);
         verify(projectService).updateProject(updateCaptor.capture());
-        assertThat(updateCaptor.getValue().isAllowAdminOverride()).isFalse();
+        assertThat(updateCaptor.getValue().isAllowAdminOverride()).isTrue();
         assertThat(updateCaptor.getValue().getTitle()).isEqualTo("新企划");
         assertThat(updateCaptor.getValue().getMetadata()).contains("\"tags\"").contains("\"fields\"");
 
@@ -109,7 +109,7 @@ class OpenProjectLifecycleControllerTest {
 
         ArgumentCaptor<ProjectPatchParamsBO> patchCaptor = ArgumentCaptor.forClass(ProjectPatchParamsBO.class);
         verify(projectService).patchProject(patchCaptor.capture());
-        assertThat(patchCaptor.getValue().isAllowAdminOverride()).isFalse();
+        assertThat(patchCaptor.getValue().isAllowAdminOverride()).isTrue();
         assertThat(patchCaptor.getValue().getTitle()).isEqualTo("局部改名");
         assertThat(patchCaptor.getValue().getAlias()).isNull();
         assertThat(patchCaptor.getValue().getTags()).isEmpty();
@@ -117,24 +117,24 @@ class OpenProjectLifecycleControllerTest {
     }
 
     @Test
-    void transferDeleteAttachmentsAndWorkshop_delegateWithStrictLeader() {
+    void transferDeleteAttachmentsAndWorkshop_delegateWithPlanningOverride() {
         OpenProjectTransferLeaderDTO leaderDto = new OpenProjectTransferLeaderDTO();
         leaderDto.setLeaderId(88L);
         assertThat(controller.transferLeader(req(), principal, 100L, leaderDto)).isNull();
         ArgumentCaptor<ProjectTransferLeaderParamsBO> leaderCaptor =
                 ArgumentCaptor.forClass(ProjectTransferLeaderParamsBO.class);
         verify(projectService).transferLeader(leaderCaptor.capture());
-        assertThat(leaderCaptor.getValue().isAllowAdminOverride()).isFalse();
+        assertThat(leaderCaptor.getValue().isAllowAdminOverride()).isTrue();
 
         assertThat(controller.deleteProject(req(), principal, 100L)).isNull();
         ArgumentCaptor<ProjectDeleteParamsBO> delCaptor = ArgumentCaptor.forClass(ProjectDeleteParamsBO.class);
         verify(projectService).deleteProject(delCaptor.capture());
-        assertThat(delCaptor.getValue().isAllowAdminOverride()).isFalse();
+        assertThat(delCaptor.getValue().isAllowAdminOverride()).isTrue();
 
         OpenDeletionReasonDTO reasonDto = new OpenDeletionReasonDTO();
         reasonDto.setReason("停刊");
         assertThat(controller.createProjectDeletionRequest(req(), principal, 100L, reasonDto)).isNull();
-        verify(deletionRequestService).createProjectRequest(100L, 10L, 20L, "停刊", false);
+        verify(deletionRequestService).createProjectRequest(100L, 10L, 20L, "停刊", true);
 
         when(projectAttachmentService.createProjectAttachment(any())).thenReturn(555L);
         OpenProjectAttachmentCreateDTO attDto = new OpenProjectAttachmentCreateDTO();
@@ -145,13 +145,13 @@ class OpenProjectLifecycleControllerTest {
         ArgumentCaptor<ProjectAttachmentCreateParamsBO> attCreateCaptor =
                 ArgumentCaptor.forClass(ProjectAttachmentCreateParamsBO.class);
         verify(projectAttachmentService).createProjectAttachment(attCreateCaptor.capture());
-        assertThat(attCreateCaptor.getValue().isAllowAdminOverride()).isFalse();
+        assertThat(attCreateCaptor.getValue().isAllowAdminOverride()).isTrue();
 
         assertThat(controller.deleteProjectAttachment(req(), principal, 100L, 555L)).isNull();
         ArgumentCaptor<ProjectAttachmentDeleteParamsBO> attDelCaptor =
                 ArgumentCaptor.forClass(ProjectAttachmentDeleteParamsBO.class);
         verify(projectAttachmentService).deleteProjectAttachment(attDelCaptor.capture());
-        assertThat(attDelCaptor.getValue().isAllowAdminOverride()).isFalse();
+        assertThat(attDelCaptor.getValue().isAllowAdminOverride()).isTrue();
 
         assertThat(controller.addToWorkshop(req(), principal, 100L)).isNull();
         assertThat(controller.removeFromWorkshop(req(), principal, 100L)).isNull();

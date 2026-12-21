@@ -24,7 +24,7 @@ public class OpenMeController {
     private final OpenMeService openMeService;
 
     @Operation(summary = "查询当前密钥身份信息",
-            description = "返回当前 X-Api-Key 绑定的用户、组织与密钥基本信息，可用于连通性校验")
+            description = "返回当前 X-Api-Key 绑定的用户、组织、密钥基本信息以及是否具备企划代管权限（hasPlanningOverride），可用于连通性与权限自检")
     @GetMapping
     public OpenMeVO getMe(@AuthenticationPrincipal OpenApiPrincipal principal) {
         return openMeService.getMe(principal);

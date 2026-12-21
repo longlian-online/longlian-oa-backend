@@ -299,7 +299,7 @@ class TaskInstanceServiceTest {
 
         assertThatThrownBy(() -> service.assignTask(params))
                 .isInstanceOf(AppException.class)
-                .hasMessageContaining("仅企划负责人可分配任务");
+                .hasMessageContaining("仅企划负责人或具备企划代管权限的成员可分配任务");
         verify(taskInstanceCommandHandler, never()).assign(any(), anyLong(), any());
         verifyNoInteractions(inboxNotificationService);
     }
@@ -866,7 +866,7 @@ class TaskInstanceServiceTest {
 
         assertThatThrownBy(() -> service.proxySubmitTask(proxyParams(1L, 20L)))
                 .isInstanceOf(AppException.class)
-                .hasMessageContaining("仅企划负责人可代提交");
+                .hasMessageContaining("仅企划负责人或具备企划代管权限的成员可代提交");
         verify(taskInstanceCommandHandler, never()).proxySubmit(any(), any(), any(), any(), any(), any(), any(), any());
         verify(projectService, never()).addToWorkshop(any());
     }

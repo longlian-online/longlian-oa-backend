@@ -28,10 +28,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 开放面个人工坊查询：阻塞追踪（严格固定为当前密钥用户担任负责人的企划）与个人工坊企划列表。
+ * 开放面个人工坊查询：阻塞追踪（默认查询当前密钥用户担任负责人的企划，具备企划代管权限时可切换全组织视角）与个人工坊企划列表。
  */
 @RequiredArgsConstructor
-@Tag(name = "开放接口-个人工坊", description = "密钥认证的个人工坊企划列表与负责企划阻塞追踪")
+@Tag(name = "开放接口-个人工坊", description = "密钥认证的个人工坊企划列表与阻塞追踪")
 @SecurityRequirement(name = "XApiKey")
 @RequestMapping("/open/v1/workshop")
 @RestController
@@ -40,9 +40,9 @@ public class OpenWorkshopController {
     private final WorkshopBlockerService workshopBlockerService;
     private final OpenProjectService openProjectService;
 
-    @Operation(summary = "查询我负责企划的工坊阻塞追踪",
-            description = "范围固定为当前密钥用户担任负责人的启用企划（管理身份不放大为全组织视角）；"
-                    + "按企划分组返回进行中项目的当前阶段阻塞点（无人接取、已接取未提交、待标记完成）及四项汇总")
+    @Operation(summary = "查询工坊阻塞追踪",
+            description = "按企划分组返回进行中项目的当前阶段阻塞点（无人接取、已接取未提交、待标记完成）及四项汇总；"
+                    + "默认查询当前密钥用户担任负责人的启用企划（scope=MINE），具备企划代管权限的成员可传 scope=ORG 巡检全组织阻塞")
     @GetMapping("/blockers")
     public OpenWorkshopBlockerPageVO listWorkshopBlockers(
             @AuthenticationPrincipal OpenApiPrincipal principal,
@@ -51,7 +51,7 @@ public class OpenWorkshopController {
                 WorkshopBlockerListParamsBO.builder()
                         .userId(principal.userId())
                         .orgId(principal.orgId())
-                        .scope(WorkshopBlockerScope.MINE)
+                        .scope(dto.getScope() == null ? WorkshopBlockerScope.MINE : dto.getScope())
                         .blockerType(dto.getBlockerType() == null ? WorkshopBlockerType.ALL : dto.getBlockerType())
                         .minStaleDays(dto.getMinStaleDays() == null ? 0 : dto.getMinStaleDays())
                         .onlyRejected(Boolean.TRUE.equals(dto.getOnlyRejected()))
@@ -70,6 +70,7 @@ public class OpenWorkshopController {
                 result.summary().claimedStaleItemCount(),
                 result.summary().readyToCompleteItemCount());
         return OpenWorkshopBlockerPageVO.builder()
+                .canViewOrg(result.canViewOrg())
                 .summary(summary)
                 .total(result.total())
                 .list(result.list().stream().map(this::toProjectVO).toList())
@@ -102,6 +103,7 @@ public class OpenWorkshopController {
                 .thumbnailUrl(bo.thumbnailUrl())
                 .leaderId(bo.leaderId())
                 .leaderNickname(bo.leaderNickname())
+                .mine(bo.mine())
                 .maxStaleHours(bo.maxStaleHours())
                 .maxStaleDays(bo.maxStaleDays())
                 .items(bo.items().stream().map(this::toItemVO).toList())

@@ -79,7 +79,7 @@ class ItemTaskFlowEditorTest {
     @Test
     void rejectsNonCreatorWithoutPlanningManagerAccess() {
         accessibleProject(9L);
-        expectFailure(params(List.of(), null), ResultCode.UNAUTHORIZED_OPERATION, "仅企划负责人可编辑项目工作流");
+        expectFailure(params(List.of(), null), ResultCode.UNAUTHORIZED_OPERATION, "仅企划负责人或具备企划代管权限的成员可编辑项目工作流");
         verify(projectService).isPlanningManager(9L, 3L, 2L);
         verifyNoInteractions(flowMapper, nodeMapper, instanceMapper);
     }

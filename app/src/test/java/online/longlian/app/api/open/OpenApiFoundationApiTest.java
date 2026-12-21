@@ -214,7 +214,8 @@ public class OpenApiFoundationApiTest extends BaseApiTest {
                 .body("data.orgId", equalTo(Long.toString(ORG_ID)))
                 .body("data.orgName", notNullValue())
                 .body("data.keyId", notNullValue())
-                .body("data.keyName", equalTo("自省密钥"));
+                .body("data.keyName", equalTo("自省密钥"))
+                .body("data.hasPlanningOverride", equalTo(false));
     }
 
     @Test

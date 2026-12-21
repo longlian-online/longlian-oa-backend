@@ -56,7 +56,7 @@ public class OpenProjectReadController {
     private final OpenProjectMemberService openProjectMemberService;
     private final OpenProjectItemService openProjectItemService;
 
-    @Operation(summary = "企划详情", description = "返回企划完整信息、负责人、进度统计及结构化标签与自定义字段")
+    @Operation(summary = "企划详情", description = "返回企划完整信息、负责人、管理权标识（canManage）、进度统计及结构化标签与自定义字段")
     @GetMapping("/{projectId}")
     public OpenProjectDetailVO getProjectDetail(
             @AuthenticationPrincipal OpenApiPrincipal principal,
@@ -79,6 +79,7 @@ public class OpenProjectReadController {
         vo.setLeaderNickname(bo.getLeaderNickname());
         vo.setCreator(Boolean.TRUE.equals(bo.getIsCreator()));
         vo.setLeader(Boolean.TRUE.equals(bo.getIsLeader()));
+        vo.setCanManage(Boolean.TRUE.equals(bo.getCanManage()));
         vo.setInWorkshop(Boolean.TRUE.equals(bo.getInWorkshop()));
         vo.setHasItems(Boolean.TRUE.equals(bo.getHasItems()));
         vo.setProgressPercent(bo.getProgressPercent());
@@ -159,7 +160,7 @@ public class OpenProjectReadController {
     }
 
     @Operation(summary = "企划默认流程与固定分工",
-            description = "仅企划负责人本人可查询（密钥持有者的管理身份不放大权限）；仅暴露启用中的组织通用模板，非组织通用模板、停用原子任务或组员按未设置过滤返回")
+            description = "企划当前负责人或具备企划代管权限的成员可查询；仅暴露启用中的组织通用模板，非组织通用模板、停用原子任务或组员按未设置过滤返回")
     @GetMapping("/{projectId}/workflow-preset")
     public OpenProjectWorkflowPresetVO getProjectWorkflowPreset(
             @AuthenticationPrincipal OpenApiPrincipal principal,
@@ -169,7 +170,7 @@ public class OpenProjectReadController {
                         .projectId(projectId)
                         .orgId(principal.orgId())
                         .viewerUserId(principal.userId())
-                        .allowAdminOverride(false)
+                        .allowAdminOverride(true)
                         .build());
         Long usableTemplateId = bo.isTemplateUsable() ? bo.getDefaultTaskTemplateId() : null;
         String usableTemplateName = bo.isTemplateUsable() ? bo.getDefaultTaskTemplateName() : null;

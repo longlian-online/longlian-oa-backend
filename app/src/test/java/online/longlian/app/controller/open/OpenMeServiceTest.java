@@ -10,6 +10,7 @@ import online.longlian.app.pojo.entity.OpenApiKey;
 import online.longlian.app.pojo.entity.Organization;
 import online.longlian.app.pojo.entity.User;
 import online.longlian.app.pojo.vo.open.OpenMeVO;
+import online.longlian.app.service.project.PlanningAccessPolicy;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -29,16 +30,18 @@ class OpenMeServiceTest {
     private OrganizationMapper organizationMapper;
     @Mock
     private OpenApiKeyMapper openApiKeyMapper;
+    @Mock
+    private PlanningAccessPolicy planningAccessPolicy;
 
     private OpenMeService openMeService;
 
     @BeforeEach
     void setUp() {
-        openMeService = new OpenMeService(userMapper, organizationMapper, openApiKeyMapper);
+        openMeService = new OpenMeService(userMapper, organizationMapper, openApiKeyMapper, planningAccessPolicy);
     }
 
     @Test
-    void shouldReturnPrincipalIdentity() {
+    void shouldReturnPrincipalIdentityWithPlanningOverrideFlag() {
         User user = new User();
         user.setId(10L);
         user.setUsername("alice");
@@ -51,6 +54,7 @@ class OpenMeServiceTest {
         when(userMapper.selectById(10L)).thenReturn(user);
         when(organizationMapper.selectById(20L)).thenReturn(org);
         when(openApiKeyMapper.selectById(30L)).thenReturn(key);
+        when(planningAccessPolicy.hasPlanningOverride(20L, 10L)).thenReturn(true);
 
         OpenMeVO vo = openMeService.getMe(new OpenApiPrincipal(30L, 10L, 20L));
 
@@ -61,6 +65,10 @@ class OpenMeServiceTest {
         assertThat(vo.getOrgName()).isEqualTo("白箱汉化组");
         assertThat(vo.getKeyId()).isEqualTo(30L);
         assertThat(vo.getKeyName()).isEqualTo("自动化脚本");
+        assertThat(vo.isHasPlanningOverride()).isTrue();
+
+        when(planningAccessPolicy.hasPlanningOverride(20L, 10L)).thenReturn(false);
+        assertThat(openMeService.getMe(new OpenApiPrincipal(30L, 10L, 20L)).isHasPlanningOverride()).isFalse();
     }
 
     @Test

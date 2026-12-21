@@ -18,7 +18,7 @@
 
 - **`ORG_OWNER`（组织所有者）**：每个组织唯一一名，不可修改角色、不可被停用。鉴权与权限查询不查 `org_member_role`，默认拥有 `OrgPermission` 中的全部权限，并**独占**组织角色管理与成员角色分配能力。
 - **`ORG_USER`（普通成员）**：管理端权限完全由 `org_member_role` → `org_role`（未删除）→ `org_role_permission.permission_code` 的并集决定，并过滤掉不在当前 `OrgPermission` 枚举中的历史编码。
-- **OpenAPI 边界**：`/open/v1/**` 仅按普通成员身份执行，不加载组织管理角色或权限。
+- **OpenAPI 边界**：`/open/v1/**` 按密钥绑定的用户及组织执行，实时继承企划代管权限（`org:planning-override`），不开放其他组织后台管理能力；具体权限边界见 [`docs/openapi.md`](openapi.md)。
 - **系统管理端边界**：`/admin/**` 仍由 `admin.role` 与 Spring Security 控制，不参与组织 RBAC。
 
 ---

@@ -4,12 +4,15 @@ import online.longlian.app.common.security.OpenApiPrincipal;
 import online.longlian.app.common.util.OpenCursorCodec;
 import online.longlian.app.infra.storage.ResourceService;
 import online.longlian.app.mapper.ProjectMapper;
+import online.longlian.app.mapper.ProjectTypeMapper;
 import online.longlian.app.pojo.bo.common.ResourceReadUrlGetResultBO;
 import online.longlian.app.pojo.bo.open.OpenCursorBO;
 import online.longlian.app.pojo.dto.open.OpenProjectListDTO;
 import online.longlian.app.pojo.entity.Project;
 import online.longlian.app.pojo.vo.open.OpenPageVO;
 import online.longlian.app.pojo.vo.open.OpenProjectVO;
+import online.longlian.app.service.project.PlanningAccessPolicy;
+import online.longlian.app.service.user.UserSummaryResolver;
 import online.longlian.common.enumeration.ProjectStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,6 +29,9 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -40,11 +46,21 @@ class OpenProjectServiceTest {
     @Mock
     private ResourceService resourceService;
 
+    @Mock
+    private ProjectTypeMapper projectTypeMapper;
+
+    @Mock
+    private UserSummaryResolver userSummaryResolver;
+
+    @Mock
+    private PlanningAccessPolicy planningAccessPolicy;
+
     private OpenProjectService openProjectService;
 
     @BeforeEach
     void setUp() {
-        openProjectService = new OpenProjectService(projectMapper, resourceService);
+        openProjectService = new OpenProjectService(
+                projectMapper, resourceService, projectTypeMapper, userSummaryResolver, planningAccessPolicy);
     }
 
     @Test
@@ -136,7 +152,8 @@ class OpenProjectServiceTest {
                 Project.class);
         online.longlian.app.mapper.ProjectTypeMapper typeMapper = org.mockito.Mockito.mock(online.longlian.app.mapper.ProjectTypeMapper.class);
         online.longlian.app.service.user.UserSummaryResolver userResolver = org.mockito.Mockito.mock(online.longlian.app.service.user.UserSummaryResolver.class);
-        OpenProjectService fullService = new OpenProjectService(projectMapper, resourceService, typeMapper, userResolver);
+        OpenProjectService fullService = new OpenProjectService(
+                projectMapper, resourceService, typeMapper, userResolver, planningAccessPolicy);
 
         Project project = Project.builder()
                 .id(301L).orgId(22L).title("测试企划").alias("TP").description("简介")
@@ -181,5 +198,51 @@ class OpenProjectServiceTest {
         nullRefs.setUpdatedAt(java.time.LocalDateTime.of(2026, 12, 1, 10, 0));
         when(projectMapper.selectList(any())).thenReturn(List.of(nullRefs));
         assertThat(fullService.listProjects(11L, 22L, new OpenProjectListDTO()).getList()).hasSize(1);
+    }
+
+    @Test
+    void shouldResolveCanManageOncePerPageAndShortCircuitWhenAllLedByUser() {
+        PlanningAccessPolicy policy = mock(PlanningAccessPolicy.class);
+        OpenProjectService serviceWithPolicy = new OpenProjectService(
+                projectMapper, resourceService, projectTypeMapper, userSummaryResolver, policy);
+
+        // 全页均由当前用户负责：短路，不查 PlanningAccessPolicy
+        Project ownOnly = Project.builder()
+                .id(401L).orgId(22L).title("本人负责").creatorId(11L).leaderId(11L)
+                .status(ProjectStatus.IN_PROGRESS).build();
+        when(projectMapper.selectList(any())).thenReturn(List.of(ownOnly));
+        OpenPageVO<OpenProjectVO> ownPage = serviceWithPolicy.listProjects(11L, 22L, new OpenProjectListDTO());
+        assertThat(ownPage.getList()).singleElement().satisfies(vo -> {
+            assertThat(vo.isLeader()).isTrue();
+            assertThat(vo.isCanManage()).isTrue();
+        });
+        verifyNoInteractions(policy);
+
+        // 页内存在他人负责企划且当前用户具备企划代管权：整页只查一次，全部 canManage=true
+        Project other1 = Project.builder()
+                .id(402L).orgId(22L).title("他人企划1").creatorId(99L).leaderId(99L)
+                .status(ProjectStatus.IN_PROGRESS).build();
+        Project other2 = Project.builder()
+                .id(403L).orgId(22L).title("他人企划2").creatorId(88L).leaderId(88L)
+                .status(ProjectStatus.IN_PROGRESS).build();
+        when(projectMapper.selectList(any())).thenReturn(List.of(ownOnly, other1, other2));
+        when(policy.hasPlanningOverride(22L, 11L)).thenReturn(true);
+
+        OpenPageVO<OpenProjectVO> overridePage = serviceWithPolicy.listProjects(11L, 22L, new OpenProjectListDTO());
+        assertThat(overridePage.getList()).hasSize(3);
+        assertThat(overridePage.getList().get(0).isLeader()).isTrue();
+        assertThat(overridePage.getList().get(0).isCanManage()).isTrue();
+        assertThat(overridePage.getList().get(1).isLeader()).isFalse();
+        assertThat(overridePage.getList().get(1).isCanManage()).isTrue();
+        assertThat(overridePage.getList().get(2).isLeader()).isFalse();
+        assertThat(overridePage.getList().get(2).isCanManage()).isTrue();
+        verify(policy, times(1)).hasPlanningOverride(22L, 11L);
+
+        // 无企划代管权时：仅本人负责企划 canManage=true，他人企划 canManage=false
+        when(policy.hasPlanningOverride(22L, 11L)).thenReturn(false);
+        OpenPageVO<OpenProjectVO> regularPage = serviceWithPolicy.listProjects(11L, 22L, new OpenProjectListDTO());
+        assertThat(regularPage.getList().get(0).isCanManage()).isTrue();
+        assertThat(regularPage.getList().get(1).isCanManage()).isFalse();
+        assertThat(regularPage.getList().get(2).isCanManage()).isFalse();
     }
 }

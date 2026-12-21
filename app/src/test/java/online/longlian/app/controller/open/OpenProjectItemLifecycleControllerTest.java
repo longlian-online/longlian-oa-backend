@@ -68,28 +68,28 @@ class OpenProjectItemLifecycleControllerTest {
     }
 
     @Test
-    void itemLifecycleAndOrder_enforcesStrictLeader() {
+    void itemLifecycleAndOrder_allowsPlanningOverride() {
         OpenProjectItemUpdateDTO updateDto = new OpenProjectItemUpdateDTO();
         updateDto.setTitle("第1话（修）");
         assertThat(itemController.updateProjectItem(req(), principal, 100L, 200L, updateDto)).isNull();
         ArgumentCaptor<ItemUpdateParamsBO> upCaptor = ArgumentCaptor.forClass(ItemUpdateParamsBO.class);
         verify(itemService).updateProjectItem(upCaptor.capture());
-        assertThat(upCaptor.getValue().isAllowAdminOverride()).isFalse();
+        assertThat(upCaptor.getValue().isAllowAdminOverride()).isTrue();
 
         assertThat(itemController.completeProjectItem(req(), principal, 100L, 200L)).isNull();
         ArgumentCaptor<ItemCompleteParamsBO> compCaptor = ArgumentCaptor.forClass(ItemCompleteParamsBO.class);
         verify(itemService).completeProjectItem(compCaptor.capture());
-        assertThat(compCaptor.getValue().isAllowAdminOverride()).isFalse();
+        assertThat(compCaptor.getValue().isAllowAdminOverride()).isTrue();
 
         assertThat(itemController.deleteProjectItem(req(), principal, 100L, 200L)).isNull();
         ArgumentCaptor<ItemDeleteParamsBO> delCaptor = ArgumentCaptor.forClass(ItemDeleteParamsBO.class);
         verify(itemService).deleteProjectItem(delCaptor.capture());
-        assertThat(delCaptor.getValue().isAllowAdminOverride()).isFalse();
+        assertThat(delCaptor.getValue().isAllowAdminOverride()).isTrue();
 
         OpenDeletionReasonDTO reasonDto = new OpenDeletionReasonDTO();
         reasonDto.setReason("重复录入");
         assertThat(itemController.createItemDeletionRequest(req(), principal, 100L, 200L, reasonDto)).isNull();
-        verify(deletionRequestService).createItemRequest(100L, 200L, 10L, 20L, "重复录入", false);
+        verify(deletionRequestService).createItemRequest(100L, 200L, 10L, 20L, "重复录入", true);
 
         when(itemService.getProjectItemOrder(any())).thenReturn(List.of(
                 ItemOrderEntryResultBO.builder().id(200L).title("第1话").build()));
@@ -97,7 +97,7 @@ class OpenProjectItemLifecycleControllerTest {
         assertThat(order).containsExactly(new OpenProjectItemOrderEntryVO(200L, "第1话"));
         ArgumentCaptor<ItemOrderQueryParamsBO> orderQueryCaptor = ArgumentCaptor.forClass(ItemOrderQueryParamsBO.class);
         verify(itemService).getProjectItemOrder(orderQueryCaptor.capture());
-        assertThat(orderQueryCaptor.getValue().isAllowAdminOverride()).isFalse();
+        assertThat(orderQueryCaptor.getValue().isAllowAdminOverride()).isTrue();
 
         OpenProjectItemReorderDTO reorderDto = new OpenProjectItemReorderDTO();
         reorderDto.setExpectedItemIds(List.of(200L, 201L));
@@ -105,11 +105,11 @@ class OpenProjectItemLifecycleControllerTest {
         assertThat(itemController.reorderProjectItems(req(), principal, 100L, reorderDto)).isNull();
         ArgumentCaptor<ItemReorderParamsBO> reorderCaptor = ArgumentCaptor.forClass(ItemReorderParamsBO.class);
         verify(itemService).reorderProjectItems(reorderCaptor.capture());
-        assertThat(reorderCaptor.getValue().isAllowAdminOverride()).isFalse();
+        assertThat(reorderCaptor.getValue().isAllowAdminOverride()).isTrue();
     }
 
     @Test
-    void updateItemTaskFlow_validatesRevisionForExistingNodeAndPassesStrictLeader() {
+    void updateItemTaskFlow_validatesRevisionForExistingNodeAndAllowsPlanningOverride() {
         OpenItemFlowUpdateDTO.OpenItemFlowNodeUpdateDTO missingRev =
                 new OpenItemFlowUpdateDTO.OpenItemFlowNodeUpdateDTO();
         missingRev.setNodeId(901L);
@@ -148,7 +148,7 @@ class OpenProjectItemLifecycleControllerTest {
         assertThat(flowController.updateItemTaskFlow(req(), principal, 200L, dto)).isNull();
         ArgumentCaptor<ItemTaskFlowUpdateParamsBO> captor = ArgumentCaptor.forClass(ItemTaskFlowUpdateParamsBO.class);
         verify(itemTaskFlowService).updateItemTaskFlow(captor.capture());
-        assertThat(captor.getValue().isAllowAdminOverride()).isFalse();
+        assertThat(captor.getValue().isAllowAdminOverride()).isTrue();
         assertThat(captor.getValue().getNodes()).hasSize(2);
         assertThat(captor.getValue().getRemoved()).hasSize(1);
 

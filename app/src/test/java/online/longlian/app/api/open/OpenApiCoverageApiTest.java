@@ -339,7 +339,11 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
     void shouldCoverNullResourceInProjectReadUrls() {
         var projectMapper = mock(ProjectMapper.class);
         var resourceService = mock(online.longlian.app.infra.storage.ResourceService.class);
-        OpenProjectService service = new OpenProjectService(projectMapper, resourceService);
+        var projectTypeMapper = mock(online.longlian.app.mapper.ProjectTypeMapper.class);
+        var userSummaryResolver = mock(online.longlian.app.service.user.UserSummaryResolver.class);
+        var planningAccessPolicy = mock(online.longlian.app.service.project.PlanningAccessPolicy.class);
+        OpenProjectService service = new OpenProjectService(
+                projectMapper, resourceService, projectTypeMapper, userSummaryResolver, planningAccessPolicy);
 
         Project project = Project.builder().id(56002L).orgId(ORG_ID).title("空封面").creatorId(USER_ID)
                 .coverFileId(77L).build();

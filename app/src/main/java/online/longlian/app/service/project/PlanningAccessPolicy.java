@@ -29,11 +29,15 @@ public class PlanningAccessPolicy {
         return canManage(leaderId, userId, orgId, true);
     }
 
+    public boolean hasPlanningOverride(Long orgId, Long userId) {
+        return orgRbacService.hasPermission(orgId, userId, OrgPermission.PLANNING_OVERRIDE);
+    }
+
     public boolean canManage(Long leaderId, Long userId, Long orgId, boolean allowAdminOverride) {
         if (leaderId != null && Objects.equals(leaderId, userId)) {
             return true;
         }
-        return allowAdminOverride && orgRbacService.hasPermission(orgId, userId, OrgPermission.PLANNING_OVERRIDE);
+        return allowAdminOverride && hasPlanningOverride(orgId, userId);
     }
 
     public boolean isManager(Project project, Long userId) {
