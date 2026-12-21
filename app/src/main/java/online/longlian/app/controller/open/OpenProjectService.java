@@ -143,9 +143,6 @@ public class OpenProjectService {
     }
 
     private Map<Long, String> batchTypeNames(List<Project> rows) {
-        if (projectTypeMapper == null) {
-            return Map.of();
-        }
         List<Long> typeIds = rows.stream()
                 .map(Project::getTypeId)
                 .filter(Objects::nonNull)
@@ -160,9 +157,6 @@ public class OpenProjectService {
     }
 
     private Map<Long, String> batchLeaderNicknames(List<Project> rows) {
-        if (userSummaryResolver == null) {
-            return Map.of();
-        }
         List<Long> leaderIds = rows.stream()
                 .map(Project::getLeaderId)
                 .filter(Objects::nonNull)
