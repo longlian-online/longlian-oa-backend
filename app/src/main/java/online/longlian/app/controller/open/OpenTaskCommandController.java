@@ -60,7 +60,7 @@ public class OpenTaskCommandController {
     }
 
     @Operation(summary = "放弃任务",
-            description = "须匹配当前 revision（expectedRevision）；仅当前接取人本人或企划当前负责人本人可放弃（管理身份不放大权限），"
+            description = "须匹配当前 revision（expectedRevision）；当前接取人本人、企划当前负责人或具备企划代管权限的成员可放弃，"
                     + "成功无业务数据，同幂等键重发不重复执行",
             parameters = @Parameter(name = "X-Idempotency-Key", in = ParameterIn.HEADER, required = true,
                     description = "调用方生成的幂等键（最长 64 字符），同键重发回放首次结果"))

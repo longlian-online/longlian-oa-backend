@@ -6,12 +6,16 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
+import online.longlian.app.common.enumeration.WorkshopBlockerScope;
 import online.longlian.app.common.enumeration.WorkshopBlockerSortBy;
 import online.longlian.app.common.enumeration.WorkshopBlockerType;
 
 @Data
-@Schema(description = "开放接口工坊阻塞追踪查询请求（范围固定为当前密钥用户担任负责人的企划）")
+@Schema(description = "开放接口工坊阻塞追踪查询请求（默认 MINE 查询本人负责企划，具备企划代管权限可传 ORG 查询全组织）")
 public class OpenWorkshopBlockerListDTO {
+
+    @Schema(description = "查询范围：MINE-我负责的企划，ORG-全组织（需具备企划代管权限）", defaultValue = "MINE")
+    private WorkshopBlockerScope scope = WorkshopBlockerScope.MINE;
 
     @Schema(description = "阻塞类型：ALL-全部（默认），UNCLAIMED-无人接取，CLAIMED_STALE-已接取未提交，READY_TO_COMPLETE-待标记完成")
     private WorkshopBlockerType blockerType = WorkshopBlockerType.ALL;
@@ -32,7 +36,7 @@ public class OpenWorkshopBlockerListDTO {
     private Long assigneeId;
 
     @Size(max = 50, message = "搜索关键词长度不能超过50")
-    @Schema(description = "关键词（匹配企划名、项目名、槽位名或接取人昵称）")
+    @Schema(description = "关键词（匹配企划名、项目名、槽位名、接取人或负责人昵称）")
     private String keyword;
 
     @Schema(description = "排序：STALE_DESC-停留最久优先（默认），STALE_ASC-停留最近优先")

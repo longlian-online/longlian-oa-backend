@@ -147,7 +147,7 @@ public class OpenProjectCommandController {
     }
 
     @Operation(summary = "企划下新建项目",
-            description = "仅企划当前负责人本人可创建项目（密钥持有者的管理身份不放大权限），返回新建项目 ID 及生成的节点列表，同幂等键重发回放首次结果。"
+            description = "企划当前负责人或具备企划代管权限的成员可创建项目，返回新建项目 ID 及生成的节点列表，同幂等键重发回放首次结果。"
                     + "关于 taskTemplateId 与 nodes：taskTemplateId 仅允许当前组织启用中的组织通用模板（不可传个人模板），用于来源溯源与模板中停用原子任务的保留额度，"
                     + "服务端完全按请求体中的 nodes 生成任务流，不会按模板自动补齐；"
                     + "如需按企划默认流程与固定分工建单，可先调用 GET /open/v1/projects/{projectId}/workflow-preset 与 GET /open/v1/task-templates 获取默认模板节点及固定执行人后组装 nodes",
@@ -170,7 +170,7 @@ public class OpenProjectCommandController {
                     .title(dto.getTitle())
                     .taskTemplateId(dto.getTaskTemplateId())
                     .creatorId(principal.userId())
-                    .allowAdminOverride(false)
+                    .allowAdminOverride(true)
                     .nodes(dto.getNodes().stream()
                             .map(node -> ItemNodeCreateParamsBO.builder()
                                     .baseTaskId(node.getBaseTaskId())
@@ -231,7 +231,7 @@ public class OpenProjectCommandController {
     }
 
     @Operation(summary = "设置企划默认流程与固定分工",
-            description = "仅企划负责人本人可设置（密钥持有者的管理身份不放大权限）；defaultTaskTemplateId 仅允许当前组织启用中的组织通用模板（不可传个人模板）；全量覆盖默认流程模板与原子任务固定组员，成功无业务数据，同幂等键重发不重复执行",
+            description = "企划当前负责人或具备企划代管权限的成员可设置；defaultTaskTemplateId 仅允许当前组织启用中的组织通用模板（不可传个人模板）；全量覆盖默认流程模板与原子任务固定组员，成功无业务数据，同幂等键重发不重复执行",
             parameters = @Parameter(name = "X-Idempotency-Key", in = ParameterIn.HEADER, required = true,
                     description = "调用方生成的幂等键（最长 64 字符），同键重发回放首次结果"))
     @ApiResponse(responseCode = "200", description = "成功，Result.data 为 null")
@@ -247,7 +247,7 @@ public class OpenProjectCommandController {
                     .projectId(projectId)
                     .orgId(principal.orgId())
                     .operatorId(principal.userId())
-                    .allowAdminOverride(false)
+                    .allowAdminOverride(true)
                     .defaultTaskTemplateId(dto.getDefaultTaskTemplateId())
                     .assignees(dto.getAssignees().stream()
                             .map(item -> TaskAssigneeParamsBO.builder()

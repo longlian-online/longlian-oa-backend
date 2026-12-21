@@ -29,7 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * 开放面项目任务流动态编辑。仅企划当前负责人本人可操作（allowAdminOverride = false）。
+ * 开放面项目任务流动态编辑。企划当前负责人或具备企划代管权限（org:planning-override）的成员可操作（allowAdminOverride = true）。
  */
 @RequiredArgsConstructor
 @Tag(name = "开放接口-任务流", description = "密钥认证的项目任务流查询与编辑")
@@ -42,7 +42,7 @@ public class OpenItemFlowCommandController {
     private final ItemTaskFlowService itemTaskFlowService;
 
     @Operation(summary = "编辑项目任务流",
-            description = "仅企划当前负责人本人可操作（管理身份不放大权限）；可新增启用中的原子任务、移除未接取且无提交记录的节点、改名及调整阶段与并行顺序；"
+            description = "企划当前负责人或具备企划代管权限的成员可操作；可新增启用中的原子任务、移除未接取且无提交记录的节点、改名及调整阶段与并行顺序；"
                     + "已有节点的 revision 必须与当前任务一致，否则整次拒绝",
             parameters = @Parameter(name = "X-Idempotency-Key", in = ParameterIn.HEADER, required = true,
                     description = "调用方生成的幂等键（最长 64 字符），同键重发回放首次结果"))
@@ -82,7 +82,7 @@ public class OpenItemFlowCommandController {
                     .itemId(itemId)
                     .orgId(principal.orgId())
                     .operatorId(principal.userId())
-                    .allowAdminOverride(false)
+                    .allowAdminOverride(true)
                     .nodes(nodes)
                     .removed(removed)
                     .build());

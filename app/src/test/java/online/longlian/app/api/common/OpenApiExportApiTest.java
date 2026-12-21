@@ -1,5 +1,7 @@
 package online.longlian.app.api.common;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import online.longlian.app.api.BaseApiTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.TestPropertySource;
@@ -68,6 +70,17 @@ class OpenApiExportApiTest extends BaseApiTest {
                 .contains("XApiKey")
                 .doesNotContain("\"Authorization\"")
                 .doesNotContain("龙联");
+
+        JsonNode root = new ObjectMapper().readTree(body);
+        JsonNode schemas = root.path("components").path("schemas");
+        JsonNode scopeSchema = schemas.path("OpenWorkshopBlockerListDTO").path("properties").path("scope");
+        assertThat(scopeSchema.path("default").asText()).isEqualTo("MINE");
+        assertThat(scopeSchema.path("enum")).extracting(JsonNode::asText).containsExactly("MINE", "ORG");
+        assertThat(schemas.path("OpenMeVO").path("properties").has("hasPlanningOverride")).isTrue();
+        assertThat(schemas.path("OpenProjectVO").path("properties").has("canManage")).isTrue();
+        assertThat(schemas.path("OpenProjectDetailVO").path("properties").has("canManage")).isTrue();
+        assertThat(schemas.path("OpenWorkshopBlockerPageVO").path("properties").has("canViewOrg")).isTrue();
+        assertThat(schemas.path("ProjectVO").path("properties").has("mine")).isTrue();
 
         writeSpec(System.getProperty("openapi.open.output", DEFAULT_OPEN_OUTPUT), body);
     }

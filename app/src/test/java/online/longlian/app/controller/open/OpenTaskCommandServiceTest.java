@@ -76,6 +76,7 @@ class OpenTaskCommandServiceTest {
         assertThat(captor.getValue().getInstanceId()).isEqualTo(100L);
         assertThat(captor.getValue().getUserId()).isEqualTo(11L);
         assertThat(captor.getValue().getOrgId()).isEqualTo(22L);
+        assertThat(captor.getValue().isAllowAdminOverride()).isTrue();
         assertThat(captor.getValue().getExpectedRevision()).isEqualTo("7");
     }
 

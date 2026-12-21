@@ -60,7 +60,7 @@ public class OpenTaskCollaborationController {
     }
 
     @Operation(summary = "打回已完成任务",
-            description = "仅紧邻下一阶段已接取执行人或企划当前负责人本人可将已完成且后续阶段无完成任务的节点打回至 CLAIMED（管理身份不放大权限）；"
+            description = "紧邻下一阶段已接取执行人、企划当前负责人或具备企划代管权限的成员可将已完成且后续阶段无完成任务的节点打回至 CLAIMED；"
                     + "保留原接取人并同步重开已完成项目、发送打回通知",
             parameters = @Parameter(name = "X-Idempotency-Key", in = ParameterIn.HEADER, required = true,
                     description = "调用方生成的幂等键（最长 64 字符），同键重发回放首次结果"))
@@ -100,7 +100,7 @@ public class OpenTaskCollaborationController {
     }
 
     @Operation(summary = "分配未接取任务",
-            description = "仅企划当前负责人本人可将 PENDING 任务直接分配给本组织启用组员（管理身份不放大权限）；"
+            description = "企划当前负责人或具备企划代管权限的成员可将 PENDING 任务直接分配给本组织启用组员；"
                     + "目标组员未在企划工坊时自动加入并发送通知",
             parameters = @Parameter(name = "X-Idempotency-Key", in = ParameterIn.HEADER, required = true,
                     description = "调用方生成的幂等键（最长 64 字符），同键重发回放首次结果"))
@@ -121,7 +121,7 @@ public class OpenTaskCollaborationController {
     }
 
     @Operation(summary = "代提交未接取任务",
-            description = "仅企划当前负责人本人可将前置阶段已全部完成的 PENDING 任务按指定时间记在目标启用组员名下完成（管理身份不放大权限），返回提交版本号",
+            description = "企划当前负责人或具备企划代管权限的成员可将前置阶段已全部完成的 PENDING 任务按指定时间记在目标启用组员名下完成，返回提交版本号",
             parameters = @Parameter(name = "X-Idempotency-Key", in = ParameterIn.HEADER, required = true,
                     description = "调用方生成的幂等键（最长 64 字符），同键重发回放首次结果"))
     @ApiResponse(responseCode = "200", description = "成功，Result.data 为提交版本号",

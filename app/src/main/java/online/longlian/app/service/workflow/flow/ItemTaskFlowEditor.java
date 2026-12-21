@@ -69,7 +69,7 @@ class ItemTaskFlowEditor {
         if (!Objects.equals(leaderId, params.getOperatorId())
                 && !(params.isAllowAdminOverride()
                 && projectService.isPlanningManager(leaderId, params.getOperatorId(), params.getOrgId()))) {
-            throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "仅企划负责人可编辑项目工作流");
+            throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "仅企划负责人或具备企划代管权限的成员可编辑项目工作流");
         }
 
         // 一起锁住任务流、节点和实例，避免和接取、提交交错读到一半的数据。

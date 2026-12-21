@@ -1425,7 +1425,7 @@ public class ProjectApiTest extends BaseApiTest {
                 .then()
                 .statusCode(200)
                 .body("code", equalTo(ResultCode.UNAUTHORIZED_OPERATION.getCode()))
-                .body("msg", equalTo("无权操作，仅企划负责人可删除企划"));
+                .body("msg", equalTo("无权操作，仅企划负责人或具备企划代管权限的成员可删除企划"));
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM `project` WHERE id = 1 AND deleted_at IS NULL", Integer.class)).isEqualTo(1);
     }

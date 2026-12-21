@@ -124,6 +124,7 @@ class OpenProjectCommandControllerTest {
         ArgumentCaptor<ItemCreateParamsBO> itemCaptor = ArgumentCaptor.forClass(ItemCreateParamsBO.class);
         verify(itemService, org.mockito.Mockito.times(2)).createProjectItem(itemCaptor.capture());
         assertThat(itemCaptor.getValue().getProjectId()).isEqualTo(888L);
+        assertThat(itemCaptor.getValue().isAllowAdminOverride()).isTrue();
         assertThat(itemCaptor.getValue().getNodes()).hasSize(1);
 
         OpenProjectItemCreatedVO emptyCreatedVo = new OpenProjectItemCreatedVO();
@@ -150,7 +151,7 @@ class OpenProjectCommandControllerTest {
         ArgumentCaptor<ProjectWorkflowPresetUpdateParamsBO> presetCaptor =
                 ArgumentCaptor.forClass(ProjectWorkflowPresetUpdateParamsBO.class);
         verify(presetService).updatePreset(presetCaptor.capture());
-        assertThat(presetCaptor.getValue().isAllowAdminOverride()).isFalse();
+        assertThat(presetCaptor.getValue().isAllowAdminOverride()).isTrue();
         assertThat(presetCaptor.getValue().getDefaultTaskTemplateId()).isEqualTo(6L);
         assertThat(presetCaptor.getValue().getAssignees()).hasSize(1);
     }

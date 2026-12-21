@@ -54,7 +54,7 @@ import java.util.List;
 
 /**
  * 开放面企划生命周期管理：全量编辑、局部更新、转移负责人、删除/删除申请、公共附件绑定/删除与个人工坊进出。
- * 所有负责人权限操作严格限制为企划当前负责人本人（allowAdminOverride = false）。
+ * 负责人管理操作允许企划当前负责人或具备企划代管权限（org:planning-override）的成员执行（allowAdminOverride = true）。
  */
 @RequiredArgsConstructor
 @Tag(name = "开放接口-企划生命周期", description = "密钥认证的企划编辑、负责人转移、删除、附件与个人工坊管理")
@@ -69,7 +69,7 @@ public class OpenProjectLifecycleController {
     private final DeletionRequestService deletionRequestService;
 
     @Operation(summary = "全量编辑企划",
-            description = "仅企划当前负责人本人可操作（管理身份不放大权限）；全量覆盖标题、别名、简介、标签与自定义字段；"
+            description = "企划当前负责人或具备企划代管权限的成员可操作；全量覆盖标题、别名、简介、标签与自定义字段；"
                     + "typeId、status、coverFileId、thumbnailFileId 省略时保留原值；修改标题时同步更新待审删除申请快照",
             parameters = @Parameter(name = "X-Idempotency-Key", in = ParameterIn.HEADER, required = true,
                     description = "调用方生成的幂等键（最长 64 字符），同键重发回放首次结果"))
@@ -87,7 +87,7 @@ public class OpenProjectLifecycleController {
                     .projectId(projectId)
                     .orgId(principal.orgId())
                     .userId(principal.userId())
-                    .allowAdminOverride(false)
+                    .allowAdminOverride(true)
                     .title(dto.getTitle().trim())
                     .alias(dto.getAlias().trim())
                     .description(dto.getDescription())
@@ -102,7 +102,7 @@ public class OpenProjectLifecycleController {
     }
 
     @Operation(summary = "局部更新企划",
-            description = "仅企划当前负责人本人可操作；至少提供一个变更字段，未传（省略或 null）字段严格保留库内原值；"
+            description = "企划当前负责人或具备企划代管权限的成员可操作；至少提供一个变更字段，未传（省略或 null）字段严格保留库内原值；"
                     + "tags 与 customFields 彼此独立与现有记录合并（传 [] 才清空对应项），合并后校验目标类型必填字段",
             parameters = @Parameter(name = "X-Idempotency-Key", in = ParameterIn.HEADER, required = true,
                     description = "调用方生成的幂等键（最长 64 字符），同键重发回放首次结果"))
@@ -124,7 +124,7 @@ public class OpenProjectLifecycleController {
                     .projectId(projectId)
                     .orgId(principal.orgId())
                     .userId(principal.userId())
-                    .allowAdminOverride(false)
+                    .allowAdminOverride(true)
                     .title(title)
                     .alias(alias)
                     .description(dto.getDescription())
@@ -140,7 +140,7 @@ public class OpenProjectLifecycleController {
     }
 
     @Operation(summary = "转移企划负责人",
-            description = "仅企划当前负责人本人可将负责人身份转移给本组织启用中的其他成员，并自动将其加入工坊、发送站内通知",
+            description = "企划当前负责人或具备企划代管权限的成员可将负责人身份转移给本组织启用中的其他成员，并自动将其加入工坊、发送站内通知",
             parameters = @Parameter(name = "X-Idempotency-Key", in = ParameterIn.HEADER, required = true,
                     description = "调用方生成的幂等键（最长 64 字符），同键重发回放首次结果"))
     @ApiResponse(responseCode = "200", description = "成功，Result.data 为 null")
@@ -157,14 +157,14 @@ public class OpenProjectLifecycleController {
                     .orgId(principal.orgId())
                     .operatorId(principal.userId())
                     .newLeaderId(dto.getLeaderId())
-                    .allowAdminOverride(false)
+                    .allowAdminOverride(true)
                     .build());
             return null;
         });
     }
 
     @Operation(summary = "删除企划",
-            description = "仅企划当前负责人本人可删除尚无任何项目的企划；企划下已存在项目时请改调提交删除申请接口",
+            description = "企划当前负责人或具备企划代管权限的成员可删除尚无任何项目的企划；企划下已存在项目时请改调提交删除申请接口",
             parameters = @Parameter(name = "X-Idempotency-Key", in = ParameterIn.HEADER, required = true,
                     description = "调用方生成的幂等键（最长 64 字符），同键重发回放首次结果"))
     @ApiResponse(responseCode = "200", description = "成功，Result.data 为 null")
@@ -179,14 +179,14 @@ public class OpenProjectLifecycleController {
                     .projectId(projectId)
                     .orgId(principal.orgId())
                     .userId(principal.userId())
-                    .allowAdminOverride(false)
+                    .allowAdminOverride(true)
                     .build());
             return null;
         });
     }
 
     @Operation(summary = "提交企划删除申请",
-            description = "企划下已有项目时，由企划当前负责人本人提交删除申请，待组织审核通过后删除",
+            description = "企划下已有项目时，由企划当前负责人或具备企划代管权限的成员提交删除申请，待组织审核通过后删除",
             parameters = @Parameter(name = "X-Idempotency-Key", in = ParameterIn.HEADER, required = true,
                     description = "调用方生成的幂等键（最长 64 字符），同键重发回放首次结果"))
     @ApiResponse(responseCode = "200", description = "成功，Result.data 为 null")
@@ -199,13 +199,13 @@ public class OpenProjectLifecycleController {
                 OpenIdempotencySupport.buildParams(request, IdempotencySource.OPEN_API, principal.keyId());
         return openWriteCommandService.execute(checkParams, () -> {
             deletionRequestService.createProjectRequest(
-                    projectId, principal.userId(), principal.orgId(), dto.getReason(), false);
+                    projectId, principal.userId(), principal.orgId(), dto.getReason(), true);
             return null;
         });
     }
 
     @Operation(summary = "绑定企划公共附件",
-            description = "仅企划当前负责人本人可操作；fileId 须为当前密钥用户在本组织上传且未绑定的 project_attachment 资源",
+            description = "企划当前负责人或具备企划代管权限的成员可操作；fileId 须为当前密钥用户在本组织上传且未绑定的 project_attachment 资源",
             parameters = @Parameter(name = "X-Idempotency-Key", in = ParameterIn.HEADER, required = true,
                     description = "调用方生成的幂等键（最长 64 字符），同键重发回放首次结果"))
     @ApiResponse(responseCode = "200", description = "成功，Result.data 为新建附件关联记录ID",
@@ -225,14 +225,14 @@ public class OpenProjectLifecycleController {
                             .fileId(dto.getFileId())
                             .userId(principal.userId())
                             .orgId(principal.orgId())
-                            .allowAdminOverride(false)
+                            .allowAdminOverride(true)
                             .build());
             return new OpenResourceCreatedVO(attachmentId);
         });
     }
 
     @Operation(summary = "删除企划公共附件",
-            description = "仅企划当前负责人本人可操作；attachmentId 为企划附件列表返回的 id 字段",
+            description = "企划当前负责人或具备企划代管权限的成员可操作；attachmentId 为企划附件列表返回的 id 字段",
             parameters = @Parameter(name = "X-Idempotency-Key", in = ParameterIn.HEADER, required = true,
                     description = "调用方生成的幂等键（最长 64 字符），同键重发回放首次结果"))
     @ApiResponse(responseCode = "200", description = "成功，Result.data 为 null")
@@ -250,7 +250,7 @@ public class OpenProjectLifecycleController {
                             .attachmentId(attachmentId)
                             .userId(principal.userId())
                             .orgId(principal.orgId())
-                            .allowAdminOverride(false)
+                            .allowAdminOverride(true)
                             .build());
             return null;
         });

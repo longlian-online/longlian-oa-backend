@@ -11,6 +11,7 @@ import online.longlian.app.pojo.entity.OpenApiKey;
 import online.longlian.app.pojo.entity.Organization;
 import online.longlian.app.pojo.entity.User;
 import online.longlian.app.pojo.vo.open.OpenMeVO;
+import online.longlian.app.service.project.PlanningAccessPolicy;
 import org.springframework.stereotype.Service;
 
 /**
@@ -23,6 +24,7 @@ public class OpenMeService {
     private final UserMapper userMapper;
     private final OrganizationMapper organizationMapper;
     private final OpenApiKeyMapper openApiKeyMapper;
+    private final PlanningAccessPolicy planningAccessPolicy;
 
     public OpenMeVO getMe(OpenApiPrincipal principal) {
         User user = userMapper.selectById(principal.userId());
@@ -31,6 +33,8 @@ public class OpenMeService {
         if (user == null || org == null || key == null) {
             throw new AppException(ResultCode.UNAUTHORIZED, "密钥无效或已吊销");
         }
+        boolean hasPlanningOverride = planningAccessPolicy.hasPlanningOverride(
+                principal.orgId(), principal.userId());
         return new OpenMeVO(
                 user.getId(),
                 user.getUsername(),
@@ -38,6 +42,7 @@ public class OpenMeService {
                 org.getId(),
                 org.getName(),
                 key.getId(),
-                key.getName());
+                key.getName(),
+                hasPlanningOverride);
     }
 }

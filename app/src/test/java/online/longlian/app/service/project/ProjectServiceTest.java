@@ -772,7 +772,7 @@ class ProjectServiceTest {
         assertThatThrownBy(() -> service.deleteProject(deleteParams(2L)))
                 .isInstanceOfSatisfying(AppException.class, ex -> {
                     assertThat(ex.getCode()).isEqualTo(ResultCode.UNAUTHORIZED_OPERATION.getCode());
-                    assertThat(ex.getMsg()).isEqualTo("无权操作，仅企划负责人可删除企划");
+                    assertThat(ex.getMsg()).isEqualTo("无权操作，仅企划负责人或具备企划代管权限的成员可删除企划");
                 });
         verify(projectMapper, never()).deleteById(any());
         verify(itemMapper, never()).selectCount(any());

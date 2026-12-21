@@ -51,7 +51,7 @@ public class OpenTaskCommandService {
                         .userId(userId)
                         .orgId(orgId)
                         .assigneeId(assigneeId)
-                        .allowAdminOverride(false)
+                        .allowAdminOverride(true)
                         .expectedRevision(expectedRevision.toString())
                         .build());
         OpenTaskClaimVO vo = new OpenTaskClaimVO();
@@ -66,7 +66,7 @@ public class OpenTaskCommandService {
                         .instanceId(instanceId)
                         .userId(userId)
                         .orgId(orgId)
-                        .allowAdminOverride(false)
+                        .allowAdminOverride(true)
                         .expectedRevision(expectedRevision.toString())
                         .build());
     }
@@ -79,7 +79,7 @@ public class OpenTaskCommandService {
                         .instanceId(instanceId)
                         .userId(userId)
                         .orgId(orgId)
-                        .allowAdminOverride(false)
+                        .allowAdminOverride(true)
                         .expectedRevision(expectedRevision.toString())
                         .reviewComment(reviewComment)
                         .build());
@@ -125,7 +125,7 @@ public class OpenTaskCommandService {
                         .userId(userId)
                         .orgId(orgId)
                         .assigneeId(assigneeId)
-                        .allowAdminOverride(false)
+                        .allowAdminOverride(true)
                         .submittedAt(submittedAt)
                         .expectedRevision(expectedRevision.toString())
                         .values(values)

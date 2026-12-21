@@ -38,4 +38,7 @@ public class OpenMeVO {
 
     @Schema(description = "当前密钥名称")
     private String keyName;
+
+    @Schema(description = "当前密钥用户在当前组织是否具备企划代管权限（org:planning-override，含组织所有者）")
+    private boolean hasPlanningOverride;
 }

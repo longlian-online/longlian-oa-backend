@@ -32,12 +32,11 @@ class OpenProjectWorkflowPresetApiTest extends OpenApiFoundationApiTestSupport {
     }
 
     @Test
-    void shouldUpdateAndGetWorkflowPresetIdempotentlyAndEnforceLeaderOnlyOnOpenSurface() {
+    void shouldUpdateAndGetWorkflowPresetIdempotentlyAndSupportPlanningOverride() {
         createOrganization(ORG_ID, "开放预设组织");
         String leaderKey = createApiKey(LEADER_ID, "open_preset_leader", 72001L, "ORG_USER");
         String ownerKey = createApiKey(OWNER_ID, "open_preset_owner", 72002L, "ORG_OWNER");
-        createTestUser(MEMBER_A_ID, "open_preset_a", "123456", "open_a@example.com");
-        createOrganizationMember(72003L, ORG_ID, MEMBER_A_ID, "ORG_USER");
+        String memberKey = createApiKey(MEMBER_A_ID, "open_preset_a", 72003L, "ORG_USER");
         jdbcTemplate.update("UPDATE `user` SET nickname = '小a' WHERE id = ?", MEMBER_A_ID);
 
         jdbcTemplate.update(
@@ -86,14 +85,32 @@ class OpenProjectWorkflowPresetApiTest extends OpenApiFoundationApiTestSupport {
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data", nullValue());
 
-        // 组织所有者的密钥不放大管理员权限：非企划负责人在开放面读写均被拒绝
+        // 组织所有者具备企划代管权限：非企划负责人也可在开放面读写默认流程预设
         given().header("X-Api-Key", ownerKey)
+                .get("/open/v1/projects/74001/workflow-preset")
+                .then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.defaultTaskTemplateId", equalTo("76001"))
+                .body("data.assignees", hasSize(2));
+
+        given().header("X-Api-Key", ownerKey)
+                .header("X-Idempotency-Key", UUID.randomUUID().toString())
+                .contentType("application/json")
+                .body(body)
+                .put("/open/v1/projects/74001/workflow-preset")
+                .then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
+
+        // 普通成员既非负责人又无企划代管权限：读写均被拒绝
+        given().header("X-Api-Key", memberKey)
                 .get("/open/v1/projects/74001/workflow-preset")
                 .then()
                 .statusCode(200)
                 .body("code", equalTo(ResultCode.UNAUTHORIZED_OPERATION.getCode()));
 
-        given().header("X-Api-Key", ownerKey)
+        given().header("X-Api-Key", memberKey)
                 .header("X-Idempotency-Key", UUID.randomUUID().toString())
                 .contentType("application/json")
                 .body(body)

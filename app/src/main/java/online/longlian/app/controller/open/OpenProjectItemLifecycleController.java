@@ -39,7 +39,7 @@ import java.util.List;
 
 /**
  * 开放面项目生命周期与排序管理：修改项目标题、标记完成、删除/删除申请、查询与保存排序。
- * 所有操作严格限制为企划当前负责人本人（allowAdminOverride = false）。
+ * 所有操作允许企划当前负责人或具备企划代管权限（org:planning-override）的成员执行（allowAdminOverride = true）。
  */
 @RequiredArgsConstructor
 @Tag(name = "开放接口-项目生命周期", description = "密钥认证的项目标题修改、标记完成、删除与自定义排序")
@@ -53,7 +53,7 @@ public class OpenProjectItemLifecycleController {
     private final DeletionRequestService deletionRequestService;
 
     @Operation(summary = "修改项目标题",
-            description = "仅企划当前负责人本人可修改项目标题（管理身份不放大权限）；同步更新该项目待审删除申请的标题快照",
+            description = "企划当前负责人或具备企划代管权限的成员可修改项目标题；同步更新该项目待审删除申请的标题快照",
             parameters = @Parameter(name = "X-Idempotency-Key", in = ParameterIn.HEADER, required = true,
                     description = "调用方生成的幂等键（最长 64 字符），同键重发回放首次结果"))
     @ApiResponse(responseCode = "200", description = "成功，Result.data 为 null")
@@ -71,7 +71,7 @@ public class OpenProjectItemLifecycleController {
                     .itemId(itemId)
                     .orgId(principal.orgId())
                     .userId(principal.userId())
-                    .allowAdminOverride(false)
+                    .allowAdminOverride(true)
                     .title(dto.getTitle())
                     .build());
             return null;
@@ -79,7 +79,7 @@ public class OpenProjectItemLifecycleController {
     }
 
     @Operation(summary = "完成项目",
-            description = "仅企划当前负责人本人可将全部任务节点均已完成的项目标记为 COMPLETED 并记录完成时间；已完成时再次调用幂等返回",
+            description = "企划当前负责人或具备企划代管权限的成员可将全部任务节点均已完成的项目标记为 COMPLETED 并记录完成时间；已完成时再次调用幂等返回",
             parameters = @Parameter(name = "X-Idempotency-Key", in = ParameterIn.HEADER, required = true,
                     description = "调用方生成的幂等键（最长 64 字符），同键重发回放首次结果"))
     @ApiResponse(responseCode = "200", description = "成功，Result.data 为 null")
@@ -96,14 +96,14 @@ public class OpenProjectItemLifecycleController {
                     .itemId(itemId)
                     .orgId(principal.orgId())
                     .userId(principal.userId())
-                    .allowAdminOverride(false)
+                    .allowAdminOverride(true)
                     .build());
             return null;
         });
     }
 
     @Operation(summary = "删除项目",
-            description = "仅企划当前负责人本人可删除从未产生过提交记录的项目；存在过提交记录（含已打回/已重置）时请改调提交删除申请接口",
+            description = "企划当前负责人或具备企划代管权限的成员可删除从未产生过提交记录的项目；存在过提交记录（含已打回/已重置）时请改调提交删除申请接口",
             parameters = @Parameter(name = "X-Idempotency-Key", in = ParameterIn.HEADER, required = true,
                     description = "调用方生成的幂等键（最长 64 字符），同键重发回放首次结果"))
     @ApiResponse(responseCode = "200", description = "成功，Result.data 为 null")
@@ -120,14 +120,14 @@ public class OpenProjectItemLifecycleController {
                     .itemId(itemId)
                     .orgId(principal.orgId())
                     .userId(principal.userId())
-                    .allowAdminOverride(false)
+                    .allowAdminOverride(true)
                     .build());
             return null;
         });
     }
 
     @Operation(summary = "提交项目删除申请",
-            description = "项目存在过提交记录（含已打回/已重置）时，由企划当前负责人本人提交删除申请，待组织审核通过后删除",
+            description = "项目存在过提交记录（含已打回/已重置）时，由企划当前负责人或具备企划代管权限的成员提交删除申请，待组织审核通过后删除",
             parameters = @Parameter(name = "X-Idempotency-Key", in = ParameterIn.HEADER, required = true,
                     description = "调用方生成的幂等键（最长 64 字符），同键重发回放首次结果"))
     @ApiResponse(responseCode = "200", description = "成功，Result.data 为 null")
@@ -141,13 +141,13 @@ public class OpenProjectItemLifecycleController {
                 OpenIdempotencySupport.buildParams(request, IdempotencySource.OPEN_API, principal.keyId());
         return openWriteCommandService.execute(checkParams, () -> {
             deletionRequestService.createItemRequest(
-                    projectId, itemId, principal.userId(), principal.orgId(), dto.getReason(), false);
+                    projectId, itemId, principal.userId(), principal.orgId(), dto.getReason(), true);
             return null;
         });
     }
 
     @Operation(summary = "查询企划内全部项目当前自定义顺序",
-            description = "仅企划当前负责人本人可读取，按自定义排序返回全部项目 ID 与标题（不受状态筛选和分页限制），供重排前读取 expectedItemIds")
+            description = "企划当前负责人或具备企划代管权限的成员可读取，按自定义排序返回全部项目 ID 与标题（不受状态筛选和分页限制），供重排前读取 expectedItemIds")
     @GetMapping("/order")
     public List<OpenProjectItemOrderEntryVO> getProjectItemOrder(
             @AuthenticationPrincipal OpenApiPrincipal principal,
@@ -156,7 +156,7 @@ public class OpenProjectItemLifecycleController {
                         .projectId(projectId)
                         .orgId(principal.orgId())
                         .operatorId(principal.userId())
-                        .allowAdminOverride(false)
+                        .allowAdminOverride(true)
                         .build())
                 .stream()
                 .map(entry -> new OpenProjectItemOrderEntryVO(entry.getId(), entry.getTitle()))
@@ -164,7 +164,7 @@ public class OpenProjectItemLifecycleController {
     }
 
     @Operation(summary = "保存企划内全部项目顺序",
-            description = "仅企划当前负责人本人可操作；expectedItemIds 与当前库内顺序不一致时按并发冲突拒绝覆盖",
+            description = "企划当前负责人或具备企划代管权限的成员可操作；expectedItemIds 与当前库内顺序不一致时按并发冲突拒绝覆盖",
             parameters = @Parameter(name = "X-Idempotency-Key", in = ParameterIn.HEADER, required = true,
                     description = "调用方生成的幂等键（最长 64 字符），同键重发回放首次结果"))
     @ApiResponse(responseCode = "200", description = "成功，Result.data 为 null")
@@ -180,7 +180,7 @@ public class OpenProjectItemLifecycleController {
                     .projectId(projectId)
                     .orgId(principal.orgId())
                     .operatorId(principal.userId())
-                    .allowAdminOverride(false)
+                    .allowAdminOverride(true)
                     .expectedItemIds(dto.getExpectedItemIds())
                     .itemIds(dto.getItemIds())
                     .build());

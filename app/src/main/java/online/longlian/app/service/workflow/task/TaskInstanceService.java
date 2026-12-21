@@ -86,7 +86,7 @@ public class TaskInstanceService {
     public TaskClaimResultBO assignTask(TaskInstanceAssignParamsBO params) {
         return mutationSupport.mutateTask(params.getInstanceId(), params.getOrgId(), params.getUserId(), (instance, project) -> {
             if (!mutationSupport.managesPlanning(project, params.getUserId(), params.isAllowAdminOverride())) {
-                throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "仅企划负责人可分配任务");
+                throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "仅企划负责人或具备企划代管权限的成员可分配任务");
             }
             organizationMembershipService.requireAssignableMember(params.getAssigneeId(), params.getOrgId());
             taskInstanceCommandHandler.validateAssignable(instance, params.getExpectedRevision());
@@ -159,7 +159,7 @@ public class TaskInstanceService {
                 params.getUserId(), true,
                 (instance, project) -> {
                     if (!mutationSupport.managesPlanning(project, params.getUserId(), params.isAllowAdminOverride())) {
-                        throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "仅企划负责人可代提交");
+                        throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, "仅企划负责人或具备企划代管权限的成员可代提交");
                     }
                     organizationMembershipService.requireAssignableMember(params.getAssigneeId(), params.getOrgId());
                     return taskInstanceCommandHandler.proxySubmit(

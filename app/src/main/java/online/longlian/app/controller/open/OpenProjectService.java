@@ -1,6 +1,7 @@
 package online.longlian.app.controller.open;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.util.OpenCursorCodec;
 import online.longlian.app.common.util.OpenQuerySupport;
 import online.longlian.app.infra.event.DomainEventPayloads;
@@ -17,11 +18,11 @@ import online.longlian.app.pojo.vo.open.OpenPageVO;
 import online.longlian.app.pojo.vo.open.OpenProjectCustomFieldVO;
 import online.longlian.app.pojo.vo.open.OpenProjectTagVO;
 import online.longlian.app.pojo.vo.open.OpenProjectVO;
+import online.longlian.app.service.project.PlanningAccessPolicy;
 import online.longlian.app.service.project.ProjectMetadataCodec;
 import online.longlian.app.service.project.ProjectSearchSupport;
 import online.longlian.app.service.user.UserSummaryResolver;
 import online.longlian.common.enumeration.Status;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -41,6 +42,7 @@ import java.util.stream.Collectors;
  * 键集分页无法用 Page 插件表达，用 LIMIT 取 limit+1 判定 hasMore。
  */
 @Service
+@RequiredArgsConstructor
 public class OpenProjectService {
 
     /** 业务时钟与库内时间一致，游标毫秒值按此时区换算。 */
@@ -50,21 +52,7 @@ public class OpenProjectService {
     private final ResourceService resourceService;
     private final ProjectTypeMapper projectTypeMapper;
     private final UserSummaryResolver userSummaryResolver;
-
-    @Autowired
-    public OpenProjectService(ProjectMapper projectMapper,
-                              ResourceService resourceService,
-                              ProjectTypeMapper projectTypeMapper,
-                              UserSummaryResolver userSummaryResolver) {
-        this.projectMapper = projectMapper;
-        this.resourceService = resourceService;
-        this.projectTypeMapper = projectTypeMapper;
-        this.userSummaryResolver = userSummaryResolver;
-    }
-
-    public OpenProjectService(ProjectMapper projectMapper, ResourceService resourceService) {
-        this(projectMapper, resourceService, null, null);
-    }
+    private final PlanningAccessPolicy planningAccessPolicy;
 
     public OpenPageVO<OpenProjectVO> listProjects(Long userId, Long orgId, OpenProjectListDTO dto) {
         int limit = OpenQuerySupport.resolveLimit(dto.getLimit());
@@ -112,7 +100,7 @@ public class OpenProjectService {
         if (rows.isEmpty()) {
             return new OpenPageVO<>(List.of(), null, false);
         }
-        List<OpenProjectVO> items = assembleProjectVOs(rows, userId);
+        List<OpenProjectVO> items = assembleProjectVOs(rows, userId, orgId);
         if (!hasMore) {
             return new OpenPageVO<>(items, null, false);
         }
@@ -122,12 +110,15 @@ public class OpenProjectService {
         return new OpenPageVO<>(items, nextCursor, true);
     }
 
-    public List<OpenProjectVO> assembleProjectVOs(List<Project> rows, Long userId) {
+    public List<OpenProjectVO> assembleProjectVOs(List<Project> rows, Long userId, Long orgId) {
         Map<Long, String> readUrls = batchReadUrls(rows);
         Map<Long, String> typeNames = batchTypeNames(rows);
         Map<Long, String> leaderNicknames = batchLeaderNicknames(rows);
+        // 整页仅检查一次组织级企划代管权，避免逐条查询（全页均为本人负责时直接短路）
+        boolean hasPlanningOverride = rows.stream().anyMatch(project -> !Objects.equals(project.getLeaderId(), userId))
+                && planningAccessPolicy.hasPlanningOverride(orgId, userId);
         return rows.stream()
-                .map(project -> toVO(project, readUrls, typeNames, leaderNicknames, userId))
+                .map(project -> toVO(project, readUrls, typeNames, leaderNicknames, userId, hasPlanningOverride))
                 .toList();
     }
 
@@ -223,7 +214,8 @@ public class OpenProjectService {
                                Map<Long, String> readUrls,
                                Map<Long, String> typeNames,
                                Map<Long, String> leaderNicknames,
-                               Long userId) {
+                               Long userId,
+                               boolean hasPlanningOverride) {
         ProjectMetadataCodec.ParsedMetadata parsed = ProjectMetadataCodec.parse(project.getMetadata());
         OpenProjectVO vo = new OpenProjectVO();
         vo.setId(project.getId());
@@ -237,8 +229,10 @@ public class OpenProjectService {
         vo.setStatus(project.getStatus());
         vo.setLeaderId(project.getLeaderId());
         vo.setLeaderNickname(project.getLeaderId() == null ? null : leaderNicknames.get(project.getLeaderId()));
+        boolean isLeader = Objects.equals(project.getLeaderId(), userId);
         vo.setCreator(Objects.equals(project.getCreatorId(), userId));
-        vo.setLeader(Objects.equals(project.getLeaderId(), userId));
+        vo.setLeader(isLeader);
+        vo.setCanManage(isLeader || hasPlanningOverride);
         vo.setTags(parsed.tags().stream()
                 .map(tag -> new OpenProjectTagVO(tag.key(), tag.value(), tag.color()))
                 .toList());

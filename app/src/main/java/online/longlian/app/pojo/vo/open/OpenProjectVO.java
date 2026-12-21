@@ -54,6 +54,9 @@ public class OpenProjectVO {
     @Schema(description = "当前密钥用户是否为企划当前负责人")
     private boolean leader;
 
+    @Schema(description = "当前密钥用户是否具有该企划的管理权（企划当前负责人或具备企划代管权限）")
+    private boolean canManage;
+
     @Schema(description = "结构化企划标签列表")
     private List<OpenProjectTagVO> tags;
 
