@@ -101,15 +101,19 @@ class OpenPlanningOverrideApiTest extends BaseApiTest {
         String textMeta = "[{\"key\":\"note\",\"label\":\"备注\",\"type\":\"text\",\"required\":true,\"options\":[]}]";
         jdbcTemplate.update(
                 "INSERT INTO `base_task` (id, org_id, name, description, meta_schema, status, creator_id) "
-                        + "VALUES (94101, ?, '翻译', '初译', ?, 1, ?), (94102, ?, '校对', '终校', ?, 1, ?)",
-                ORG_ID, textMeta, OWNER_ID, ORG_ID, textMeta, OWNER_ID);
+                        + "VALUES (94101, ?, '翻译', '初译', ?, 1, ?), (94102, ?, '校对', '终校', ?, 1, ?), "
+                        + "(94103, ?, '图源', '', '[]', 1, ?), (94104, ?, '嵌字', '', '[]', 1, ?), "
+                        + "(94105, ?, '审核', '', '[]', 1, ?)",
+                ORG_ID, textMeta, OWNER_ID, ORG_ID, textMeta, OWNER_ID,
+                ORG_ID, OWNER_ID, ORG_ID, OWNER_ID, ORG_ID, OWNER_ID);
         jdbcTemplate.update(
                 "INSERT INTO `task_template` (id, org_id, name, description, status, scope, ref_count, creator_id) "
                         + "VALUES (94201, ?, '组织标准模板', '通用', 1, 2, 0, ?)",
                 ORG_ID, OWNER_ID);
         jdbcTemplate.update(
                 "INSERT INTO `task_template_node` (id, task_template_id, base_task_id, sort, parallel_sort) "
-                        + "VALUES (94211, 94201, 94101, 1, 1)");
+                        + "VALUES (94211, 94201, 94103, 1, 1), (94212, 94201, 94101, 2, 1), "
+                        + "(94213, 94201, 94102, 3, 1), (94214, 94201, 94104, 4, 1), (94215, 94201, 94105, 5, 1)");
 
         // 1. 身份自省：hasPlanningOverride 精确区分角色权限
         given().header("X-Api-Key", ownerKey).get("/open/v1/me").then()
@@ -223,13 +227,24 @@ class OpenPlanningOverrideApiTest extends BaseApiTest {
         String node1Id = item1Resp.jsonPath().getString("data.nodes[0].nodeId");
         String task1Id = item1Resp.jsonPath().getString("data.nodes[0].taskInstanceId");
 
+        // 客户端按组织模板创建章节时会原样回传节点，包含 baseTaskName 和 baseTaskStatus。
+        List<Map<String, Object>> templateNodes = given().header("X-Api-Key", overrideKey)
+                .get("/open/v1/task-templates")
+                .then().body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .extract().jsonPath().getList("data.find { it.id == '94201' }.nodes");
+        Map<String, Object> chapter = Map.of("title", "第20.3话", "taskTemplateId", "94201", "nodes", templateNodes);
+        given().header("X-Api-Key", otherAdminKey)
+                .header("X-Idempotency-Key", UUID.randomUUID().toString())
+                .contentType(ContentType.JSON).body(chapter)
+                .post("/open/v1/projects/" + projectId + "/items")
+                .then().body("code", equalTo(ResultCode.UNAUTHORIZED_OPERATION.getCode()));
         Response item2Resp = given().header("X-Api-Key", overrideKey)
                 .header("X-Idempotency-Key", UUID.randomUUID().toString())
-                .contentType(ContentType.JSON)
-                .body(Map.of("title", "待删项目", "taskTemplateId", "94201",
-                        "nodes", List.of(Map.of("baseTaskId", "94101", "sort", 1, "parallelSort", 1, "name", "翻译"))))
+                .contentType(ContentType.JSON).body(chapter)
                 .post("/open/v1/projects/" + projectId + "/items");
-        item2Resp.then().body("code", equalTo(ResultCode.SUCCESS.getCode()));
+        item2Resp.then().body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.nodes.name", equalTo(List.of("图源", "翻译", "校对", "嵌字", "审核")))
+                .body("data.nodes.sort", equalTo(List.of(1, 2, 3, 4, 5)));
         String item2Id = item2Resp.jsonPath().getString("data.id");
 
         // 代管改项目名、查排序、重排、编辑任务流

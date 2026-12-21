@@ -927,6 +927,22 @@ class ProjectServiceTest {
     }
 
     @Test
+    void transferLeader_overrideDisabled_rejectsNonLeaderWithoutCheckingRoles() {
+        when(projectMapper.selectByIdForUpdate(100L)).thenReturn(enabledProject(2L));
+
+        assertThatThrownBy(() -> service.transferLeader(ProjectTransferLeaderParamsBO.builder()
+                .projectId(100L).orgId(1L).operatorId(9L).newLeaderId(5L).allowAdminOverride(false).build()))
+                .isInstanceOfSatisfying(AppException.class, ex -> {
+                    assertThat(ex.getCode()).isEqualTo(ResultCode.UNAUTHORIZED_OPERATION.getCode());
+                    assertThat(ex.getMsg()).isEqualTo("无权操作，仅企划负责人可转移企划负责人");
+                });
+
+        verify(orgRbacService, never()).hasPermission(any(), any(), any());
+        verify(projectMapper, never()).update(any(), any());
+        verify(inboxNotificationService, never()).createBatch(any());
+    }
+
+    @Test
     void transferLeader_nonManager_throwsUnauthorized() {
         when(projectMapper.selectByIdForUpdate(100L)).thenReturn(enabledProject(2L));
 
