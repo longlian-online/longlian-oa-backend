@@ -43,6 +43,18 @@ public final class PageResults {
         return new PageResultBO<>(records.stream().map(mapper).toList(), page.getTotal());
     }
 
+    public static <T> List<T> slice(List<T> items, int pageNum, int pageSize) {
+        if (items == null || items.isEmpty() || pageNum < 1 || pageSize < 1) {
+            return List.of();
+        }
+        long from = (long) (pageNum - 1) * pageSize;
+        if (from >= items.size()) {
+            return List.of();
+        }
+        int to = (int) Math.min(from + pageSize, items.size());
+        return List.copyOf(items.subList((int) from, to));
+    }
+
     public static <E, R> PageResultBO<R> fromBatch(IPage<E> page, Function<List<E>, List<R>> batchAssembler) {
         List<E> records = page.getRecords();
         if (records == null || records.isEmpty()) {

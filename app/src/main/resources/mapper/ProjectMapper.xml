@@ -2,22 +2,7 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="online.longlian.app.mapper.ProjectMapper">
 
-    <select id="selectLookupPage" resultType="online.longlian.app.pojo.bo.project.ProjectLookupResultBO">
-        <bind name="recent" value="params.sortBy == null or params.sortBy.name() == 'RECENT_SUBMISSION'"/>
-        <bind name="byName" value="params.sortBy != null and params.sortBy.name() == 'NAME'"/>
-        <bind name="asc" value="params.orderDir != null and params.orderDir.name() == 'ASC'"/>
-        SELECT p.id AS projectId, p.title AS projectTitle, t.id AS typeId, t.name AS typeName,
-        <choose>
-            <when test="recent">
-                (SELECT s.created_at
-                 FROM task_submission s
-                 INNER JOIN item i ON i.id = s.item_id AND i.project_id = s.project_id AND i.deleted_at IS NULL
-                 WHERE s.project_id = p.id AND s.deleted_at IS NULL
-                 ORDER BY s.created_at DESC LIMIT 1)
-            </when>
-            <when test="byName">NULL</when>
-            <otherwise>p.created_at</otherwise>
-        </choose> AS sortTime
+    <sql id="lookupFromWhere">
         FROM project p
         INNER JOIN project_type t ON t.id = p.type_id AND t.org_id = p.org_id AND t.deleted_at IS NULL
         WHERE p.org_id = #{params.orgId} AND p.deleted_at IS NULL
@@ -28,21 +13,34 @@
             </foreach>
             )
         </if>
-        ORDER BY
+    </sql>
+
+    <select id="selectLookupList" resultType="online.longlian.app.pojo.bo.project.ProjectLookupResultBO">
+        SELECT p.id AS projectId, p.title AS projectTitle, t.id AS typeId, t.name AS typeName, NULL AS sortTime
+        <include refid="lookupFromWhere"/>
+    </select>
+
+    <select id="selectLookupPage" resultType="online.longlian.app.pojo.bo.project.ProjectLookupResultBO">
+        <bind name="recent" value="params.sortBy == null or params.sortBy.name() == 'RECENT_SUBMISSION'"/>
+        <bind name="asc" value="params.orderDir != null and params.orderDir.name() == 'ASC'"/>
+        SELECT p.id AS projectId, p.title AS projectTitle, t.id AS typeId, t.name AS typeName,
         <choose>
-            <when test="byName">
-                p.title
-                <if test="params.orderDir != null and params.orderDir.name() == 'DESC'">DESC</if>
-                , p.id ASC
+            <when test="recent">
+                (SELECT s.created_at
+                 FROM task_submission s
+                 INNER JOIN item i ON i.id = s.item_id AND i.project_id = s.project_id AND i.deleted_at IS NULL
+                 WHERE s.project_id = p.id AND s.deleted_at IS NULL
+                 ORDER BY s.created_at DESC LIMIT 1)
             </when>
-            <otherwise>
-                <if test="recent">sortTime IS NULL ASC,</if>
-                sortTime
-                <if test="!asc">DESC</if>
-                <if test="recent">, p.created_at <if test="!asc">DESC</if></if>
-                , p.id <if test="!asc">DESC</if>
-            </otherwise>
-        </choose>
+            <otherwise>p.created_at</otherwise>
+        </choose> AS sortTime
+        <include refid="lookupFromWhere"/>
+        ORDER BY
+        <if test="recent">sortTime IS NULL ASC,</if>
+        sortTime
+        <if test="!asc">DESC</if>
+        <if test="recent">, p.created_at <if test="!asc">DESC</if></if>
+        , p.id <if test="!asc">DESC</if>
     </select>
 
     <resultMap id="searchResult" type="online.longlian.app.pojo.bo.project.ProjectSearchResultBO">

@@ -3,10 +3,11 @@ package online.longlian.app.mapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import online.longlian.app.common.enumeration.OrgFileSort;
 import online.longlian.app.common.enumeration.SortDirection;
 import online.longlian.app.pojo.entity.ProjectType;
 import org.apache.ibatis.annotations.Mapper;
+
+import java.util.List;
 
 /**
  * <p>
@@ -19,22 +20,18 @@ import org.apache.ibatis.annotations.Mapper;
 @Mapper
 public interface ProjectTypeMapper extends BaseMapper<ProjectType> {
 
-    default Page<ProjectType> selectOrgFilePage(Page<ProjectType> page, Long orgId,
-                                                OrgFileSort sortBy, SortDirection orderDir) {
-        LambdaQueryWrapper<ProjectType> query = new LambdaQueryWrapper<ProjectType>()
-                .eq(ProjectType::getOrgId, orgId);
-        if (sortBy == OrgFileSort.NAME) {
-            query.orderBy(true, orderDir != SortDirection.DESC, ProjectType::getName)
-                    .orderByAsc(ProjectType::getId);
-        } else if (sortBy == OrgFileSort.CREATED_AT) {
-            boolean asc = orderDir == SortDirection.ASC;
-            query.orderBy(true, asc, ProjectType::getCreatedAt)
-                    .orderBy(true, asc, ProjectType::getId);
-        } else {
-            query.orderByDesc(ProjectType::getPriority)
-                    .orderByAsc(ProjectType::getName)
-                    .orderByAsc(ProjectType::getId);
-        }
-        return selectPage(page, query);
+    default Page<ProjectType> selectOrgFileCreatedPage(Page<ProjectType> page, Long orgId, SortDirection orderDir) {
+        boolean asc = orderDir == SortDirection.ASC;
+        return selectPage(page, new LambdaQueryWrapper<ProjectType>()
+                .select(ProjectType::getId, ProjectType::getName)
+                .eq(ProjectType::getOrgId, orgId)
+                .orderBy(true, asc, ProjectType::getCreatedAt)
+                .orderBy(true, asc, ProjectType::getId));
+    }
+
+    default List<ProjectType> selectOrgFileNameList(Long orgId) {
+        return selectList(new LambdaQueryWrapper<ProjectType>()
+                .select(ProjectType::getId, ProjectType::getName, ProjectType::getPriority)
+                .eq(ProjectType::getOrgId, orgId));
     }
 }
