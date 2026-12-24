@@ -6,11 +6,14 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import online.longlian.app.pojo.bo.project.ProjectSearchParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectSearchResultBO;
+import online.longlian.app.pojo.bo.project.ProjectLookupParamsBO;
+import online.longlian.app.pojo.bo.project.ProjectLookupResultBO;
 import online.longlian.app.pojo.entity.Project;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * <p>
@@ -22,6 +25,11 @@ import java.time.LocalDateTime;
  */
 @Mapper
 public interface ProjectMapper extends BaseMapper<Project> {
+
+    // 联查所属类型，在分页前排除无法打开的目录，保证总数与结果一致。
+    Page<ProjectLookupResultBO> selectLookupPage(Page<ProjectLookupResultBO> page,
+                                                 @Param("params") ProjectLookupParamsBO params,
+                                                 @Param("patterns") List<String> patterns);
 
     default Project selectByIdForUpdate(Long projectId) {
         return selectOne(new LambdaQueryWrapper<Project>()

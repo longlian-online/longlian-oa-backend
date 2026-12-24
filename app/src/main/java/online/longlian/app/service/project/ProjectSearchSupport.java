@@ -48,7 +48,7 @@ public final class ProjectSearchSupport {
         return escapePattern(text);
     }
 
-    private static List<String> buildMatchPatterns(String keyword) {
+    public static List<String> buildMatchPatterns(String keyword) {
         return keywordVariants(keyword).stream().map(text -> "%" + escapePattern(text) + "%").toList();
     }
 

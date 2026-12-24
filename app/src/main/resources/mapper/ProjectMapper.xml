@@ -2,6 +2,37 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="online.longlian.app.mapper.ProjectMapper">
 
+    <select id="selectLookupPage" resultType="online.longlian.app.pojo.bo.project.ProjectLookupResultBO">
+        <bind name="recent" value="params.sortBy.name() == 'RECENT_SUBMISSION'"/>
+        SELECT p.id AS projectId, p.title AS projectTitle, t.id AS typeId, t.name AS typeName,
+        <choose>
+            <when test="recent">
+                (SELECT s.created_at
+                 FROM task_submission s
+                 JOIN item i ON i.id = s.item_id AND i.project_id = s.project_id AND i.deleted_at IS NULL
+                 WHERE s.project_id = p.id AND s.deleted_at IS NULL
+                 ORDER BY s.created_at DESC LIMIT 1)
+            </when>
+            <otherwise>p.created_at</otherwise>
+        </choose> AS sortTime
+        FROM project p
+        JOIN project_type t ON t.id = p.type_id AND t.org_id = p.org_id AND t.deleted_at IS NULL
+        WHERE p.org_id = #{params.orgId} AND p.deleted_at IS NULL
+        <if test="patterns != null and !patterns.isEmpty()">
+            AND (
+            <foreach collection="patterns" item="pattern" separator=" OR ">
+                p.title LIKE #{pattern} ESCAPE '!'
+            </foreach>
+            )
+        </if>
+        ORDER BY
+        <if test="recent">sortTime IS NULL ASC,</if>
+        sortTime
+        <if test="params.orderDir.name() == 'DESC'">DESC</if>
+        <if test="recent">, p.created_at DESC</if>
+        , p.id ASC
+    </select>
+
     <resultMap id="searchResult" type="online.longlian.app.pojo.bo.project.ProjectSearchResultBO">
         <id property="projectId" column="id"/>
         <result property="matchedMetadataPaths" column="matched_metadata_paths"/>

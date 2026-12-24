@@ -7,6 +7,7 @@ import online.longlian.common.enumeration.FileProcessStatus;
 import org.junit.jupiter.api.Test;
 
 import java.net.URI;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
@@ -391,6 +392,91 @@ public class OrgFileApiTest extends BaseApiTest {
                 .body("data.total", equalTo(0))
                 .body("data.entries", hasSize(0))
                 .body("data.projectId", nullValue());
+    }
+
+    @Test
+    void shouldFindBrowsableProjectsAcrossTypesAndPageInStableOrder() {
+        String token = admin();
+        jdbcTemplate.update("""
+                INSERT INTO project_type (id, org_id, name, status, creator_id, deleted_at) VALUES
+                (7, 1, '漫画', 1, 1, NULL), (8, 1, '动画', 0, 1, NULL),
+                (9, 2, '外组织', 1, 1, NULL), (10, 1, '已删除', 1, 1, NOW())
+                """);
+        jdbcTemplate.update("""
+                INSERT INTO project (id, org_id, type_id, title, creator_id, created_at) VALUES
+                (1, 1, 7, 'A魔女', 1, '2025-01-01'), (2, 1, 8, 'A魔女', 1, '2025-03-01'),
+                (3, 1, 7, 'B漫畫!_%', 1, '2025-02-01'), (4, 2, 9, '魔女', 1, NOW()),
+                (5, 1, 9, '魔女', 1, NOW()), (6, 1, 10, '魔女', 1, NOW()),
+                (7, 1, 7, '魔女', 1, NOW()), (8, 1, 11, '魔女', 1, NOW())
+                """);
+        jdbcTemplate.update("UPDATE project SET deleted_at=NOW() WHERE id=7");
+        jdbcTemplate.update("UPDATE project SET status=3, resource_status=0 WHERE id=2");
+
+        jdbcTemplate.update("""
+                INSERT INTO item (id, project_id, title, task_template_id, creator_id, deleted_at) VALUES
+                (11, 1, '第一话', 1, 1, NULL), (12, 1, '第二话', 1, 1, NULL),
+                (21, 2, '第一章', 1, 1, NULL), (31, 3, '已删除', 1, 1, NOW())
+                """);
+        jdbcTemplate.update("""
+                INSERT INTO task_submission
+                    (id, project_id, item_id, task_instance_id, item_task_node_id, submitter_id, created_at, deleted_at)
+                VALUES (1, 1, 11, 101, 101, 1, '2025-04-01', NULL),
+                       (2, 1, 12, 102, 102, 1, '2025-06-01', NULL),
+                       (3, 2, 21, 103, 103, 1, '2025-05-01', NULL),
+                       (4, 2, 21, 104, 104, 1, '2025-07-01', NOW()),
+                       (5, 3, 31, 105, 105, 1, '2025-08-01', NULL)
+                """);
+        authRequest(token).get("/orgadmin/files/projects").then().statusCode(200)
+                .body("data.total", equalTo(3)).body("data.list.projectId", equalTo(List.of("1", "2", "3")))
+                .body("data.list[0].sortTime", equalTo("2025-06-01 00:00:00"))
+                .body("data.list[2].sortTime", nullValue());
+        authRequest(token).queryParam("sortBy", "RECENT_SUBMISSION").queryParam("orderDir", "ASC")
+                .get("/orgadmin/files/projects").then().body("data.list.projectId", equalTo(List.of("2", "1", "3")))
+                .body("data.list[0].sortTime", equalTo("2025-05-01 00:00:00"));
+        authRequest(token).queryParam("keyword", " 魔女 ").queryParam("pageNum", 2).queryParam("pageSize", 1)
+                .get("/orgadmin/files/projects").then().statusCode(200)
+                .body("data.total", equalTo(2)).body("data.list", hasSize(1))
+                .body("data.list[0].projectId", equalTo("2")).body("data.list[0].projectTitle", equalTo("A魔女"))
+                .body("data.list[0].typeId", equalTo("8")).body("data.list[0].typeName", equalTo("动画"));
+        authRequest(token).queryParam("sortBy", "CREATED_AT").queryParam("orderDir", "DESC")
+                .get("/orgadmin/files/projects").then().body("data.list.projectId", equalTo(List.of("2", "3", "1")))
+                .body("data.list[0].sortTime", equalTo("2025-03-01 00:00:00"));
+        authRequest(token).queryParam("sortBy", "CREATED_AT").queryParam("orderDir", "ASC")
+                .get("/orgadmin/files/projects").then().body("data.list.projectId", equalTo(List.of("1", "3", "2")));
+        authRequest(token).queryParam("keyword", "!_%").get("/orgadmin/files/projects").then()
+                .body("data.total", equalTo(1)).body("data.list[0].projectId", equalTo("3"));
+        authRequest(token).queryParam("keyword", "漫画").get("/orgadmin/files/projects").then()
+                .body("data.total", equalTo(1)).body("data.list[0].projectId", equalTo("3"));
+    }
+
+    @Test
+    void shouldRequireFilesPermissionIndependentlyOfProjectManagement() {
+        createUserWithOrganization(1L, "regular", "123456", "regular@example.com", 1L, 1L, "ORG_USER");
+        jdbcTemplate.update("INSERT INTO org_role (id, org_id, name) VALUES (21, 1, '文件管理员')");
+        jdbcTemplate.update("INSERT INTO org_member_role (id, org_id, member_id, role_id) VALUES (22, 1, 1, 21)");
+        jdbcTemplate.update("INSERT INTO org_role_permission (id, org_id, role_id, permission_code) VALUES (23, 1, 21, 'org:files')");
+        String token = loginAs("regular", "123456");
+        authRequest(token).get("/orgadmin/files/projects").then().body("code", equalTo(ResultCode.SUCCESS.getCode()));
+        jdbcTemplate.update("UPDATE org_role_permission SET permission_code='org:projects' WHERE id=23");
+        authRequest(token).get("/orgadmin/files/projects").then()
+                .body("code", equalTo(ResultCode.UNAUTHORIZED_OPERATION.getCode()));
+    }
+
+    @Test
+    void shouldValidateProjectLookupFilters() {
+        String token = admin();
+        authRequest(token).queryParam("sortBy", "INVALID").get("/orgadmin/files/projects").then()
+                .body("code", equalTo(ResultCode.PARAM_ERROR.getCode()));
+        authRequest(token).queryParam("pageSize", 101).get("/orgadmin/files/projects").then()
+                .body("code", equalTo(ResultCode.PARAM_ERROR.getCode()));
+        authRequest(token).queryParam("keyword", "白".repeat(101)).get("/orgadmin/files/projects").then()
+                .body("code", equalTo(ResultCode.PARAM_ERROR.getCode()));
+        authRequest(token).queryParam("pageNum", "").get("/orgadmin/files/projects").then()
+                .body("code", equalTo(ResultCode.PARAM_ERROR.getCode()));
+        authRequest(token).queryParam("pageSize", "").get("/orgadmin/files/projects").then()
+                .body("code", equalTo(ResultCode.PARAM_ERROR.getCode()));
+        authRequest(token).queryParam("pageNum", "").queryParam("pageSize", "").get("/orgadmin/files/projects").then()
+                .body("code", equalTo(ResultCode.PARAM_ERROR.getCode()));
     }
 
     private String admin() {
