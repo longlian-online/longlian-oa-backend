@@ -5,32 +5,43 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import online.longlian.app.common.annotation.RequireOrgPermission;
 import online.longlian.app.common.annotation.ResponseMessage;
 import online.longlian.app.common.annotation.UserSession;
+import online.longlian.app.common.enumeration.OrgFileSort;
+import online.longlian.app.common.enumeration.OrgPermission;
 import online.longlian.app.common.enumeration.OrganizationDeclaration;
+import online.longlian.app.common.enumeration.SortDirection;
 import online.longlian.app.common.resolver.SessionContext;
-import online.longlian.app.pojo.bo.project.ProjectAttachmentDownloadResultBO;
-import online.longlian.app.pojo.bo.organization.file.OrgFileExpansionParamsBO;
-import online.longlian.app.pojo.bo.organization.file.OrgFileExpansionResultBO;
+import online.longlian.app.pojo.bo.common.PageParamsBO;
+import online.longlian.app.pojo.bo.common.PageResultBO;
 import online.longlian.app.pojo.bo.organization.file.OrgFileBatchFileResultBO;
 import online.longlian.app.pojo.bo.organization.file.OrgFileBatchTargetParamsBO;
 import online.longlian.app.pojo.bo.organization.file.OrgFileDiscardParamsBO;
 import online.longlian.app.pojo.bo.organization.file.OrgFileDownloadParamsBO;
 import online.longlian.app.pojo.bo.organization.file.OrgFileEntriesResultBO;
 import online.longlian.app.pojo.bo.organization.file.OrgFileEntryResultBO;
+import online.longlian.app.pojo.bo.organization.file.OrgFileExpansionParamsBO;
+import online.longlian.app.pojo.bo.organization.file.OrgFileExpansionResultBO;
 import online.longlian.app.pojo.bo.organization.file.OrgFileListParamsBO;
-import online.longlian.app.pojo.dto.orgadmin.OrgFileExpansionDTO;
+import online.longlian.app.pojo.bo.project.ProjectAttachmentDownloadResultBO;
+import online.longlian.app.pojo.bo.project.ProjectLookupParamsBO;
+import online.longlian.app.pojo.bo.project.ProjectLookupResultBO;
 import online.longlian.app.pojo.dto.orgadmin.OrgFileBatchTargetDTO;
-import online.longlian.app.pojo.vo.orgadmin.OrgFileExpansionVO;
+import online.longlian.app.pojo.dto.orgadmin.OrgFileExpansionDTO;
+import online.longlian.app.pojo.dto.orgadmin.OrgFileProjectQueryDTO;
+import online.longlian.app.pojo.vo.common.PageResultVO;
 import online.longlian.app.pojo.vo.orgadmin.OrgFileBatchFileVO;
 import online.longlian.app.pojo.vo.orgadmin.OrgFileDownloadVO;
 import online.longlian.app.pojo.vo.orgadmin.OrgFileEntriesVO;
 import online.longlian.app.pojo.vo.orgadmin.OrgFileEntryVO;
+import online.longlian.app.pojo.vo.orgadmin.OrgFileExpansionVO;
+import online.longlian.app.pojo.vo.orgadmin.OrgFileProjectVO;
+import online.longlian.app.service.project.ProjectLookupService;
 import online.longlian.app.usecase.orgfile.OrgFileService;
 import online.longlian.common.enumeration.OrgFileView;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.beans.BeanUtils;
-import online.longlian.app.common.annotation.RequireOrgPermission;
-import online.longlian.app.common.enumeration.OrgPermission;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -50,8 +61,24 @@ import java.util.List;
 public class OrgFileController {
 
     private final OrgFileService orgFileService;
+    private final ProjectLookupService projectLookupService;
 
-    @Operation(summary = "浏览组织文件", description = "不传 ID 为全部企划类型。传 typeId 为该类型下的企划。再传 projectId 后，view 省略或 item 为该企划下的项目，再传 itemId 为该项目全部版本的提交文件；view=task 为该企划下当前任务节点的并集，再传 taskId 为这些节点全部版本的提交文件。任务并集按节点上的原子任务标识归并，不读取原子任务表。类型、企划、任务和任务下的文件分页，项目下的提交文件不分页")
+    @Operation(summary = "查找企划目录", description = "跨类型按企划标题搜索，支持按名称、最近提交或企划创建时间排序。默认最近提交倒序，未提交企划排在末尾；省略 orderDir 时 NAME 默认 ASC，其余默认 DESC，每页 20 条")
+    @GetMapping("/projects")
+    @ResponseMessage("查询成功")
+    public PageResultVO<OrgFileProjectVO> projects(
+            @UserSession(OrganizationDeclaration.REQUIRED) SessionContext sessionContext,
+            @Valid @ParameterObject OrgFileProjectQueryDTO query) {
+        PageResultBO<ProjectLookupResultBO> result = projectLookupService.lookup(new ProjectLookupParamsBO(
+                sessionContext.orgId(), query.getKeyword(), query.getSortBy(), query.resolveOrderDir(),
+                new PageParamsBO(query.getPageNum(), query.getPageSize())));
+        return new PageResultVO<>(result.getList().stream()
+                .map(row -> new OrgFileProjectVO(row.projectId().toString(), row.projectTitle(),
+                        row.typeId().toString(), row.typeName(), row.sortTime()))
+                .toList(), result.getTotal());
+    }
+
+    @Operation(summary = "浏览组织文件", description = "不传 ID 为全部企划类型。传 typeId 为该类型下的企划。再传 projectId 后，view 省略或 item 为该企划下的项目，再传 itemId 为该项目全部版本的提交文件；view=task 为该企划下当前任务节点的并集，再传 taskId 为这些节点全部版本的提交文件。任务并集按节点上的原子任务标识归并，不读取原子任务表。类型、企划、项目、任务文件夹支持 NAME（默认 ASC）与 CREATED_AT（默认 DESC）；文件列表支持 RECENT_SUBMISSION（默认 DESC）；不适用于当前层级的 sortBy 自动回退为 DEFAULT。类型、企划、任务和任务下的文件分页，项目下的提交文件不分页")
     @GetMapping
     @ResponseMessage("查询成功")
     public OrgFileEntriesVO list(
@@ -61,6 +88,8 @@ public class OrgFileController {
             @Parameter(description = "企划 ID") @RequestParam(required = false) Long projectId,
             @Parameter(description = "项目 ID，仅项目视图") @RequestParam(required = false) Long itemId,
             @Parameter(description = "任务标识，仅任务视图。取自项目任务节点上的原子任务 ID") @RequestParam(required = false) Long taskId,
+            @Parameter(description = "排序字段，省略或 DEFAULT 为当前层级默认顺序") @RequestParam(required = false) OrgFileSort sortBy,
+            @Parameter(description = "排序方向，ASC 或 DESC") @RequestParam(required = false) SortDirection orderDir,
             @Parameter(description = "页码，从 1 开始") @RequestParam(required = false) Integer pageNum) {
         OrgFileEntriesResultBO result = orgFileService.list(OrgFileListParamsBO.builder()
                 .orgId(sessionContext.orgId())
@@ -69,6 +98,8 @@ public class OrgFileController {
                 .projectId(projectId)
                 .itemId(itemId)
                 .taskId(taskId)
+                .sortBy(sortBy)
+                .orderDir(orderDir)
                 .pageNum(pageNum == null || pageNum < 1 ? 1 : pageNum)
                 .pageSize(OrgFileService.PAGE_SIZE)
                 .build());

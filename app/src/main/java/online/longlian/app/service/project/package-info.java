@@ -4,6 +4,7 @@
  * 对外入口：
  * <ul>
  *   <li>{@link ProjectService} - 企划读写与成员查询入口</li>
+ *   <li>{@link ProjectLookupService} - 跨类型企划标题快速定位入口</li>
  *   <li>{@link ProjectAttachmentService} - 企划附件管理与下载签发</li>
  *   <li>{@link ProjectWorkflowPresetService} - 企划默认流程模板与固定组员分工管理</li>
  *   <li>{@link PlanningAccessPolicy} - 共享企划可见性、管理者权限与打回权限策略</li>

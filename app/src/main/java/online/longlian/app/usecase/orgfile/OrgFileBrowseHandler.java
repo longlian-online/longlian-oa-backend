@@ -3,6 +3,8 @@ package online.longlian.app.usecase.orgfile;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.RequiredArgsConstructor;
+import online.longlian.app.common.enumeration.OrgFileSort;
+import online.longlian.app.common.enumeration.SortDirection;
 import online.longlian.app.mapper.ItemMapper;
 import online.longlian.app.mapper.ItemTaskNodeMapper;
 import online.longlian.app.mapper.ProjectMapper;
@@ -26,12 +28,15 @@ import online.longlian.common.enumeration.OrgFileEntryKind;
 import online.longlian.common.enumeration.OrgFileView;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * 组织文件目录浏览：支持类型 → 企划 → 项目视图 / 任务视图的分页列表。
@@ -75,7 +80,26 @@ class OrgFileBrowseHandler {
 
     private OrgFileEntriesResultBO listTaskFolders(
             OrgFileListParamsBO params, ProjectType type, Project project) {
-        List<OrgFileTreeSupport.TaskGroup> groups = tree.taskGroups(tree.itemsOf(project));
+        List<OrgFileTreeSupport.TaskGroup> groups = new ArrayList<>(tree.taskGroups(tree.itemsOf(project)));
+        if (params.getSortBy() == OrgFileSort.NAME) {
+            Comparator<String> nameOrder = String.CASE_INSENSITIVE_ORDER
+                    .thenComparing(Comparator.naturalOrder());
+            if (params.getOrderDir() == SortDirection.DESC) {
+                nameOrder = nameOrder.reversed();
+            }
+            groups.sort(Comparator.comparing(OrgFileTreeSupport.TaskGroup::name, Comparator.nullsLast(nameOrder))
+                    .thenComparing(OrgFileTreeSupport.TaskGroup::baseTaskId, Comparator.nullsLast(Long::compareTo)));
+        } else if (params.getSortBy() == OrgFileSort.CREATED_AT) {
+            boolean asc = params.getOrderDir() == SortDirection.ASC;
+            Comparator<LocalDateTime> timeOrder = asc
+                    ? Comparator.nullsLast(Comparator.naturalOrder())
+                    : Comparator.nullsLast(Comparator.reverseOrder());
+            Comparator<Long> idOrder = asc
+                    ? Comparator.nullsLast(Comparator.naturalOrder())
+                    : Comparator.nullsLast(Comparator.reverseOrder());
+            groups.sort(Comparator.comparing(OrgFileTreeSupport.TaskGroup::createdAt, timeOrder)
+                    .thenComparing(OrgFileTreeSupport.TaskGroup::baseTaskId, idOrder));
+        }
         int from = (params.getPageNum() - 1) * params.getPageSize();
         int to = Math.min(from + params.getPageSize(), groups.size());
         List<OrgFileEntryResultBO> entries = new ArrayList<>();
@@ -102,7 +126,11 @@ class OrgFileBrowseHandler {
         for (Item item : items) {
             rows.add(new OrgFileTypeItemBO(item.getId(), item.getTitle(), project.getId(), project.getTitle()));
         }
-        List<OrgFileTreeSupport.PendingFile> pending = tree.pendingFiles(rows, params.getOrgId(), params.getTaskId());
+        List<OrgFileTreeSupport.PendingFile> pending = new ArrayList<>(
+                tree.pendingFiles(rows, params.getOrgId(), params.getTaskId()));
+        if (params.getSortBy() == OrgFileSort.RECENT_SUBMISSION) {
+            pending.sort(submissionOrder(params.getOrderDir(), OrgFileTreeSupport.PendingFile::submission));
+        }
         long pageStart = (long) (params.getPageNum() - 1) * params.getPageSize();
         long pageEnd = pageStart + params.getPageSize();
         List<OrgFileEntryResultBO> page = new ArrayList<>();
@@ -114,13 +142,9 @@ class OrgFileBrowseHandler {
     }
 
     private OrgFileEntriesResultBO listTypes(OrgFileListParamsBO params) {
-        Page<ProjectType> page = projectTypeMapper.selectPage(
+        Page<ProjectType> page = projectTypeMapper.selectOrgFilePage(
                 new Page<>(params.getPageNum(), params.getPageSize()),
-                new LambdaQueryWrapper<ProjectType>()
-                        .eq(ProjectType::getOrgId, params.getOrgId())
-                        .orderByDesc(ProjectType::getPriority)
-                        .orderByAsc(ProjectType::getName)
-                        .orderByAsc(ProjectType::getId));
+                params.getOrgId(), params.getSortBy(), params.getOrderDir());
         List<OrgFileEntryResultBO> entries = page.getRecords().stream()
                 .map(type -> OrgFileEntryResultBO.builder()
                         .id(type.getId().toString())
@@ -132,14 +156,9 @@ class OrgFileBrowseHandler {
     }
 
     private OrgFileEntriesResultBO listProjects(OrgFileListParamsBO params, ProjectType type) {
-        LambdaQueryWrapper<Project> query = new LambdaQueryWrapper<Project>()
-                .eq(Project::getOrgId, params.getOrgId());
-        if (type != null) {
-            query.eq(Project::getTypeId, type.getId());
-        }
-        Page<Project> page = projectMapper.selectPage(
+        Page<Project> page = projectMapper.selectOrgFilePage(
                 new Page<>(params.getPageNum(), params.getPageSize()),
-                query.orderByAsc(Project::getTitle).orderByAsc(Project::getId));
+                params.getOrgId(), type.getId(), params.getSortBy(), params.getOrderDir());
         List<OrgFileEntryResultBO> entries = page.getRecords().stream()
                 .map(project -> OrgFileEntryResultBO.builder()
                         .id(project.getId().toString())
@@ -152,12 +171,9 @@ class OrgFileBrowseHandler {
 
     private OrgFileEntriesResultBO listItems(OrgFileListParamsBO params, ProjectType type) {
         Project project = tree.requireProject(params.getProjectId(), params.getOrgId());
-        Page<Item> page = itemMapper.selectPage(
+        Page<Item> page = itemMapper.selectOrgFilePage(
                 new Page<>(params.getPageNum(), params.getPageSize()),
-                new LambdaQueryWrapper<Item>()
-                        .eq(Item::getProjectId, project.getId())
-                        .orderByAsc(Item::getSort)
-                        .orderByAsc(Item::getId));
+                project.getId(), params.getSortBy(), params.getOrderDir());
         List<OrgFileEntryResultBO> entries = page.getRecords().stream()
                 .map(item -> OrgFileEntryResultBO.builder()
                         .id(item.getId().toString())
@@ -171,8 +187,30 @@ class OrgFileBrowseHandler {
     private OrgFileEntriesResultBO listFiles(OrgFileListParamsBO params, ProjectType type) {
         Item item = tree.requireItem(params.getItemId(), params.getProjectId(), params.getOrgId());
         Project project = tree.requireProject(item.getProjectId(), params.getOrgId());
-        List<OrgFileEntryResultBO> entries = fileEntries(item.getId(), params.getOrgId());
+        List<ItemFile> files = fileEntries(item.getId(), params.getOrgId());
+        if (params.getSortBy() == OrgFileSort.RECENT_SUBMISSION) {
+            files.sort(submissionOrder(params.getOrderDir(), ItemFile::submission));
+        }
+        List<OrgFileEntryResultBO> entries = files.stream().map(ItemFile::entry).toList();
         return folder(type, project, item, entries.size(), entries);
+    }
+
+    private static <T> Comparator<T> submissionOrder(
+            SortDirection orderDir,
+            Function<T, TaskSubmission> submission) {
+        boolean asc = orderDir == SortDirection.ASC;
+        Comparator<LocalDateTime> timeOrder = asc
+                ? Comparator.nullsLast(Comparator.naturalOrder())
+                : Comparator.nullsLast(Comparator.reverseOrder());
+        Comparator<Long> idOrder = asc
+                ? Comparator.nullsLast(Comparator.naturalOrder())
+                : Comparator.nullsLast(Comparator.reverseOrder());
+        // List.sort 稳定排序，同次提交内的多文件沿用 meta_schema 字段顺序。
+        return Comparator.comparing((T item) -> submission.apply(item).getCreatedAt(), timeOrder)
+                .thenComparing(item -> submission.apply(item).getId(), idOrder);
+    }
+
+    private record ItemFile(TaskSubmission submission, OrgFileEntryResultBO entry) {
     }
 
     private OrgFileEntriesResultBO folder(
@@ -193,7 +231,7 @@ class OrgFileBrowseHandler {
                 .build();
     }
 
-    private List<OrgFileEntryResultBO> fileEntries(Long itemId, Long orgId) {
+    private List<ItemFile> fileEntries(Long itemId, Long orgId) {
         List<ItemTaskNode> nodes = itemTaskNodeMapper.selectList(new LambdaQueryWrapper<ItemTaskNode>()
                 .eq(ItemTaskNode::getItemId, itemId)
                 .orderByAsc(ItemTaskNode::getSort)
@@ -203,7 +241,7 @@ class OrgFileBrowseHandler {
         List<TaskSubmission> submissions = tree.listedSubmissions(itemId);
         Map<Long, List<TaskSubmission>> versions = tree.versionsByInstance(submissions);
         Map<Long, String> nicknames = tree.submitterNames(submissions);
-        List<OrgFileEntryResultBO> entries = new ArrayList<>();
+        List<ItemFile> entries = new ArrayList<>();
         for (ItemTaskNode node : nodes) {
             for (TaskInstance instance : instancesByNode.getOrDefault(node.getId(), List.of())) {
                 for (TaskSubmission submission : versions.getOrDefault(instance.getId(), List.of())) {
@@ -214,7 +252,7 @@ class OrgFileBrowseHandler {
         return entries;
     }
 
-    private List<OrgFileEntryResultBO> filesOf(
+    private List<ItemFile> filesOf(
             ItemTaskNode node,
             TaskInstance instance,
             TaskSubmission submission,
@@ -237,14 +275,14 @@ class OrgFileBrowseHandler {
                 : resourceService.findActivated(OrgFileTreeSupport.TASK_SUBMIT, instance.getId(), orgId, fileIds);
         Set<Long> deprecatedIds = resourceDeprecationService.deprecatedIds(fileIds);
         String submitterName = nicknames.getOrDefault(submission.getSubmitterId(), "");
-        List<OrgFileEntryResultBO> entries = new ArrayList<>();
+        List<ItemFile> entries = new ArrayList<>();
         for (TaskFormFieldBO field : fields) {
             Long fileId = tree.fileId(field, values);
             if (fileId == null || deprecatedIds.contains(fileId)) {
                 continue;
             }
-            entries.add(tree.fileEntry(node, instance, submission, field, fileId,
-                    resources.get(fileId), submitterName));
+            entries.add(new ItemFile(submission, tree.fileEntry(node, instance, submission, field, fileId,
+                    resources.get(fileId), submitterName)));
         }
         return entries;
     }

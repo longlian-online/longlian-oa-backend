@@ -81,7 +81,7 @@ class OrgFileTreeSupport {
     record CurrentFile(TaskFormFieldBO field, String taskName, Integer versionNo) {
     }
 
-    record TaskGroup(Long baseTaskId, String name) {
+    record TaskGroup(Long baseTaskId, String name, LocalDateTime createdAt) {
     }
 
     AppException missing(String message) {
@@ -171,9 +171,25 @@ class OrgFileTreeSupport {
             if (node.getBaseTaskId() == null) {
                 continue;
             }
-            groups.computeIfAbsent(node.getBaseTaskId(), id -> new TaskGroup(id, taskFolderName(node)));
+            groups.merge(
+                    node.getBaseTaskId(),
+                    new TaskGroup(node.getBaseTaskId(), taskFolderName(node), node.getCreatedAt()),
+                    (existing, incoming) -> new TaskGroup(
+                            existing.baseTaskId(),
+                            existing.name(),
+                            earliest(existing.createdAt(), incoming.createdAt())));
         }
         return List.copyOf(groups.values());
+    }
+
+    private static LocalDateTime earliest(LocalDateTime a, LocalDateTime b) {
+        if (a == null) {
+            return b;
+        }
+        if (b == null) {
+            return a;
+        }
+        return a.isBefore(b) ? a : b;
     }
 
     private static String taskFolderName(ItemTaskNode node) {
