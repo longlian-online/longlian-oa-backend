@@ -1,6 +1,8 @@
 package online.longlian.app.usecase.orgfile;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import online.longlian.app.common.enumeration.OrgFileSort;
+import online.longlian.app.common.enumeration.SortDirection;
 import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.mapper.ItemMapper;
@@ -55,6 +57,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -116,7 +119,7 @@ class OrgFileServiceTest {
         page.setRecords(List.of(project(2L, "白企划"), project(1L, "阿企划")));
         when(projectTypeMapper.selectById(2L))
                 .thenReturn(ProjectType.builder().id(2L).orgId(1L).name("漫画").build());
-        when(projectMapper.selectPage(any(), any())).thenReturn(page);
+        when(projectMapper.selectOrgFilePage(any(), eq(1L), eq(2L), any(), any())).thenReturn(page);
 
         OrgFileEntriesResultBO result = service.list(OrgFileListParamsBO.builder()
                 .orgId(1L).typeId(2L).pageNum(1).pageSize(OrgFileService.PAGE_SIZE).build());
@@ -291,7 +294,7 @@ class OrgFileServiceTest {
         Page<ProjectType> page = new Page<>(2, OrgFileService.PAGE_SIZE);
         page.setTotal(51);
         page.setRecords(List.of(ProjectType.builder().id(51L).orgId(1L).name("051").build()));
-        when(projectTypeMapper.selectPage(any(), any())).thenReturn(page);
+        when(projectTypeMapper.selectOrgFilePage(any(), eq(1L), any(), any())).thenReturn(page);
 
         OrgFileEntriesResultBO result = service.list(OrgFileListParamsBO.builder()
                 .orgId(1L).pageNum(2).pageSize(OrgFileService.PAGE_SIZE).build());
@@ -305,7 +308,7 @@ class OrgFileServiceTest {
         Page<ProjectType> page = new Page<>(1, OrgFileService.PAGE_SIZE);
         page.setTotal(1);
         page.setRecords(List.of(ProjectType.builder().id(2L).orgId(1L).name("漫画").priority(5).build()));
-        when(projectTypeMapper.selectPage(any(), any())).thenReturn(page);
+        when(projectTypeMapper.selectOrgFilePage(any(), eq(1L), any(), any())).thenReturn(page);
 
         OrgFileEntriesResultBO result = service.list(OrgFileListParamsBO.builder()
                 .orgId(1L).pageNum(1).pageSize(OrgFileService.PAGE_SIZE).build());
@@ -521,6 +524,159 @@ class OrgFileServiceTest {
                 .isInstanceOf(AppException.class)
                 .extracting("code")
                 .isEqualTo(ResultCode.PARAM_ERROR.getCode());
+    }
+
+    @Test
+    void shouldForwardSortParametersToFolderMapperPages() {
+        Page<ProjectType> typePage = new Page<>(1, OrgFileService.PAGE_SIZE);
+        typePage.setTotal(1);
+        typePage.setRecords(List.of(ProjectType.builder().id(2L).orgId(1L).name("漫画").build()));
+        when(projectTypeMapper.selectOrgFilePage(any(), eq(1L), eq(OrgFileSort.NAME), eq(SortDirection.DESC)))
+                .thenReturn(typePage);
+
+        Page<Project> projectPage = new Page<>(1, OrgFileService.PAGE_SIZE);
+        projectPage.setTotal(1);
+        projectPage.setRecords(List.of(project(10L, "白企划")));
+        when(projectTypeMapper.selectById(2L))
+                .thenReturn(ProjectType.builder().id(2L).orgId(1L).name("漫画").build());
+        when(projectMapper.selectOrgFilePage(any(), eq(1L), eq(2L), eq(OrgFileSort.NAME), eq(SortDirection.DESC)))
+                .thenReturn(projectPage);
+
+        Page<Item> itemPage = new Page<>(1, OrgFileService.PAGE_SIZE);
+        itemPage.setTotal(1);
+        itemPage.setRecords(List.of(Item.builder().id(30L).projectId(10L).title("第二话").build()));
+        when(projectMapper.selectById(10L)).thenReturn(project(10L, "白企划"));
+        when(itemMapper.selectOrgFilePage(any(), eq(10L), eq(OrgFileSort.NAME), eq(SortDirection.DESC)))
+                .thenReturn(itemPage);
+
+        assertThat(service.list(OrgFileListParamsBO.builder()
+                .orgId(1L).sortBy(OrgFileSort.NAME).orderDir(SortDirection.DESC)
+                .pageNum(1).pageSize(OrgFileService.PAGE_SIZE).build()).getEntries())
+                .extracting(OrgFileEntryResultBO::getName).containsExactly("漫画");
+        assertThat(service.list(OrgFileListParamsBO.builder()
+                .orgId(1L).typeId(2L).sortBy(OrgFileSort.NAME).orderDir(SortDirection.DESC)
+                .pageNum(1).pageSize(OrgFileService.PAGE_SIZE).build()).getEntries())
+                .extracting(OrgFileEntryResultBO::getName).containsExactly("白企划");
+        assertThat(service.list(OrgFileListParamsBO.builder()
+                .orgId(1L).projectId(10L).sortBy(OrgFileSort.NAME).orderDir(SortDirection.DESC)
+                .pageNum(1).pageSize(OrgFileService.PAGE_SIZE).build()).getEntries())
+                .extracting(OrgFileEntryResultBO::getName).containsExactly("第二话");
+    }
+
+    @Test
+    void shouldSortTaskFoldersByNameAndCreatedAtAscendingAndDescending() {
+        when(projectMapper.selectById(1L)).thenReturn(project(1L, "阿企划"));
+        when(itemMapper.selectList(any())).thenReturn(List.of(
+                Item.builder().id(3L).projectId(1L).title("第一话").build(),
+                Item.builder().id(4L).projectId(1L).title("第二话").build()));
+        when(itemTaskNodeMapper.selectList(any())).thenReturn(List.of(
+                ItemTaskNode.builder().id(7L).itemId(3L).baseTaskId(101L).name("Beta").sort(1)
+                        .createdAt(LocalDateTime.of(2026, 2, 1, 10, 0, 0)).build(),
+                ItemTaskNode.builder().id(8L).itemId(3L).baseTaskId(102L).name("Alpha").sort(2)
+                        .createdAt(LocalDateTime.of(2026, 3, 1, 10, 0, 0)).build(),
+                ItemTaskNode.builder().id(9L).itemId(3L).baseTaskId(103L).name("Gamma").sort(3)
+                        .createdAt(null).build(),
+                ItemTaskNode.builder().id(10L).itemId(4L).baseTaskId(102L).name("Alpha").sort(2)
+                        .createdAt(LocalDateTime.of(2026, 1, 1, 10, 0, 0)).build()));
+
+        OrgFileEntriesResultBO asc = service.list(OrgFileListParamsBO.builder()
+                .orgId(1L).projectId(1L).view(OrgFileView.task)
+                .sortBy(OrgFileSort.NAME).orderDir(SortDirection.ASC)
+                .pageNum(1).pageSize(OrgFileService.PAGE_SIZE).build());
+        OrgFileEntriesResultBO desc = service.list(OrgFileListParamsBO.builder()
+                .orgId(1L).projectId(1L).view(OrgFileView.task)
+                .sortBy(OrgFileSort.NAME).orderDir(SortDirection.DESC)
+                .pageNum(1).pageSize(OrgFileService.PAGE_SIZE).build());
+        OrgFileEntriesResultBO newestCreated = service.list(OrgFileListParamsBO.builder()
+                .orgId(1L).projectId(1L).view(OrgFileView.task)
+                .sortBy(OrgFileSort.CREATED_AT).orderDir(SortDirection.DESC)
+                .pageNum(1).pageSize(OrgFileService.PAGE_SIZE).build());
+        OrgFileEntriesResultBO oldestCreated = service.list(OrgFileListParamsBO.builder()
+                .orgId(1L).projectId(1L).view(OrgFileView.task)
+                .sortBy(OrgFileSort.CREATED_AT).orderDir(SortDirection.ASC)
+                .pageNum(1).pageSize(OrgFileService.PAGE_SIZE).build());
+
+        assertThat(asc.getEntries()).extracting(OrgFileEntryResultBO::getId)
+                .containsExactly("102", "101", "103");
+        assertThat(desc.getEntries()).extracting(OrgFileEntryResultBO::getId)
+                .containsExactly("103", "101", "102");
+        assertThat(newestCreated.getEntries()).extracting(OrgFileEntryResultBO::getId)
+                .containsExactly("101", "102", "103");
+        assertThat(oldestCreated.getEntries()).extracting(OrgFileEntryResultBO::getId)
+                .containsExactly("102", "101", "103");
+    }
+
+    @Test
+    void shouldSortFilesAndTaskFilesBySubmissionTimeDeterministicallyWithinSameSecond() {
+        LocalDateTime sameSecond = LocalDateTime.of(2026, 11, 7, 10, 0, 0);
+        when(itemMapper.selectById(3L)).thenReturn(Item.builder().id(3L).projectId(1L).title("第一话").build());
+        when(projectMapper.selectById(1L)).thenReturn(project(1L, "阿企划"));
+        when(itemMapper.selectList(any())).thenReturn(List.of(Item.builder().id(3L).projectId(1L).title("第一话").build()));
+        when(itemTaskNodeMapper.selectList(any())).thenReturn(List.of(
+                ItemTaskNode.builder().id(7L).itemId(3L).baseTaskId(101L).name("翻译").metaSchema(SCHEMA).sort(1).build(),
+                ItemTaskNode.builder().id(8L).itemId(3L).baseTaskId(102L).name("校对").metaSchema(SCHEMA).sort(2).build()));
+        when(taskInstanceMapper.selectList(any())).thenReturn(List.of(
+                TaskInstance.builder().id(8L).itemId(3L).projectId(1L).itemTaskNodeId(7L).build(),
+                TaskInstance.builder().id(9L).itemId(3L).projectId(1L).itemTaskNodeId(8L).build()));
+        TaskSubmission v1 = TaskSubmission.builder()
+                .id(1L).taskInstanceId(8L).submitterId(4L).versionNo(1)
+                .metadata("{\"script\":{\"fileId\":\"100\"}}")
+                .status(TaskSubmissionStatus.SUBMITTED).createdAt(sameSecond).build();
+        TaskSubmission v2 = TaskSubmission.builder()
+                .id(2L).taskInstanceId(8L).submitterId(4L).versionNo(2)
+                .metadata("{\"script\":{\"fileId\":\"101\"},\"extra\":{\"fileId\":\"102\"}}")
+                .status(TaskSubmissionStatus.SUBMITTED).createdAt(sameSecond).build();
+        TaskSubmission crossTaskLater = TaskSubmission.builder()
+                .id(3L).taskInstanceId(9L).submitterId(4L).versionNo(1)
+                .metadata("{\"script\":{\"fileId\":\"103\"}}")
+                .status(TaskSubmissionStatus.SUBMITTED).createdAt(sameSecond).build();
+        when(taskSubmissionMapper.selectList(any())).thenReturn(List.of(v1, v2, crossTaskLater));
+        when(userMapper.selectList(any())).thenReturn(List.of(User.builder().id(4L).nickname("小林").build()));
+        when(resourceService.findActivated(eq("task_submit"), eq(8L), eq(1L), any()))
+                .thenAnswer(inv -> {
+                    List<Long> ids = inv.getArgument(3);
+                    Map<Long, ActivatedResourceResultBO> map = new java.util.HashMap<>();
+                    if (ids.contains(100L)) map.put(100L, resource(100L, "v1.pdf"));
+                    if (ids.contains(101L)) map.put(101L, resource(101L, "v2-script.pdf"));
+                    if (ids.contains(102L)) map.put(102L, resource(102L, "v2-extra.pdf"));
+                    return map;
+                });
+        when(resourceService.findActivated(eq("task_submit"), eq(9L), eq(1L), any()))
+                .thenReturn(Map.of(103L, resource(103L, "proofread-v1.pdf")));
+
+        OrgFileEntriesResultBO oldestFirst = service.list(OrgFileListParamsBO.builder()
+                .orgId(1L).projectId(1L).itemId(3L)
+                .sortBy(OrgFileSort.RECENT_SUBMISSION).orderDir(SortDirection.ASC)
+                .pageNum(1).pageSize(OrgFileService.PAGE_SIZE).build());
+        assertThat(oldestFirst.getEntries()).extracting(OrgFileEntryResultBO::getName)
+                .containsExactly("v1.pdf", "v2-script.pdf", "v2-extra.pdf", "proofread-v1.pdf");
+
+        OrgFileEntriesResultBO newestFirst = service.list(OrgFileListParamsBO.builder()
+                .orgId(1L).projectId(1L).itemId(3L)
+                .sortBy(OrgFileSort.RECENT_SUBMISSION).orderDir(SortDirection.DESC)
+                .pageNum(1).pageSize(OrgFileService.PAGE_SIZE).build());
+        assertThat(newestFirst.getEntries()).extracting(OrgFileEntryResultBO::getName)
+                .containsExactly("proofread-v1.pdf", "v2-script.pdf", "v2-extra.pdf", "v1.pdf");
+
+        OrgFileEntriesResultBO taskNewest = service.list(OrgFileListParamsBO.builder()
+                .orgId(1L).projectId(1L).view(OrgFileView.task).taskId(101L)
+                .sortBy(OrgFileSort.RECENT_SUBMISSION).orderDir(SortDirection.DESC)
+                .pageNum(1).pageSize(OrgFileService.PAGE_SIZE).build());
+        assertThat(taskNewest.getEntries()).extracting(OrgFileEntryResultBO::getName)
+                .containsExactly("v2-script.pdf", "v2-extra.pdf", "v1.pdf");
+
+        OrgFileEntriesResultBO taskPage1 = service.list(OrgFileListParamsBO.builder()
+                .orgId(1L).projectId(1L).view(OrgFileView.task).taskId(101L)
+                .sortBy(OrgFileSort.RECENT_SUBMISSION).orderDir(SortDirection.ASC)
+                .pageNum(1).pageSize(2).build());
+        OrgFileEntriesResultBO taskPage2 = service.list(OrgFileListParamsBO.builder()
+                .orgId(1L).projectId(1L).view(OrgFileView.task).taskId(101L)
+                .sortBy(OrgFileSort.RECENT_SUBMISSION).orderDir(SortDirection.ASC)
+                .pageNum(2).pageSize(2).build());
+        assertThat(taskPage1.getEntries()).extracting(OrgFileEntryResultBO::getName)
+                .containsExactly("v1.pdf", "v2-script.pdf");
+        assertThat(taskPage2.getEntries()).extracting(OrgFileEntryResultBO::getName)
+                .containsExactly("v2-extra.pdf");
     }
 
     private Project project(Long id, String title) {

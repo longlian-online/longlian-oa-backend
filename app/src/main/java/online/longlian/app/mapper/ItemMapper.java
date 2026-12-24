@@ -1,7 +1,11 @@
 package online.longlian.app.mapper;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import online.longlian.app.common.enumeration.OrgFileSort;
+import online.longlian.app.common.enumeration.SortDirection;
 import online.longlian.app.pojo.entity.Item;
 import online.longlian.app.pojo.bo.workflow.item.ItemSortUpdateBO;
 import online.longlian.app.pojo.bo.organization.file.OrgFileTypeItemBO;
@@ -65,6 +69,24 @@ public interface ItemMapper extends BaseMapper<Item> {
                                                  @Param("typeId") Long typeId,
                                                  @Param("offset") long offset,
                                                  @Param("limit") int limit);
+
+    default Page<Item> selectOrgFilePage(Page<Item> page, Long projectId,
+                                         OrgFileSort sortBy, SortDirection orderDir) {
+        LambdaQueryWrapper<Item> query = new LambdaQueryWrapper<Item>()
+                .eq(Item::getProjectId, projectId);
+        if (sortBy == OrgFileSort.NAME) {
+            query.orderBy(true, orderDir != SortDirection.DESC, Item::getTitle)
+                    .orderByAsc(Item::getId);
+        } else if (sortBy == OrgFileSort.CREATED_AT) {
+            boolean asc = orderDir == SortDirection.ASC;
+            query.orderBy(true, asc, Item::getCreatedAt)
+                    .orderBy(true, asc, Item::getId);
+        } else {
+            query.orderByAsc(Item::getSort)
+                    .orderByAsc(Item::getId);
+        }
+        return selectPage(page, query);
+    }
 
     default int updateTitleById(Long itemId, Long projectId, String title, LocalDateTime updatedAt) {
         return update(null, new LambdaUpdateWrapper<Item>()

@@ -3,20 +3,23 @@
 <mapper namespace="online.longlian.app.mapper.ProjectMapper">
 
     <select id="selectLookupPage" resultType="online.longlian.app.pojo.bo.project.ProjectLookupResultBO">
-        <bind name="recent" value="params.sortBy.name() == 'RECENT_SUBMISSION'"/>
+        <bind name="recent" value="params.sortBy == null or params.sortBy.name() == 'RECENT_SUBMISSION'"/>
+        <bind name="byName" value="params.sortBy != null and params.sortBy.name() == 'NAME'"/>
+        <bind name="asc" value="params.orderDir != null and params.orderDir.name() == 'ASC'"/>
         SELECT p.id AS projectId, p.title AS projectTitle, t.id AS typeId, t.name AS typeName,
         <choose>
             <when test="recent">
                 (SELECT s.created_at
                  FROM task_submission s
-                 JOIN item i ON i.id = s.item_id AND i.project_id = s.project_id AND i.deleted_at IS NULL
+                 INNER JOIN item i ON i.id = s.item_id AND i.project_id = s.project_id AND i.deleted_at IS NULL
                  WHERE s.project_id = p.id AND s.deleted_at IS NULL
                  ORDER BY s.created_at DESC LIMIT 1)
             </when>
+            <when test="byName">NULL</when>
             <otherwise>p.created_at</otherwise>
         </choose> AS sortTime
         FROM project p
-        JOIN project_type t ON t.id = p.type_id AND t.org_id = p.org_id AND t.deleted_at IS NULL
+        INNER JOIN project_type t ON t.id = p.type_id AND t.org_id = p.org_id AND t.deleted_at IS NULL
         WHERE p.org_id = #{params.orgId} AND p.deleted_at IS NULL
         <if test="patterns != null and !patterns.isEmpty()">
             AND (
@@ -26,11 +29,20 @@
             )
         </if>
         ORDER BY
-        <if test="recent">sortTime IS NULL ASC,</if>
-        sortTime
-        <if test="params.orderDir.name() == 'DESC'">DESC</if>
-        <if test="recent">, p.created_at DESC</if>
-        , p.id ASC
+        <choose>
+            <when test="byName">
+                p.title
+                <if test="params.orderDir != null and params.orderDir.name() == 'DESC'">DESC</if>
+                , p.id ASC
+            </when>
+            <otherwise>
+                <if test="recent">sortTime IS NULL ASC,</if>
+                sortTime
+                <if test="!asc">DESC</if>
+                <if test="recent">, p.created_at <if test="!asc">DESC</if></if>
+                , p.id <if test="!asc">DESC</if>
+            </otherwise>
+        </choose>
     </select>
 
     <resultMap id="searchResult" type="online.longlian.app.pojo.bo.project.ProjectSearchResultBO">

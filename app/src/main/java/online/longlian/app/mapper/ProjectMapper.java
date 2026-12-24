@@ -4,6 +4,8 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import online.longlian.app.common.enumeration.OrgFileSort;
+import online.longlian.app.common.enumeration.SortDirection;
 import online.longlian.app.pojo.bo.project.ProjectSearchParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectSearchResultBO;
 import online.longlian.app.pojo.bo.project.ProjectLookupParamsBO;
@@ -30,6 +32,21 @@ public interface ProjectMapper extends BaseMapper<Project> {
     Page<ProjectLookupResultBO> selectLookupPage(Page<ProjectLookupResultBO> page,
                                                  @Param("params") ProjectLookupParamsBO params,
                                                  @Param("patterns") List<String> patterns);
+
+    default Page<Project> selectOrgFilePage(Page<Project> page, Long orgId, Long typeId,
+                                            OrgFileSort sortBy, SortDirection orderDir) {
+        LambdaQueryWrapper<Project> query = new LambdaQueryWrapper<Project>()
+                .eq(Project::getOrgId, orgId);
+        if (typeId != null) {
+            query.eq(Project::getTypeId, typeId);
+        }
+        if (sortBy == OrgFileSort.CREATED_AT) {
+            boolean asc = orderDir == SortDirection.ASC;
+            return selectPage(page, query.orderBy(true, asc, Project::getCreatedAt).orderBy(true, asc, Project::getId));
+        }
+        boolean asc = !(sortBy == OrgFileSort.NAME && orderDir == SortDirection.DESC);
+        return selectPage(page, query.orderBy(true, asc, Project::getTitle).orderByAsc(Project::getId));
+    }
 
     default Project selectByIdForUpdate(Long projectId) {
         return selectOne(new LambdaQueryWrapper<Project>()

@@ -1,5 +1,8 @@
 package online.longlian.app.controller.orgadmin;
 
+import online.longlian.app.common.enumeration.OrgFileSort;
+import online.longlian.app.common.enumeration.ProjectLookupSort;
+import online.longlian.app.common.enumeration.SortDirection;
 import online.longlian.app.common.handler.GlobalExceptionHandler;
 import online.longlian.app.common.resolver.SessionContext;
 import online.longlian.app.common.result.ResultCode;
@@ -48,17 +51,38 @@ class OrgFileControllerTest {
         OrgFileController controller = new OrgFileController(orgFileService, projectLookupService);
         when(orgFileService.list(any())).thenReturn(OrgFileEntriesResultBO.builder().entries(null).build());
 
-        OrgFileEntriesVO vo = controller.list(new SessionContext(1L, 10L), null, null, null, null, null, null);
+        OrgFileEntriesVO vo = controller.list(new SessionContext(1L, 10L), null, null, null, null, null, null, null, null);
         assertThat(vo.getEntries()).isEmpty();
+    }
+
+    @Test
+    void listShouldForwardSortParameters() throws Exception {
+        when(orgFileService.list(any())).thenReturn(OrgFileEntriesResultBO.builder().entries(List.of()).total(0L).build());
+        MockMvc mockMvc = buildMockMvc();
+
+        mockMvc.perform(get("/orgadmin/files")
+                        .param("typeId", "7")
+                        .param("sortBy", "RECENT_SUBMISSION")
+                        .param("orderDir", "DESC"))
+                .andExpect(status().isOk());
+
+        verify(orgFileService).list(argThat(params ->
+                params.getOrgId().equals(10L)
+                        && params.getTypeId().equals(7L)
+                        && params.getSortBy() == OrgFileSort.RECENT_SUBMISSION
+                        && params.getOrderDir() == SortDirection.DESC));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {
             "/orgadmin/files/projects?pageNum=",
             "/orgadmin/files/projects?pageSize=",
-            "/orgadmin/files/projects?pageNum=&pageSize="
+            "/orgadmin/files/projects?pageNum=&pageSize=",
+            "/orgadmin/files/projects?sortBy=",
+            "/orgadmin/files/projects?orderDir=",
+            "/orgadmin/files/projects?sortBy=NAME&orderDir="
     })
-    void projectsShouldRejectBlankPaginationParameters(String url) throws Exception {
+    void projectsShouldRejectBlankPaginationAndSortParameters(String url) throws Exception {
         MockMvc mockMvc = buildMockMvc();
 
         mockMvc.perform(get(url))
@@ -66,6 +90,21 @@ class OrgFileControllerTest {
                 .andExpect(jsonPath("$.code").value(ResultCode.PARAM_ERROR.getCode()));
 
         verifyNoInteractions(projectLookupService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "/orgadmin/files?sortBy=INVALID",
+            "/orgadmin/files?orderDir=INVALID"
+    })
+    void listShouldRejectInvalidSortParameters(String url) throws Exception {
+        MockMvc mockMvc = buildMockMvc();
+
+        mockMvc.perform(get(url))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(ResultCode.PARAM_ERROR.getCode()));
+
+        verifyNoInteractions(orgFileService);
     }
 
     @Test
@@ -78,8 +117,24 @@ class OrgFileControllerTest {
 
         verify(projectLookupService).lookup(argThat(params ->
                 params.orgId().equals(10L)
+                        && params.sortBy() == ProjectLookupSort.RECENT_SUBMISSION
+                        && params.orderDir() == SortDirection.DESC
                         && params.page().getPageNum().equals(1)
                         && params.page().getPageSize().equals(20)));
+    }
+
+    @Test
+    void projectsShouldDefaultOrderDirToAscWhenSortingByName() throws Exception {
+        when(projectLookupService.lookup(any())).thenReturn(new PageResultBO<>(List.of(), 0L));
+        MockMvc mockMvc = buildMockMvc();
+
+        mockMvc.perform(get("/orgadmin/files/projects").param("sortBy", "NAME"))
+                .andExpect(status().isOk());
+
+        verify(projectLookupService).lookup(argThat(params ->
+                params.orgId().equals(10L)
+                        && params.sortBy() == ProjectLookupSort.NAME
+                        && params.orderDir() == SortDirection.ASC));
     }
 
     private MockMvc buildMockMvc() {
