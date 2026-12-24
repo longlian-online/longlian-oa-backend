@@ -5,6 +5,8 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.common.enumeration.OrgFileSort;
 import online.longlian.app.common.enumeration.SortDirection;
+import online.longlian.app.common.util.ChineseNameOrder;
+import online.longlian.app.common.util.PageResults;
 import online.longlian.app.mapper.ItemMapper;
 import online.longlian.app.mapper.ItemTaskNodeMapper;
 import online.longlian.app.mapper.ProjectMapper;
@@ -82,13 +84,8 @@ class OrgFileBrowseHandler {
             OrgFileListParamsBO params, ProjectType type, Project project) {
         List<OrgFileTreeSupport.TaskGroup> groups = new ArrayList<>(tree.taskGroups(tree.itemsOf(project)));
         if (params.getSortBy() == OrgFileSort.NAME) {
-            Comparator<String> nameOrder = String.CASE_INSENSITIVE_ORDER
-                    .thenComparing(Comparator.naturalOrder());
-            if (params.getOrderDir() == SortDirection.DESC) {
-                nameOrder = nameOrder.reversed();
-            }
-            groups.sort(Comparator.comparing(OrgFileTreeSupport.TaskGroup::name, Comparator.nullsLast(nameOrder))
-                    .thenComparing(OrgFileTreeSupport.TaskGroup::baseTaskId, Comparator.nullsLast(Long::compareTo)));
+            ChineseNameOrder.sort(groups, OrgFileTreeSupport.TaskGroup::name,
+                    OrgFileTreeSupport.TaskGroup::baseTaskId, params.getOrderDir());
         } else if (params.getSortBy() == OrgFileSort.CREATED_AT) {
             boolean asc = params.getOrderDir() == SortDirection.ASC;
             Comparator<LocalDateTime> timeOrder = asc
@@ -100,18 +97,14 @@ class OrgFileBrowseHandler {
             groups.sort(Comparator.comparing(OrgFileTreeSupport.TaskGroup::createdAt, timeOrder)
                     .thenComparing(OrgFileTreeSupport.TaskGroup::baseTaskId, idOrder));
         }
-        int from = (params.getPageNum() - 1) * params.getPageSize();
-        int to = Math.min(from + params.getPageSize(), groups.size());
-        List<OrgFileEntryResultBO> entries = new ArrayList<>();
-        if (from < groups.size()) {
-            for (OrgFileTreeSupport.TaskGroup group : groups.subList(from, to)) {
-                entries.add(OrgFileEntryResultBO.builder()
+        List<OrgFileEntryResultBO> entries = PageResults.slice(groups, params.getPageNum(), params.getPageSize())
+                .stream()
+                .map(group -> OrgFileEntryResultBO.builder()
                         .id(group.baseTaskId().toString())
                         .kind(OrgFileEntryKind.FOLDER)
                         .name(group.name())
-                        .build());
-            }
-        }
+                        .build())
+                .toList();
         return folder(type, project, null, groups.size(), entries);
     }
 
@@ -142,46 +135,86 @@ class OrgFileBrowseHandler {
     }
 
     private OrgFileEntriesResultBO listTypes(OrgFileListParamsBO params) {
-        Page<ProjectType> page = projectTypeMapper.selectOrgFilePage(
-                new Page<>(params.getPageNum(), params.getPageSize()),
-                params.getOrgId(), params.getSortBy(), params.getOrderDir());
-        List<OrgFileEntryResultBO> entries = page.getRecords().stream()
+        if (params.getSortBy() == OrgFileSort.CREATED_AT) {
+            Page<ProjectType> page = projectTypeMapper.selectOrgFileCreatedPage(
+                    new Page<>(params.getPageNum(), params.getPageSize()),
+                    params.getOrgId(), params.getOrderDir());
+            return OrgFileEntriesResultBO.builder()
+                    .total(page.getTotal())
+                    .entries(toTypeEntries(page.getRecords()))
+                    .build();
+        }
+        List<ProjectType> types = new ArrayList<>(projectTypeMapper.selectOrgFileNameList(params.getOrgId()));
+        if (params.getSortBy() == OrgFileSort.NAME) {
+            ChineseNameOrder.sort(types, ProjectType::getName, ProjectType::getId, params.getOrderDir());
+        } else {
+            ChineseNameOrder.sort(types,
+                    Comparator.comparing(ProjectType::getPriority, Comparator.nullsLast(Comparator.reverseOrder())),
+                    ProjectType::getName, ProjectType::getId, SortDirection.ASC);
+        }
+        return OrgFileEntriesResultBO.builder()
+                .total((long) types.size())
+                .entries(toTypeEntries(PageResults.slice(types, params.getPageNum(), params.getPageSize())))
+                .build();
+    }
+
+    private List<OrgFileEntryResultBO> toTypeEntries(List<ProjectType> types) {
+        return types.stream()
                 .map(type -> OrgFileEntryResultBO.builder()
                         .id(type.getId().toString())
                         .kind(OrgFileEntryKind.FOLDER)
                         .name(type.getName())
                         .build())
                 .toList();
-        return OrgFileEntriesResultBO.builder().total(page.getTotal()).entries(entries).build();
     }
 
     private OrgFileEntriesResultBO listProjects(OrgFileListParamsBO params, ProjectType type) {
-        Page<Project> page = projectMapper.selectOrgFilePage(
-                new Page<>(params.getPageNum(), params.getPageSize()),
-                params.getOrgId(), type.getId(), params.getSortBy(), params.getOrderDir());
-        List<OrgFileEntryResultBO> entries = page.getRecords().stream()
+        if (params.getSortBy() == OrgFileSort.CREATED_AT) {
+            Page<Project> page = projectMapper.selectOrgFileCreatedPage(
+                    new Page<>(params.getPageNum(), params.getPageSize()),
+                    params.getOrgId(), type.getId(), params.getOrderDir());
+            return folder(type, null, null, page.getTotal(), toProjectEntries(page.getRecords()));
+        }
+        List<Project> projects = new ArrayList<>(projectMapper.selectOrgFileNameList(params.getOrgId(), type.getId()));
+        SortDirection dir = params.getSortBy() == OrgFileSort.NAME && params.getOrderDir() == SortDirection.DESC
+                ? SortDirection.DESC : SortDirection.ASC;
+        ChineseNameOrder.sort(projects, Project::getTitle, Project::getId, dir);
+        return folder(type, null, null, projects.size(),
+                toProjectEntries(PageResults.slice(projects, params.getPageNum(), params.getPageSize())));
+    }
+
+    private List<OrgFileEntryResultBO> toProjectEntries(List<Project> projects) {
+        return projects.stream()
                 .map(project -> OrgFileEntryResultBO.builder()
                         .id(project.getId().toString())
                         .kind(OrgFileEntryKind.FOLDER)
                         .name(project.getTitle())
                         .build())
                 .toList();
-        return folder(type, null, null, page.getTotal(), entries);
     }
 
     private OrgFileEntriesResultBO listItems(OrgFileListParamsBO params, ProjectType type) {
         Project project = tree.requireProject(params.getProjectId(), params.getOrgId());
+        if (params.getSortBy() == OrgFileSort.NAME) {
+            List<Item> items = new ArrayList<>(itemMapper.selectOrgFileNameList(project.getId()));
+            ChineseNameOrder.sort(items, Item::getTitle, Item::getId, params.getOrderDir());
+            return folder(type, project, null, items.size(),
+                    toItemEntries(PageResults.slice(items, params.getPageNum(), params.getPageSize())));
+        }
         Page<Item> page = itemMapper.selectOrgFilePage(
                 new Page<>(params.getPageNum(), params.getPageSize()),
                 project.getId(), params.getSortBy(), params.getOrderDir());
-        List<OrgFileEntryResultBO> entries = page.getRecords().stream()
+        return folder(type, project, null, page.getTotal(), toItemEntries(page.getRecords()));
+    }
+
+    private List<OrgFileEntryResultBO> toItemEntries(List<Item> items) {
+        return items.stream()
                 .map(item -> OrgFileEntryResultBO.builder()
                         .id(item.getId().toString())
                         .kind(OrgFileEntryKind.FOLDER)
                         .name(item.getTitle())
                         .build())
                 .toList();
-        return folder(type, project, null, page.getTotal(), entries);
     }
 
     private OrgFileEntriesResultBO listFiles(OrgFileListParamsBO params, ProjectType type) {

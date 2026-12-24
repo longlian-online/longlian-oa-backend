@@ -114,12 +114,10 @@ class OrgFileServiceTest {
 
     @Test
     void shouldListPlanningsUnderAType() {
-        Page<Project> page = new Page<>(1, OrgFileService.PAGE_SIZE);
-        page.setTotal(2);
-        page.setRecords(List.of(project(2L, "白企划"), project(1L, "阿企划")));
         when(projectTypeMapper.selectById(2L))
                 .thenReturn(ProjectType.builder().id(2L).orgId(1L).name("漫画").build());
-        when(projectMapper.selectOrgFilePage(any(), eq(1L), eq(2L), any(), any())).thenReturn(page);
+        when(projectMapper.selectOrgFileNameList(1L, 2L))
+                .thenReturn(List.of(project(2L, "白企划"), project(1L, "阿企划")));
 
         OrgFileEntriesResultBO result = service.list(OrgFileListParamsBO.builder()
                 .orgId(1L).typeId(2L).pageNum(1).pageSize(OrgFileService.PAGE_SIZE).build());
@@ -127,7 +125,7 @@ class OrgFileServiceTest {
         assertThat(result.getTotal()).isEqualTo(2);
         assertThat(result.getTypeName()).isEqualTo("漫画");
         assertThat(result.getProjectId()).isNull();
-        assertThat(result.getEntries()).extracting("name").containsExactly("白企划", "阿企划");
+        assertThat(result.getEntries()).extracting("name").containsExactly("阿企划", "白企划");
         assertThat(result.getEntries()).allMatch(entry -> entry.getKind() == OrgFileEntryKind.FOLDER);
     }
 
@@ -291,10 +289,11 @@ class OrgFileServiceTest {
 
     @Test
     void shouldReturnTheSecondPageOfFolders() {
-        Page<ProjectType> page = new Page<>(2, OrgFileService.PAGE_SIZE);
-        page.setTotal(51);
-        page.setRecords(List.of(ProjectType.builder().id(51L).orgId(1L).name("051").build()));
-        when(projectTypeMapper.selectOrgFilePage(any(), eq(1L), any(), any())).thenReturn(page);
+        List<ProjectType> types = java.util.stream.IntStream.rangeClosed(1, 51)
+                .mapToObj(i -> ProjectType.builder().id((long) i).orgId(1L)
+                        .name(String.format("%03d", i)).priority(0).build())
+                .toList();
+        when(projectTypeMapper.selectOrgFileNameList(1L)).thenReturn(types);
 
         OrgFileEntriesResultBO result = service.list(OrgFileListParamsBO.builder()
                 .orgId(1L).pageNum(2).pageSize(OrgFileService.PAGE_SIZE).build());
@@ -305,17 +304,18 @@ class OrgFileServiceTest {
 
     @Test
     void shouldListTypesFromTheDatabasePage() {
-        Page<ProjectType> page = new Page<>(1, OrgFileService.PAGE_SIZE);
-        page.setTotal(1);
-        page.setRecords(List.of(ProjectType.builder().id(2L).orgId(1L).name("漫画").priority(5).build()));
-        when(projectTypeMapper.selectOrgFilePage(any(), eq(1L), any(), any())).thenReturn(page);
+        when(projectTypeMapper.selectOrgFileNameList(1L))
+                .thenReturn(List.of(
+                        ProjectType.builder().id(1L).orgId(1L).name("停用类型").priority(5).build(),
+                        ProjectType.builder().id(2L).orgId(1L).name("漫画").priority(5).build(),
+                        ProjectType.builder().id(3L).orgId(1L).name("小说").priority(1).build()));
 
         OrgFileEntriesResultBO result = service.list(OrgFileListParamsBO.builder()
                 .orgId(1L).pageNum(1).pageSize(OrgFileService.PAGE_SIZE).build());
 
-        assertThat(result.getTotal()).isEqualTo(1);
+        assertThat(result.getTotal()).isEqualTo(3);
         assertThat(result.getTypeId()).isNull();
-        assertThat(result.getEntries()).extracting("name").containsExactly("漫画");
+        assertThat(result.getEntries()).extracting("name").containsExactly("漫画", "停用类型", "小说");
         assertThat(result.getEntries()).allMatch(entry -> entry.getKind() == OrgFileEntryKind.FOLDER);
     }
 
@@ -527,38 +527,63 @@ class OrgFileServiceTest {
     }
 
     @Test
-    void shouldForwardSortParametersToFolderMapperPages() {
-        Page<ProjectType> typePage = new Page<>(1, OrgFileService.PAGE_SIZE);
-        typePage.setTotal(1);
-        typePage.setRecords(List.of(ProjectType.builder().id(2L).orgId(1L).name("漫画").build()));
-        when(projectTypeMapper.selectOrgFilePage(any(), eq(1L), eq(OrgFileSort.NAME), eq(SortDirection.DESC)))
-                .thenReturn(typePage);
+    void shouldSortFoldersByChinesePinyinAndForwardCreatedAtPages() {
+        when(projectTypeMapper.selectOrgFileNameList(1L)).thenReturn(List.of(
+                ProjectType.builder().id(1L).orgId(1L).name("黑山羊").build(),
+                ProjectType.builder().id(2L).orgId(1L).name("这份恋爱").build(),
+                ProjectType.builder().id(3L).orgId(1L).name("傲娇").build()));
+        Page<ProjectType> typeCreatedPage = new Page<>(1, OrgFileService.PAGE_SIZE);
+        typeCreatedPage.setTotal(1);
+        typeCreatedPage.setRecords(List.of(ProjectType.builder().id(2L).orgId(1L).name("漫画").build()));
+        when(projectTypeMapper.selectOrgFileCreatedPage(any(), eq(1L), eq(SortDirection.DESC)))
+                .thenReturn(typeCreatedPage);
 
-        Page<Project> projectPage = new Page<>(1, OrgFileService.PAGE_SIZE);
-        projectPage.setTotal(1);
-        projectPage.setRecords(List.of(project(10L, "白企划")));
         when(projectTypeMapper.selectById(2L))
                 .thenReturn(ProjectType.builder().id(2L).orgId(1L).name("漫画").build());
-        when(projectMapper.selectOrgFilePage(any(), eq(1L), eq(2L), eq(OrgFileSort.NAME), eq(SortDirection.DESC)))
-                .thenReturn(projectPage);
+        when(projectMapper.selectOrgFileNameList(1L, 2L)).thenReturn(List.of(
+                project(10L, "黑山羊"), project(11L, "这份恋爱"), project(12L, "傲娇")));
+        Page<Project> projectCreatedPage = new Page<>(1, OrgFileService.PAGE_SIZE);
+        projectCreatedPage.setTotal(1);
+        projectCreatedPage.setRecords(List.of(project(10L, "白企划")));
+        when(projectMapper.selectOrgFileCreatedPage(any(), eq(1L), eq(2L), eq(SortDirection.DESC)))
+                .thenReturn(projectCreatedPage);
 
-        Page<Item> itemPage = new Page<>(1, OrgFileService.PAGE_SIZE);
-        itemPage.setTotal(1);
-        itemPage.setRecords(List.of(Item.builder().id(30L).projectId(10L).title("第二话").build()));
         when(projectMapper.selectById(10L)).thenReturn(project(10L, "白企划"));
-        when(itemMapper.selectOrgFilePage(any(), eq(10L), eq(OrgFileSort.NAME), eq(SortDirection.DESC)))
-                .thenReturn(itemPage);
+        when(itemMapper.selectOrgFileNameList(10L)).thenReturn(List.of(
+                Item.builder().id(30L).projectId(10L).title("第10话").build(),
+                Item.builder().id(31L).projectId(10L).title("第2话").build()));
+        Page<Item> itemCreatedPage = new Page<>(1, OrgFileService.PAGE_SIZE);
+        itemCreatedPage.setTotal(1);
+        itemCreatedPage.setRecords(List.of(Item.builder().id(30L).projectId(10L).title("第二话").build()));
+        when(itemMapper.selectOrgFilePage(any(), eq(10L), eq(OrgFileSort.CREATED_AT), eq(SortDirection.DESC)))
+                .thenReturn(itemCreatedPage);
 
         assertThat(service.list(OrgFileListParamsBO.builder()
                 .orgId(1L).sortBy(OrgFileSort.NAME).orderDir(SortDirection.DESC)
                 .pageNum(1).pageSize(OrgFileService.PAGE_SIZE).build()).getEntries())
+                .extracting(OrgFileEntryResultBO::getName).containsExactly("这份恋爱", "黑山羊", "傲娇");
+        assertThat(service.list(OrgFileListParamsBO.builder()
+                .orgId(1L).sortBy(OrgFileSort.CREATED_AT).orderDir(SortDirection.DESC)
+                .pageNum(1).pageSize(OrgFileService.PAGE_SIZE).build()).getEntries())
                 .extracting(OrgFileEntryResultBO::getName).containsExactly("漫画");
+        assertThat(service.list(OrgFileListParamsBO.builder()
+                .orgId(1L).typeId(2L).sortBy(OrgFileSort.NAME).orderDir(SortDirection.ASC)
+                .pageNum(1).pageSize(OrgFileService.PAGE_SIZE).build()).getEntries())
+                .extracting(OrgFileEntryResultBO::getName).containsExactly("傲娇", "黑山羊", "这份恋爱");
         assertThat(service.list(OrgFileListParamsBO.builder()
                 .orgId(1L).typeId(2L).sortBy(OrgFileSort.NAME).orderDir(SortDirection.DESC)
                 .pageNum(1).pageSize(OrgFileService.PAGE_SIZE).build()).getEntries())
+                .extracting(OrgFileEntryResultBO::getName).containsExactly("这份恋爱", "黑山羊", "傲娇");
+        assertThat(service.list(OrgFileListParamsBO.builder()
+                .orgId(1L).typeId(2L).sortBy(OrgFileSort.CREATED_AT).orderDir(SortDirection.DESC)
+                .pageNum(1).pageSize(OrgFileService.PAGE_SIZE).build()).getEntries())
                 .extracting(OrgFileEntryResultBO::getName).containsExactly("白企划");
         assertThat(service.list(OrgFileListParamsBO.builder()
-                .orgId(1L).projectId(10L).sortBy(OrgFileSort.NAME).orderDir(SortDirection.DESC)
+                .orgId(1L).projectId(10L).sortBy(OrgFileSort.NAME).orderDir(SortDirection.ASC)
+                .pageNum(1).pageSize(OrgFileService.PAGE_SIZE).build()).getEntries())
+                .extracting(OrgFileEntryResultBO::getName).containsExactly("第2话", "第10话");
+        assertThat(service.list(OrgFileListParamsBO.builder()
+                .orgId(1L).projectId(10L).sortBy(OrgFileSort.CREATED_AT).orderDir(SortDirection.DESC)
                 .pageNum(1).pageSize(OrgFileService.PAGE_SIZE).build()).getEntries())
                 .extracting(OrgFileEntryResultBO::getName).containsExactly("第二话");
     }
@@ -570,17 +595,17 @@ class OrgFileServiceTest {
                 Item.builder().id(3L).projectId(1L).title("第一话").build(),
                 Item.builder().id(4L).projectId(1L).title("第二话").build()));
         when(itemTaskNodeMapper.selectList(any())).thenReturn(List.of(
-                ItemTaskNode.builder().id(7L).itemId(3L).baseTaskId(101L).name("Beta").sort(1)
+                ItemTaskNode.builder().id(7L).itemId(3L).baseTaskId(101L).name("嵌字").sort(1)
                         .createdAt(LocalDateTime.of(2026, 2, 1, 10, 0, 0)).build(),
-                ItemTaskNode.builder().id(11L).itemId(4L).baseTaskId(101L).name("Beta").sort(1)
+                ItemTaskNode.builder().id(11L).itemId(4L).baseTaskId(101L).name("嵌字").sort(1)
                         .createdAt(null).build(),
-                ItemTaskNode.builder().id(12L).itemId(4L).baseTaskId(101L).name("Beta").sort(1)
+                ItemTaskNode.builder().id(12L).itemId(4L).baseTaskId(101L).name("嵌字").sort(1)
                         .createdAt(LocalDateTime.of(2026, 2, 15, 10, 0, 0)).build(),
-                ItemTaskNode.builder().id(8L).itemId(3L).baseTaskId(102L).name("Alpha").sort(2)
+                ItemTaskNode.builder().id(8L).itemId(3L).baseTaskId(102L).name("翻译").sort(2)
                         .createdAt(LocalDateTime.of(2026, 3, 1, 10, 0, 0)).build(),
-                ItemTaskNode.builder().id(9L).itemId(3L).baseTaskId(103L).name("Gamma").sort(3)
+                ItemTaskNode.builder().id(9L).itemId(3L).baseTaskId(103L).name("修图").sort(3)
                         .createdAt(null).build(),
-                ItemTaskNode.builder().id(10L).itemId(4L).baseTaskId(102L).name("Alpha").sort(2)
+                ItemTaskNode.builder().id(10L).itemId(4L).baseTaskId(102L).name("翻译").sort(2)
                         .createdAt(LocalDateTime.of(2026, 1, 1, 10, 0, 0)).build()));
 
         OrgFileEntriesResultBO asc = service.list(OrgFileListParamsBO.builder()

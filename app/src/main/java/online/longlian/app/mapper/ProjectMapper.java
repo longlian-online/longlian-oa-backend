@@ -4,7 +4,6 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import online.longlian.app.common.enumeration.OrgFileSort;
 import online.longlian.app.common.enumeration.SortDirection;
 import online.longlian.app.pojo.bo.project.ProjectSearchParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectSearchResultBO;
@@ -28,22 +27,30 @@ import java.util.List;
 @Mapper
 public interface ProjectMapper extends BaseMapper<Project> {
 
-    // 联查所属类型，在分页前排除无法打开的目录，保证总数与结果一致。
+    // 仅用于时间排序分页（RECENT_SUBMISSION / CREATED_AT）；联查所属类型，在分页前排除无法打开的目录，保证总数与结果一致。
     Page<ProjectLookupResultBO> selectLookupPage(Page<ProjectLookupResultBO> page,
                                                  @Param("params") ProjectLookupParamsBO params,
                                                  @Param("patterns") List<String> patterns);
 
-    default Page<Project> selectOrgFilePage(Page<Project> page, Long orgId, Long typeId,
-                                            OrgFileSort sortBy, SortDirection orderDir) {
-        LambdaQueryWrapper<Project> query = new LambdaQueryWrapper<Project>()
+    // 按名称拼音排序需在应用层使用中文排序规则，拉取轻量目录投影后排序切片。
+    List<ProjectLookupResultBO> selectLookupList(@Param("params") ProjectLookupParamsBO params,
+                                                 @Param("patterns") List<String> patterns);
+
+    default Page<Project> selectOrgFileCreatedPage(Page<Project> page, Long orgId, Long typeId, SortDirection orderDir) {
+        boolean asc = orderDir == SortDirection.ASC;
+        return selectPage(page, new LambdaQueryWrapper<Project>()
+                .select(Project::getId, Project::getTitle)
                 .eq(Project::getOrgId, orgId)
-                .eq(Project::getTypeId, typeId);
-        if (sortBy == OrgFileSort.CREATED_AT) {
-            boolean asc = orderDir == SortDirection.ASC;
-            return selectPage(page, query.orderBy(true, asc, Project::getCreatedAt).orderBy(true, asc, Project::getId));
-        }
-        boolean asc = !(sortBy == OrgFileSort.NAME && orderDir == SortDirection.DESC);
-        return selectPage(page, query.orderBy(true, asc, Project::getTitle).orderByAsc(Project::getId));
+                .eq(Project::getTypeId, typeId)
+                .orderBy(true, asc, Project::getCreatedAt)
+                .orderBy(true, asc, Project::getId));
+    }
+
+    default List<Project> selectOrgFileNameList(Long orgId, Long typeId) {
+        return selectList(new LambdaQueryWrapper<Project>()
+                .select(Project::getId, Project::getTitle)
+                .eq(Project::getOrgId, orgId)
+                .eq(Project::getTypeId, typeId));
     }
 
     default Project selectByIdForUpdate(Long projectId) {

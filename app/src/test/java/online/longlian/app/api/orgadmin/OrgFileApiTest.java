@@ -234,7 +234,7 @@ public class OrgFileApiTest extends BaseApiTest {
         authRequest(token).get("/orgadmin/files").then().statusCode(200)
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()))
                 .body("data.total", equalTo(3))
-                .body("data.entries.name", equalTo(java.util.List.of("停用类型", "漫画", "小说")));
+                .body("data.entries.name", equalTo(java.util.List.of("漫画", "停用类型", "小说")));
 
         authRequest(token).queryParam("typeId", 2).get("/orgadmin/files")
                 .then().statusCode(200)
@@ -242,7 +242,7 @@ public class OrgFileApiTest extends BaseApiTest {
                 .body("data.typeName", equalTo("漫画"))
                 .body("data.projectId", nullValue())
                 .body("data.entries.kind", equalTo(java.util.List.of("FOLDER", "FOLDER")))
-                .body("data.entries.name", equalTo(java.util.List.of("白企划", "阿企划")));
+                .body("data.entries.name", equalTo(java.util.List.of("阿企划", "白企划")));
 
         authRequest(token).queryParam("typeId", 1).get("/orgadmin/files")
                 .then().statusCode(200)
@@ -463,11 +463,11 @@ public class OrgFileApiTest extends BaseApiTest {
         authRequest(token).queryParam("typeId", 7).queryParam("projectId", 1)
                 .queryParam("sortBy", "NAME").queryParam("orderDir", "ASC")
                 .get("/orgadmin/files").then().statusCode(200)
-                .body("data.entries.id", equalTo(List.of("11", "12")));
+                .body("data.entries.id", equalTo(List.of("12", "11")));
         authRequest(token).queryParam("typeId", 7).queryParam("projectId", 1)
                 .queryParam("sortBy", "NAME").queryParam("orderDir", "DESC")
                 .get("/orgadmin/files").then().statusCode(200)
-                .body("data.entries.id", equalTo(List.of("12", "11")));
+                .body("data.entries.id", equalTo(List.of("11", "12")));
         authRequest(token).queryParam("sortBy", "CREATED_AT").queryParam("orderDir", "DESC")
                 .get("/orgadmin/files").then().statusCode(200)
                 .body("data.entries.id", equalTo(List.of("8", "7")));
@@ -573,6 +573,53 @@ public class OrgFileApiTest extends BaseApiTest {
                 .queryParam("sortBy", "RECENT_SUBMISSION").queryParam("orderDir", "DESC")
                 .get("/orgadmin/files").then().statusCode(200)
                 .body("data.entries.fileId", equalTo(List.of("202", "203", "201")));
+    }
+
+    @Test
+    void shouldSortChineseNamesByPinyinAcrossLookupAndBrowseLevels() {
+        String token = admin();
+        jdbcTemplate.update(
+                "INSERT INTO project_type (id, org_id, name, status, creator_id) VALUES (7, 1, '漫画', 1, 1)");
+        jdbcTemplate.update("""
+                INSERT INTO project (id, org_id, type_id, title, creator_id) VALUES
+                (1, 1, 7, '黑山羊', 1),
+                (2, 1, 7, '这份恋爱', 1),
+                (3, 1, 7, '傲娇主人', 1),
+                (4, 1, 7, '百合合租屋', 1),
+                (5, 1, 7, 'HAPPY百合时光', 1)
+                """);
+        jdbcTemplate.update("""
+                INSERT INTO item (id, project_id, title, sort, task_template_id, creator_id) VALUES
+                (101, 1, '第10话', 1, 1, 1),
+                (102, 1, '第2话', 2, 1, 1),
+                (103, 1, '第1话', 3, 1, 1)
+                """);
+
+        authRequest(token).queryParam("typeId", 7)
+                .get("/orgadmin/files").then().statusCode(200)
+                .body("data.entries.id", equalTo(List.of("5", "3", "4", "1", "2")));
+        authRequest(token).queryParam("typeId", 7).queryParam("sortBy", "NAME").queryParam("orderDir", "DESC")
+                .get("/orgadmin/files").then().statusCode(200)
+                .body("data.entries.id", equalTo(List.of("2", "1", "4", "3", "5")));
+        authRequest(token).queryParam("typeId", 7).queryParam("projectId", 1)
+                .queryParam("sortBy", "NAME").queryParam("orderDir", "ASC")
+                .get("/orgadmin/files").then().statusCode(200)
+                .body("data.entries.id", equalTo(List.of("103", "102", "101")));
+        authRequest(token).queryParam("typeId", 7).queryParam("projectId", 1)
+                .queryParam("sortBy", "NAME").queryParam("orderDir", "DESC")
+                .get("/orgadmin/files").then().statusCode(200)
+                .body("data.entries.id", equalTo(List.of("101", "102", "103")));
+        authRequest(token).queryParam("sortBy", "NAME").queryParam("orderDir", "DESC")
+                .get("/orgadmin/files/projects").then().statusCode(200)
+                .body("data.list.projectId", equalTo(List.of("2", "1", "4", "3", "5")));
+        authRequest(token).queryParam("sortBy", "NAME").queryParam("orderDir", "DESC")
+                .queryParam("pageNum", 2).queryParam("pageSize", 2)
+                .get("/orgadmin/files/projects").then().statusCode(200)
+                .body("data.total", equalTo(5))
+                .body("data.list.projectId", equalTo(List.of("4", "3")));
+        authRequest(token).queryParam("sortBy", "NAME").queryParam("orderDir", "ASC")
+                .get("/orgadmin/files/projects").then().statusCode(200)
+                .body("data.list.projectId", equalTo(List.of("5", "3", "4", "1", "2")));
     }
 
     @Test

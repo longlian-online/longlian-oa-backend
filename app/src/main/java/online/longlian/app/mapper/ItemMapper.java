@@ -73,11 +73,9 @@ public interface ItemMapper extends BaseMapper<Item> {
     default Page<Item> selectOrgFilePage(Page<Item> page, Long projectId,
                                          OrgFileSort sortBy, SortDirection orderDir) {
         LambdaQueryWrapper<Item> query = new LambdaQueryWrapper<Item>()
+                .select(Item::getId, Item::getTitle)
                 .eq(Item::getProjectId, projectId);
-        if (sortBy == OrgFileSort.NAME) {
-            query.orderBy(true, orderDir != SortDirection.DESC, Item::getTitle)
-                    .orderByAsc(Item::getId);
-        } else if (sortBy == OrgFileSort.CREATED_AT) {
+        if (sortBy == OrgFileSort.CREATED_AT) {
             boolean asc = orderDir == SortDirection.ASC;
             query.orderBy(true, asc, Item::getCreatedAt)
                     .orderBy(true, asc, Item::getId);
@@ -86,6 +84,12 @@ public interface ItemMapper extends BaseMapper<Item> {
                     .orderByAsc(Item::getId);
         }
         return selectPage(page, query);
+    }
+
+    default List<Item> selectOrgFileNameList(Long projectId) {
+        return selectList(new LambdaQueryWrapper<Item>()
+                .select(Item::getId, Item::getTitle)
+                .eq(Item::getProjectId, projectId));
     }
 
     default int updateTitleById(Long itemId, Long projectId, String title, LocalDateTime updatedAt) {

@@ -8,6 +8,7 @@ import online.longlian.app.pojo.bo.common.PageParamsBO;
 import online.longlian.app.pojo.bo.common.PageResultBO;
 import online.longlian.app.pojo.bo.project.ProjectLookupParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectLookupResultBO;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -46,5 +47,30 @@ class ProjectLookupServiceTest {
 
         assertThat(result.getTotal()).isEqualTo(25L);
         assertThat(result.getList()).isEmpty();
+    }
+
+    @Test
+    void shouldSortLookupByChinesePinyinAndSlicePages() {
+        ProjectMapper mapper = mock(ProjectMapper.class);
+        List<ProjectLookupResultBO> rows = List.of(
+                new ProjectLookupResultBO(1L, "黑山羊", 7L, "漫画", null),
+                new ProjectLookupResultBO(2L, "这份恋爱", 7L, "漫画", null),
+                new ProjectLookupResultBO(3L, "傲娇主人", 8L, "动画", null));
+
+        ProjectLookupParamsBO descPage1 = new ProjectLookupParamsBO(1L, null, ProjectLookupSort.NAME,
+                SortDirection.DESC, new PageParamsBO(1, 2));
+        when(mapper.selectLookupList(eq(descPage1), eq(List.of()))).thenReturn(rows);
+        PageResultBO<ProjectLookupResultBO> page1 = new ProjectLookupService(mapper).lookup(descPage1);
+        assertThat(page1.getTotal()).isEqualTo(3L);
+        assertThat(page1.getList()).extracting(ProjectLookupResultBO::projectTitle)
+                .containsExactly("这份恋爱", "黑山羊");
+
+        ProjectLookupParamsBO ascPage2 = new ProjectLookupParamsBO(1L, null, ProjectLookupSort.NAME,
+                SortDirection.ASC, new PageParamsBO(2, 2));
+        when(mapper.selectLookupList(eq(ascPage2), eq(List.of()))).thenReturn(rows);
+        PageResultBO<ProjectLookupResultBO> page2 = new ProjectLookupService(mapper).lookup(ascPage2);
+        assertThat(page2.getTotal()).isEqualTo(3L);
+        assertThat(page2.getList()).extracting(ProjectLookupResultBO::projectTitle)
+                .containsExactly("这份恋爱");
     }
 }
