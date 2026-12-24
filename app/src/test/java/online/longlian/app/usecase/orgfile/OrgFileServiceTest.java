@@ -572,6 +572,10 @@ class OrgFileServiceTest {
         when(itemTaskNodeMapper.selectList(any())).thenReturn(List.of(
                 ItemTaskNode.builder().id(7L).itemId(3L).baseTaskId(101L).name("Beta").sort(1)
                         .createdAt(LocalDateTime.of(2026, 2, 1, 10, 0, 0)).build(),
+                ItemTaskNode.builder().id(11L).itemId(4L).baseTaskId(101L).name("Beta").sort(1)
+                        .createdAt(null).build(),
+                ItemTaskNode.builder().id(12L).itemId(4L).baseTaskId(101L).name("Beta").sort(1)
+                        .createdAt(LocalDateTime.of(2026, 2, 15, 10, 0, 0)).build(),
                 ItemTaskNode.builder().id(8L).itemId(3L).baseTaskId(102L).name("Alpha").sort(2)
                         .createdAt(LocalDateTime.of(2026, 3, 1, 10, 0, 0)).build(),
                 ItemTaskNode.builder().id(9L).itemId(3L).baseTaskId(103L).name("Gamma").sort(3)

@@ -454,9 +454,16 @@ public class OrgFileApiTest extends BaseApiTest {
         authRequest(token).queryParam("sortBy", "NAME").queryParam("orderDir", "DESC")
                 .get("/orgadmin/files").then().statusCode(200)
                 .body("data.entries.id", equalTo(List.of("7", "8")));
+        authRequest(token).queryParam("typeId", 7).queryParam("sortBy", "NAME").queryParam("orderDir", "ASC")
+                .get("/orgadmin/files").then().statusCode(200)
+                .body("data.entries.id", equalTo(List.of("1", "3")));
         authRequest(token).queryParam("typeId", 7).queryParam("sortBy", "NAME").queryParam("orderDir", "DESC")
                 .get("/orgadmin/files").then().statusCode(200)
                 .body("data.entries.id", equalTo(List.of("3", "1")));
+        authRequest(token).queryParam("typeId", 7).queryParam("projectId", 1)
+                .queryParam("sortBy", "NAME").queryParam("orderDir", "ASC")
+                .get("/orgadmin/files").then().statusCode(200)
+                .body("data.entries.id", equalTo(List.of("11", "12")));
         authRequest(token).queryParam("typeId", 7).queryParam("projectId", 1)
                 .queryParam("sortBy", "NAME").queryParam("orderDir", "DESC")
                 .get("/orgadmin/files").then().statusCode(200)

@@ -36,10 +36,8 @@ public interface ProjectMapper extends BaseMapper<Project> {
     default Page<Project> selectOrgFilePage(Page<Project> page, Long orgId, Long typeId,
                                             OrgFileSort sortBy, SortDirection orderDir) {
         LambdaQueryWrapper<Project> query = new LambdaQueryWrapper<Project>()
-                .eq(Project::getOrgId, orgId);
-        if (typeId != null) {
-            query.eq(Project::getTypeId, typeId);
-        }
+                .eq(Project::getOrgId, orgId)
+                .eq(Project::getTypeId, typeId);
         if (sortBy == OrgFileSort.CREATED_AT) {
             boolean asc = orderDir == SortDirection.ASC;
             return selectPage(page, query.orderBy(true, asc, Project::getCreatedAt).orderBy(true, asc, Project::getId));

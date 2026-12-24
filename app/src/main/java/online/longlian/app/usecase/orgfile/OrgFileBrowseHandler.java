@@ -158,7 +158,7 @@ class OrgFileBrowseHandler {
     private OrgFileEntriesResultBO listProjects(OrgFileListParamsBO params, ProjectType type) {
         Page<Project> page = projectMapper.selectOrgFilePage(
                 new Page<>(params.getPageNum(), params.getPageSize()),
-                params.getOrgId(), type == null ? null : type.getId(), params.getSortBy(), params.getOrderDir());
+                params.getOrgId(), type.getId(), params.getSortBy(), params.getOrderDir());
         List<OrgFileEntryResultBO> entries = page.getRecords().stream()
                 .map(project -> OrgFileEntryResultBO.builder()
                         .id(project.getId().toString())
