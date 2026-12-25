@@ -52,6 +52,7 @@ public class ProductReleaseService {
                 params.getVersion(),
                 params.getFrontendVersion(),
                 params.getBackendVersion(),
+                params.getPublisher(),
                 params.getTitle(),
                 params.getSummary(),
                 params.getContent(),
@@ -68,6 +69,7 @@ public class ProductReleaseService {
                 params.getVersion(),
                 params.getFrontendVersion(),
                 params.getBackendVersion(),
+                params.getPublisher(),
                 params.getTitle(),
                 params.getSummary(),
                 params.getContent(),
@@ -111,6 +113,7 @@ public class ProductReleaseService {
                         .version(release.getVersion())
                         .frontendVersion(release.getFrontendVersion())
                         .backendVersion(release.getBackendVersion())
+                        .publisher(release.getPublisher())
                         .title(release.getTitle())
                         .status(release.getStatus())
                         .publishedAt(release.getPublishedAt())
@@ -165,6 +168,7 @@ public class ProductReleaseService {
                 .version(content.version())
                 .frontendVersion(content.frontendVersion())
                 .backendVersion(content.backendVersion())
+                .publisher(content.publisher())
                 .title(content.title())
                 .summary(content.summary())
                 .content(content.content())
@@ -195,6 +199,7 @@ public class ProductReleaseService {
         ensureVersionAvailable(content.version(), release.getId());
         LambdaUpdateWrapper<ProductRelease> update = new LambdaUpdateWrapper<ProductRelease>()
                 .eq(ProductRelease::getId, release.getId())
+                .set(ProductRelease::getPublisher, content.publisher())
                 .set(ProductRelease::getTitle, content.title())
                 .set(ProductRelease::getSummary, content.summary())
                 .set(ProductRelease::getContent, content.content());
@@ -219,6 +224,7 @@ public class ProductReleaseService {
                 release.getVersion(),
                 release.getFrontendVersion(),
                 release.getBackendVersion(),
+                release.getPublisher(),
                 release.getTitle(),
                 release.getSummary(),
                 release.getContent(),
@@ -331,6 +337,7 @@ public class ProductReleaseService {
                 .version(release.getVersion())
                 .frontendVersion(release.getFrontendVersion())
                 .backendVersion(release.getBackendVersion())
+                .publisher(release.getPublisher())
                 .title(release.getTitle())
                 .summary(release.getSummary())
                 .content(release.getContent())

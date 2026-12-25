@@ -617,6 +617,7 @@ CREATE TABLE `product_release` (
   `version` varchar(32) NOT NULL COMMENT "产品版本，x.y.z，不含v",
   `frontend_version` varchar(32) NOT NULL COMMENT "绑定的前端版本，x.y.z，不含v",
   `backend_version` varchar(32) NOT NULL COMMENT "绑定的后端版本，x.y.z，不含v",
+  `publisher` varchar(50) NOT NULL DEFAULT '' COMMENT "发版人，可选，仅管理端可见",
   `title` varchar(40) NOT NULL COMMENT "标题，草稿可为空字符串",
   `summary` varchar(120) NOT NULL COMMENT "摘要，草稿可为空字符串",
   `content` varchar(4000) NOT NULL DEFAULT '' COMMENT "更新说明，Markdown，最多 4000 字",

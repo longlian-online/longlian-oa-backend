@@ -13,6 +13,7 @@ public class ProductReleaseSaveParamsBO {
     private String version;
     private String frontendVersion;
     private String backendVersion;
+    private String publisher;
     private String title;
     private String summary;
     private String content;

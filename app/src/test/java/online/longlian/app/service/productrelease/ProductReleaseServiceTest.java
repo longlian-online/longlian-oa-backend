@@ -1,6 +1,7 @@
 package online.longlian.app.service.productrelease;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import online.longlian.app.common.exception.AppException;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DuplicateKeyException;
@@ -41,6 +43,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -87,12 +90,32 @@ class ProductReleaseServiceTest {
     @Test
     void shouldKeepDraftWithoutPublishingWhenCreateIsNotPublished() {
         when(productReleaseMapper.selectCount(any())).thenReturn(0L);
+        ProductReleaseSaveParamsBO params = saveParams(false);
+        params.setPublisher(" 小白 ");
 
-        Long id = service.create(saveParams(false));
+        Long id = service.create(params);
 
         assertThat(id).isNotNull();
-        verify(productReleaseMapper).insert(any(ProductRelease.class));
+        ArgumentCaptor<ProductRelease> captor = ArgumentCaptor.forClass(ProductRelease.class);
+        verify(productReleaseMapper).insert(captor.capture());
+        assertThat(captor.getValue().getPublisher()).isEqualTo("小白");
         verify(lockService, never()).tryAcquireOrThrow(any(), anyLong(), any(TimeUnit.class));
+    }
+
+    @Test
+    void shouldAllowPublishingWithoutPublisher() {
+        when(productReleaseMapper.selectCount(any())).thenReturn(0L);
+        when(productReleaseMapper.selectPage(any(), any())).thenReturn(pageOf());
+        when(productReleaseMapper.update(any(), any())).thenReturn(1);
+        ProductReleaseSaveParamsBO params = saveParams(true);
+        params.setPublisher(null);
+
+        service.create(params);
+
+        ArgumentCaptor<ProductRelease> captor = ArgumentCaptor.forClass(ProductRelease.class);
+        verify(productReleaseMapper).insert(captor.capture());
+        assertThat(captor.getValue().getPublisher()).isEmpty();
+        verify(productReleaseMapper).update(any(), any());
     }
 
     @Test
@@ -279,9 +302,22 @@ class ProductReleaseServiceTest {
                 release(7L, "1.1.0", ProductReleaseStatus.PUBLISHED, publishedAt));
         when(productReleaseMapper.selectCount(any())).thenReturn(0L);
         when(productReleaseMapper.update(any(), any())).thenReturn(1);
+        ProductReleaseUpdateParamsBO params = updateParams(7L, "1.1.0");
+        params.setPublisher(" 新发版人 ");
 
-        service.update(updateParams(7L, "1.1.0"));
+        service.update(params);
 
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<LambdaUpdateWrapper<ProductRelease>> updateCaptor =
+                ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
+        verify(productReleaseMapper).update(isNull(), updateCaptor.capture());
+        LambdaUpdateWrapper<ProductRelease> wrapper = updateCaptor.getValue();
+        assertThat(wrapper.getSqlSet())
+                .contains("publisher=")
+                .doesNotContain("published_at");
+        assertThat(wrapper.getParamNameValuePairs().values())
+                .contains("新发版人")
+                .doesNotContain(" 新发版人 ");
         verify(productReleaseMapper, never()).selectPage(any(), any());
     }
 
@@ -312,6 +348,7 @@ class ProductReleaseServiceTest {
 
         assertThat(detail.getVersion()).isEqualTo("1.1.0");
         assertThat(detail.getFrontendVersion()).isEqualTo("0.0.18");
+        assertThat(detail.getPublisher()).isEqualTo("发版员");
         assertThat(detail.getContent()).isEqualTo("一条新增");
     }
 
@@ -326,6 +363,7 @@ class ProductReleaseServiceTest {
         assertThat(page.getTotal()).isEqualTo(1);
         assertThat(page.getList()).hasSize(1);
         assertThat(page.getList().get(0).getBackendVersion()).isEqualTo("1.0.52");
+        assertThat(page.getList().get(0).getPublisher()).isEqualTo("发版员");
     }
 
     @Test
@@ -479,6 +517,7 @@ class ProductReleaseServiceTest {
                 .version("1.1.0")
                 .frontendVersion("0.0.18")
                 .backendVersion("1.0.52")
+                .publisher("发版员")
                 .title("标题")
                 .summary("摘要")
                 .content("一条新增")
@@ -492,6 +531,7 @@ class ProductReleaseServiceTest {
                 .version(version)
                 .frontendVersion("0.0.18")
                 .backendVersion("1.0.52")
+                .publisher("发版员")
                 .title("标题")
                 .summary("摘要")
                 .content("一条新增")
@@ -511,6 +551,7 @@ class ProductReleaseServiceTest {
                 .version(version)
                 .frontendVersion("0.0.18")
                 .backendVersion("1.0.52")
+                .publisher("发版员")
                 .title("标题")
                 .summary("摘要")
                 .content("一条新增")

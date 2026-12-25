@@ -16,6 +16,7 @@ final class ProductReleaseRules {
             String version,
             String frontendVersion,
             String backendVersion,
+            String publisher,
             String title,
             String summary,
             String content,
@@ -25,6 +26,7 @@ final class ProductReleaseRules {
                 normalizeVersion(version),
                 normalizeVersion(frontendVersion),
                 normalizeVersion(backendVersion),
+                normalizeText(publisher, 50, "发版人"),
                 normalizeText(title, 40, "标题"),
                 normalizeText(summary, 120, "摘要"),
                 normalizeText(content, 4000, "更新说明")
