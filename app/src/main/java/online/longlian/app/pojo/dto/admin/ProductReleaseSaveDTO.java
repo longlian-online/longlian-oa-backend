@@ -27,6 +27,10 @@ public class ProductReleaseSaveDTO {
     @Schema(description = "后端版本号")
     private String backendVersion;
 
+    @Size(max = 50, message = "发版人最多 50 字")
+    @Schema(description = "发版人（可选，仅管理端可见）")
+    private String publisher;
+
     @Size(max = 40, message = "标题最多 40 字")
     @Schema(description = "标题")
     private String title;

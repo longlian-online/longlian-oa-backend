@@ -26,6 +26,9 @@ public class ProductReleaseDetailVO {
     @Schema(description = "后端版本号")
     private String backendVersion;
 
+    @Schema(description = "发版人（可选，仅管理端可见）")
+    private String publisher;
+
     @Schema(description = "标题")
     private String title;
 

@@ -13,6 +13,7 @@ public class ProductReleaseListItemResultBO {
     private String version;
     private String frontendVersion;
     private String backendVersion;
+    private String publisher;
     private String title;
     private ProductReleaseStatus status;
     private LocalDateTime publishedAt;

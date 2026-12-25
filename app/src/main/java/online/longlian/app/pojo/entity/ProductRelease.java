@@ -54,6 +54,12 @@ public class ProductRelease implements Serializable {
     private String backendVersion;
 
     /**
+     * 发版人，可选，仅管理端可见
+     */
+    @TableField("publisher")
+    private String publisher;
+
+    /**
      * 标题，草稿可为空字符串
      */
     @TableField("title")

@@ -22,7 +22,8 @@ class ProductReleaseApiTest extends BaseApiTest {
         createTestUser(11L, "reader", "123456", "reader@example.com");
         publish(admin, "1.0.0", "0.0.18", "1.0.52", true);
 
-        String body = userRequest(loginAs("reader", "123456"))
+        String readerToken = loginAs("reader", "123456");
+        String body = userRequest(readerToken)
                 .get("/app/product-releases/current")
                 .then()
                 .statusCode(200)
@@ -32,9 +33,22 @@ class ProductReleaseApiTest extends BaseApiTest {
                 .body("data.release.content", equalTo("新增1.0.0"))
                 .body("data.olderCount", equalTo(0))
                 .body("data.release.frontendVersion", nullValue())
+                .body("data.release.publisher", nullValue())
                 .extract()
                 .asString();
-        assertThat(body).doesNotContain("frontendVersion").doesNotContain("backendVersion");
+        assertThat(body)
+                .doesNotContain("frontendVersion")
+                .doesNotContain("backendVersion")
+                .doesNotContain("publisher");
+
+        String listBody = userRequest(readerToken)
+                .get("/app/product-releases/")
+                .then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .extract()
+                .asString();
+        assertThat(listBody).doesNotContain("publisher");
     }
 
     @Test
@@ -83,6 +97,7 @@ class ProductReleaseApiTest extends BaseApiTest {
                         "version", "1.0.0",
                         "frontendVersion", "0.0.18",
                         "backendVersion", "1.0.52",
+                        "publisher", " 小白 ",
                         "title", "改过的标题",
                         "summary", "改过的摘要",
                         "content", "修正了一处文案"))
@@ -91,6 +106,7 @@ class ProductReleaseApiTest extends BaseApiTest {
                 .statusCode(200)
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()));
         assertThat(publishedAt("1.0.0")).isEqualTo(publishedAt);
+        assertThat(column("1.0.0", "publisher")).isEqualTo("小白");
         assertThat(column("1.0.0", "title")).isEqualTo("改过的标题");
         assertThat(column("1.0.0", "content")).isEqualTo("修正了一处文案");
     }
@@ -201,19 +217,22 @@ class ProductReleaseApiTest extends BaseApiTest {
                 .body("data.total", equalTo(1))
                 .body("data.list[0].version", equalTo("1.1.0"))
                 .body("data.list[0].status", equalTo("DRAFT"))
-                .body("data.list[0].frontendVersion", equalTo("0.0.18"));
+                .body("data.list[0].frontendVersion", equalTo("0.0.18"))
+                .body("data.list[0].publisher", equalTo("发版人1.1.0"));
 
         authRequest(admin)
                 .queryParam("status", "PUBLISHED")
                 .get("/admin/product-releases/")
                 .then()
                 .body("data.total", equalTo(1))
-                .body("data.list[0].version", equalTo("1.0.0"));
+                .body("data.list[0].version", equalTo("1.0.0"))
+                .body("data.list[0].publisher", equalTo("发版人1.0.0"));
 
         authRequest(admin)
                 .get("/admin/product-releases/" + idOf("1.0.0"))
                 .then()
                 .body("data.version", equalTo("1.0.0"))
+                .body("data.publisher", equalTo("发版人1.0.0"))
                 .body("data.title", equalTo("标题1.0.0"))
                 .body("data.summary", equalTo("摘要1.0.0"))
                 .body("data.content", equalTo("新增1.0.0"))
@@ -434,6 +453,93 @@ class ProductReleaseApiTest extends BaseApiTest {
                 .body("data.list[0].frontendVersion", equalTo("0.0.1"));
     }
 
+    @Test
+    void shouldSupportOptionalPublisherAcrossLifecycleAndHideFromUsers() {
+        String admin = createNormalAdmin();
+        String readerToken = loginAs(createReader("publisher-reader"), "123456");
+
+        authRequest(admin)
+                .body(Map.of(
+                        "version", "6.0.0",
+                        "frontendVersion", "0.0.30",
+                        "backendVersion", "1.0.60",
+                        "title", "无发版人标题",
+                        "summary", "无发版人摘要",
+                        "content", "无发版人说明",
+                        "publish", true))
+                .post("/admin/product-releases/")
+                .then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
+        assertThat(column("6.0.0", "publisher")).isEmpty();
+
+        long id = idOf("6.0.0");
+        LocalDateTime publishedAt = publishedAt("6.0.0");
+
+        authRequest(admin)
+                .get("/admin/product-releases/" + id)
+                .then()
+                .body("data.publisher", equalTo(""));
+
+        authRequest(admin)
+                .body(Map.of(
+                        "version", "6.0.0",
+                        "frontendVersion", "0.0.30",
+                        "backendVersion", "1.0.60",
+                        "publisher", "人".repeat(51),
+                        "title", "无发版人标题",
+                        "summary", "无发版人摘要",
+                        "content", "无发版人说明"))
+                .put("/admin/product-releases/" + id)
+                .then()
+                .body("code", equalTo(ResultCode.PARAM_ERROR.getCode()));
+
+        authRequest(admin)
+                .body(Map.of(
+                        "version", "6.0.0",
+                        "frontendVersion", "0.0.30",
+                        "backendVersion", "1.0.60",
+                        "publisher", "  值班同学  ",
+                        "title", "无发版人标题",
+                        "summary", "无发版人摘要",
+                        "content", "无发版人说明"))
+                .put("/admin/product-releases/" + id)
+                .then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
+        assertThat(column("6.0.0", "publisher")).isEqualTo("值班同学");
+        assertThat(publishedAt("6.0.0")).isEqualTo(publishedAt);
+
+        authRequest(admin)
+                .get("/admin/product-releases/")
+                .then()
+                .body("data.list[0].publisher", equalTo("值班同学"));
+
+        String currentBody = userRequest(readerToken)
+                .get("/app/product-releases/current")
+                .then()
+                .statusCode(200)
+                .body("data.release.version", equalTo("6.0.0"))
+                .extract()
+                .asString();
+        assertThat(currentBody).doesNotContain("publisher").doesNotContain("值班同学");
+
+        authRequest(admin)
+                .body(Map.of(
+                        "version", "6.0.0",
+                        "frontendVersion", "0.0.30",
+                        "backendVersion", "1.0.60",
+                        "publisher", "   ",
+                        "title", "无发版人标题",
+                        "summary", "无发版人摘要",
+                        "content", "无发版人说明"))
+                .put("/admin/product-releases/" + id)
+                .then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
+        assertThat(column("6.0.0", "publisher")).isEmpty();
+    }
+
     private String createReader(String username) {
         long id = Math.abs(username.hashCode()) + 1000L;
         createTestUser(id, username, "123456", username + "@example.com");
@@ -454,6 +560,7 @@ class ProductReleaseApiTest extends BaseApiTest {
                 "version", version,
                 "frontendVersion", frontend,
                 "backendVersion", backend,
+                "publisher", "发版人" + version,
                 "title", "标题" + version,
                 "summary", "摘要" + version,
                 "content", "新增" + version,

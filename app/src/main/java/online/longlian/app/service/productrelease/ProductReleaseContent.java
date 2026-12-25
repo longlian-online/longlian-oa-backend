@@ -4,6 +4,7 @@ record ProductReleaseContent(
         String version,
         String frontendVersion,
         String backendVersion,
+        String publisher,
         String title,
         String summary,
         String content
