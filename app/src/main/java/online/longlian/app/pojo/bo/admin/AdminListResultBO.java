@@ -17,4 +17,5 @@ public class AdminListResultBO {
     private String role;
     private LocalDateTime lastLoginAt;
     private LocalDateTime createdAt;
+    private boolean mfaEnabled;
 }

@@ -5,6 +5,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
+
 @Data
 @Builder
 @NoArgsConstructor
@@ -15,4 +17,9 @@ public class SessionLoginResultBO {
     private String token;
     private String refreshToken;
     private String role;
+    @Builder.Default
+    private Boolean mfaRequired = Boolean.FALSE;
+    private String mfaChallengeToken;
+    private List<String> mfaMethods;
+    private Integer remainingRecoveryCodes;
 }
