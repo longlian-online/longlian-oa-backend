@@ -110,6 +110,47 @@ class InboxEmailOutboxWriterTest {
     }
 
     @Test
+    void shouldIsolateGroupsBySourceIdAndTriggerIdAndRespectDefaultTwentyFiveChunkSize() throws Exception {
+        LocalDateTime createdAt = LocalDateTime.of(2026, 10, 23, 10, 0);
+        when(registry.emailGroupingPolicy(InboxNotificationKind.DELETION_REQUEST))
+                .thenReturn(EmailGroupingPolicy.SHARED_TO);
+        InboxEmailOutboxWriter writer = new InboxEmailOutboxWriter(
+                outboxService, objectMapper, registry, new SmtpMailProperties());
+
+        // 不同 sourceId (56 vs 57) 与不同 triggerId (56 vs 58) 不得跨单合封
+        writer.enqueue(8L, List.of(
+                notification(11L, 1L, InboxNotificationKind.DELETION_REQUEST, 56L, 56L, createdAt),
+                notification(12L, 2L, InboxNotificationKind.DELETION_REQUEST, 56L, 56L, createdAt),
+                notification(13L, 1L, InboxNotificationKind.DELETION_REQUEST, 57L, 57L, createdAt),
+                notification(14L, 2L, InboxNotificationKind.DELETION_REQUEST, 57L, 57L, createdAt),
+                notification(15L, 1L, InboxNotificationKind.DELETION_REQUEST, 56L, 58L, createdAt),
+                notification(16L, 2L, InboxNotificationKind.DELETION_REQUEST, 56L, 58L, createdAt)));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<OutboxMessage>> isolatedCaptor = ArgumentCaptor.forClass(List.class);
+        verify(outboxService).enqueueAll(isolatedCaptor.capture());
+        assertThat(isolatedCaptor.getValue())
+                .hasSize(3)
+                .extracting(OutboxMessage::getDedupeKey)
+                .containsExactly("11", "13", "15");
+
+        // 默认上限 25：26 名收件人切为 25 (INBOX_GROUP_EMAIL) + 1 (INBOX_EMAIL)
+        List<UserNotification> twentySix = java.util.stream.LongStream.rangeClosed(1, 26)
+                .mapToObj(i -> notification(500L + i, i, InboxNotificationKind.DELETION_REQUEST, 90L, 90L, createdAt))
+                .toList();
+        org.mockito.Mockito.clearInvocations(outboxService);
+        writer.enqueue(8L, twentySix);
+        verify(outboxService).enqueueAll(isolatedCaptor.capture());
+        List<OutboxMessage> defaultChunks = isolatedCaptor.getValue();
+        assertThat(defaultChunks).hasSize(2);
+        assertThat(defaultChunks.get(0).getType()).isEqualTo(OutboxMessageType.INBOX_GROUP_EMAIL);
+        InboxGroupEmailPayload firstChunk = objectMapper.readValue(
+                defaultChunks.get(0).getPayload(), InboxGroupEmailPayload.class);
+        assertThat(firstChunk.recipients()).hasSize(25);
+        assertSingleMessage(defaultChunks.get(1), "526", createdAt, 526L, 8L, 26L, "DELETION_REQUEST", 90L);
+    }
+
+    @Test
     void shouldIgnoreNullOrEmptyNotificationsAndNotSwallowSerializationFailure() throws Exception {
         InboxEmailOutboxWriter emptyWriter = new InboxEmailOutboxWriter(outboxService, objectMapper);
         emptyWriter.enqueue(1L, List.of());
