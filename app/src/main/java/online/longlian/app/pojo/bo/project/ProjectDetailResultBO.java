@@ -33,7 +33,9 @@ public class ProjectDetailResultBO {
     private String leaderNickname;
     private Boolean isCreator;
     private Boolean isLeader;
+    private Boolean isMaintainer;
     private Boolean canManage;
+    private Boolean canAdminister;
     private Boolean hasItems;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

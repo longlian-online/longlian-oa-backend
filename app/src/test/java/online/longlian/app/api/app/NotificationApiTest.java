@@ -6,7 +6,7 @@ import online.longlian.app.api.BaseApiTest;
 import online.longlian.app.common.constants.RedisConstants;
 import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.common.properties.StorageProperties;
-import online.longlian.app.common.util.MailUtil;
+import online.longlian.app.infra.mail.SmtpMailClient;
 import online.longlian.app.infra.outbox.OutboxDispatcher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,7 +32,7 @@ import static org.mockito.Mockito.verify;
 class NotificationApiTest extends BaseApiTest {
     @Autowired StorageProperties storageProperties;
     @Autowired OutboxDispatcher outboxDispatcher;
-    @MockitoBean MailUtil mailUtil;
+    @MockitoBean SmtpMailClient mailUtil;
     String owner;
     String worker;
     String next;
@@ -230,8 +230,8 @@ class NotificationApiTest extends BaseApiTest {
 
         assertThat(emailStatuses(3L)).containsExactly(5);
         assertThat(emailStatuses(4L)).containsExactly(3);
-        verify(mailUtil, never()).send(argThat(mail -> mail.receiver().equals("notifynext@example.com")));
-        verify(mailUtil).send(argThat(mail -> mail.receiver().equals("notifyother@example.com")));
+        verify(mailUtil, never()).send(argThat(mail -> mail.to().contains("notifynext@example.com")));
+        verify(mailUtil).send(argThat(mail -> mail.to().contains("notifyother@example.com")));
     }
 
     @Test
@@ -245,8 +245,8 @@ class NotificationApiTest extends BaseApiTest {
 
         assertThat(emailStatuses(3L)).containsExactly(5);
         assertThat(emailStatuses(4L)).containsExactly(3);
-        verify(mailUtil, never()).send(argThat(mail -> mail.receiver().equals("notifynext@example.com")));
-        verify(mailUtil).send(argThat(mail -> mail.receiver().equals("notifyother@example.com")));
+        verify(mailUtil, never()).send(argThat(mail -> mail.to().contains("notifynext@example.com")));
+        verify(mailUtil).send(argThat(mail -> mail.to().contains("notifyother@example.com")));
         list(next).then().body("data.list.sourceId", equalTo(List.of("201")));
     }
 
@@ -260,8 +260,8 @@ class NotificationApiTest extends BaseApiTest {
 
         assertThat(emailStatuses(3L)).containsExactly(5);
         assertThat(emailStatuses(4L)).containsExactly(3);
-        verify(mailUtil, never()).send(argThat(mail -> mail.receiver().equals("notifynext@example.com")));
-        verify(mailUtil).send(argThat(mail -> mail.receiver().equals("notifyother@example.com")));
+        verify(mailUtil, never()).send(argThat(mail -> mail.to().contains("notifynext@example.com")));
+        verify(mailUtil).send(argThat(mail -> mail.to().contains("notifyother@example.com")));
         list(next).then().body("data.list.sourceId", equalTo(List.of("201")));
 
         setEmailNotifications(next, true);
@@ -270,7 +270,7 @@ class NotificationApiTest extends BaseApiTest {
         outboxDispatcher.dispatch(testNow().plusSeconds(2));
 
         assertThat(emailStatuses(3L)).containsExactly(5, 3);
-        verify(mailUtil).send(argThat(mail -> mail.receiver().equals("notifynext@example.com")));
+        verify(mailUtil).send(argThat(mail -> mail.to().contains("notifynext@example.com")));
     }
 
     @Test
@@ -288,7 +288,7 @@ class NotificationApiTest extends BaseApiTest {
         assertThat(emailStatuses(1L)).hasSize(6).containsOnly(5);
         assertThat(emailStatuses(3L)).containsExactly(3);
         assertThat(emailStatuses(4L)).containsExactly(3);
-        verify(mailUtil, never()).send(argThat(mail -> mail.receiver().equals("notifyowner@example.com")));
+        verify(mailUtil, never()).send(argThat(mail -> mail.to().contains("notifyowner@example.com")));
         list(owner).then().body("data.list.sourceId", hasItem("100"));
     }
 
@@ -404,9 +404,9 @@ class NotificationApiTest extends BaseApiTest {
                 .body("data.list[0].message", equalTo("「企划原名 · 项目原名」的「翻译（第 1 步） · 1/2」已完成。"))
                 .body("data.list[0].targetPath", equalTo("/dashboard/planning/10/items/100?taskInstanceId=101"));
         outboxDispatcher.dispatch(testNow().plusSeconds(1));
-        verify(mailUtil).send(argThat(mail -> mail.receiver().equals("notifyowner@example.com")
-                && mail.title().equals("任务完成")
-                && mail.content().contains(org.springframework.web.util.HtmlUtils.htmlEscape(
+        verify(mailUtil).send(argThat(mail -> mail.to().contains("notifyowner@example.com")
+                && mail.subject().equals("任务完成")
+                && mail.htmlBody().contains(org.springframework.web.util.HtmlUtils.htmlEscape(
                         "「企划原名 · 项目原名」的「翻译（第 1 步） · 1/2」已完成。"))));
 
         jdbcTemplate.update("UPDATE task_instance SET assignee_id=1 WHERE id=102");
@@ -629,10 +629,10 @@ class NotificationApiTest extends BaseApiTest {
                 .then()
                 .statusCode(200)
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()))
-                .body("data.size()", equalTo(8))
+                .body("data.size()", equalTo(10))
                 .body("data.kind", contains("TASK_READY", "ITEM_COMPLETED", "TASK_ASSIGNED",
                         "JOIN_APPLICATION", "DELETION_REQUEST", "TASK_REJECTED", "PROJECT_LEADER_TRANSFERRED",
-                        "TASK_COMPLETED"));
+                        "TASK_COMPLETED", "PROJECT_MAINTAINER_GRANTED", "PROJECT_MAINTAINER_REVOKED"));
     }
     private List<Response> underFlowLock(List<Supplier<Response>> requests) throws Exception {
         try(Connection blocker=jdbcTemplate.getDataSource().getConnection();var executor=Executors.newVirtualThreadPerTaskExecutor()) {

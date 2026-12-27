@@ -114,10 +114,14 @@ class TaskInstanceServiceTest {
         TaskInstanceQueryHandler queryHandler = new TaskInstanceQueryHandler(
                 taskInstanceMapper, taskSubmissionMapper, itemMapper, projectMapper,
                 itemTaskNodeMapper, taskInstanceAssembler);
+        online.longlian.app.mapper.ProjectMaintainerMapper projectMaintainerMapper = mock(online.longlian.app.mapper.ProjectMaintainerMapper.class);
+        online.longlian.app.service.project.ProjectMaintainerService projectMaintainerService = mock(online.longlian.app.service.project.ProjectMaintainerService.class);
+        lenient().when(projectMaintainerService.listActiveMaintainerIds(any(), any())).thenReturn(List.of());
         TaskInstanceMutationSupport mutationSupport = new TaskInstanceMutationSupport(
                 taskInstanceMapper, itemMapper, projectMapper, itemTaskNodeMapper, itemTaskFlowMapper,
                 operationLogService, organizationMembershipService,
-                new PlanningAccessPolicy(projectMapper, orgRbacService),
+                new PlanningAccessPolicy(projectMapper, projectMaintainerMapper, orgRbacService),
+                projectMaintainerService,
                 transactionManager, inboxNotificationService,
                 mock(TaskDomainEventPublisher.class),
                 fixedClock);

@@ -282,7 +282,11 @@
         WHERE ti.deleted_at IS NULL
           AND p.org_id = #{orgId}
         <if test="leaderId != null">
-            AND p.leader_id = #{leaderId}
+            AND (p.leader_id = #{leaderId}
+                OR EXISTS (
+                    SELECT 1 FROM project_maintainer pm
+                    WHERE pm.project_id = p.id AND pm.user_id = #{leaderId}
+                ))
         </if>
         <if test="typeId != null">
             AND p.type_id = #{typeId}

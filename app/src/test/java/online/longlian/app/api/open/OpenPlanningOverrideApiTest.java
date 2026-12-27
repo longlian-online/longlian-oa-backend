@@ -411,7 +411,7 @@ class OpenPlanningOverrideApiTest extends BaseApiTest {
                 .body(Map.of("description", "权限回收后尝试编辑"))
                 .patch("/open/v1/projects/" + projectId)
                 .then().body("code", equalTo(ResultCode.UNAUTHORIZED_OPERATION.getCode()))
-                .body("msg", equalTo("无权操作，仅企划负责人或具备企划代管权限的成员可编辑企划"));
+                .body("msg", equalTo("无权操作，仅企划负责人、维护者或具备企划代管权限的成员可编辑企划"));
         given().header("X-Api-Key", overrideKey)
                 .queryParam("scope", "ORG")
                 .get("/open/v1/workshop/blockers")

@@ -29,6 +29,7 @@ import online.longlian.app.pojo.entity.Project;
 import online.longlian.app.pojo.entity.TaskInstance;
 import online.longlian.app.usecase.notification.InboxNotificationService;
 import online.longlian.app.service.project.PlanningAccessPolicy;
+import online.longlian.app.service.project.ProjectMaintainerService;
 import online.longlian.app.service.workflow.task.stage.StageUnlockPolicy;
 import online.longlian.app.infra.audit.UserOperationLogService;
 import online.longlian.app.service.organization.OrganizationMembershipService;
@@ -67,6 +68,7 @@ class TaskInstanceMutationSupport {
     private final UserOperationLogService operationLogService;
     private final OrganizationMembershipService organizationMembershipService;
     private final PlanningAccessPolicy planningAccessPolicy;
+    private final ProjectMaintainerService projectMaintainerService;
     private final PlatformTransactionManager transactionManager;
     private final InboxNotificationService inboxNotificationService;
     private final TaskDomainEventPublisher taskDomainEventPublisher;
@@ -177,16 +179,24 @@ class TaskInstanceMutationSupport {
                         target.getId(), result.getSubmissionId(), result.getTriggeredAt()));
             }
         }
-        if (project.getLeaderId() != null && !Objects.equals(project.getLeaderId(), actorUserId)) {
-            notifications.add(new NotificationCreateBO(project.getLeaderId(), InboxNotificationKind.TASK_COMPLETED,
+        java.util.LinkedHashSet<Long> managerRecipients = new java.util.LinkedHashSet<>();
+        if (project.getLeaderId() != null) {
+            managerRecipients.add(project.getLeaderId());
+        }
+        managerRecipients.addAll(projectMaintainerService.listActiveMaintainerIds(project.getId(), project.getOrgId()));
+        managerRecipients.remove(actorUserId);
+        for (Long recipientId : managerRecipients) {
+            notifications.add(new NotificationCreateBO(recipientId, InboxNotificationKind.TASK_COMPLETED,
                     instance.getId(), result.getSubmissionId(), result.getTriggeredAt()));
         }
-        if (project.getLeaderId() != null
-                && !afterNodes.isEmpty() && afterNodes.stream().allMatch(node -> Boolean.TRUE.equals(node.getCompleted()))
-                && !beforeNodes.stream().allMatch(node -> Boolean.TRUE.equals(node.getCompleted()))
-                && !Objects.equals(project.getLeaderId(), actorUserId)) {
-            notifications.add(new NotificationCreateBO(project.getLeaderId(), InboxNotificationKind.ITEM_COMPLETED,
-                    instance.getItemId(), result.getSubmissionId(), result.getTriggeredAt()));
+        boolean itemJustCompleted = !afterNodes.isEmpty()
+                && afterNodes.stream().allMatch(node -> Boolean.TRUE.equals(node.getCompleted()))
+                && !beforeNodes.stream().allMatch(node -> Boolean.TRUE.equals(node.getCompleted()));
+        if (itemJustCompleted) {
+            for (Long recipientId : managerRecipients) {
+                notifications.add(new NotificationCreateBO(recipientId, InboxNotificationKind.ITEM_COMPLETED,
+                        instance.getItemId(), result.getSubmissionId(), result.getTriggeredAt()));
+            }
         }
         inboxNotificationService.createBatch(
                 new NotificationBatchCreateParamsBO(project.getOrgId(), actorUserId, notifications));

@@ -28,7 +28,12 @@ class WorkshopQueryBuilder {
             wrapper.eq(Project::getTypeId, typeId);
         }
         if (Boolean.TRUE.equals(params.getIsMyCreated())) {
-            wrapper.eq(Project::getLeaderId, params.getUserId());
+            wrapper.and(w -> w.eq(Project::getLeaderId, params.getUserId())
+                    .or()
+                    .exists("""
+                            SELECT 1 FROM project_maintainer pm
+                            WHERE pm.project_id = project.id AND pm.user_id = {0}
+                            """, params.getUserId()));
         }
         if (params.getSortBy() == WorkshopSortBy.CREATED_ASC) {
             wrapper.orderByAsc(Project::getCreatedAt, Project::getId);

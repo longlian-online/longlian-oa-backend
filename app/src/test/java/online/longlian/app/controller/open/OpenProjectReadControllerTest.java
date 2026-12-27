@@ -45,6 +45,8 @@ class OpenProjectReadControllerTest {
     @Mock
     private ProjectAttachmentService projectAttachmentService;
     @Mock
+    private online.longlian.app.service.project.ProjectMaintainerService projectMaintainerService;
+    @Mock
     private ProjectWorkflowPresetService projectWorkflowPresetService;
     @Mock
     private OpenProjectMemberService openProjectMemberService;
@@ -58,7 +60,7 @@ class OpenProjectReadControllerTest {
     @BeforeEach
     void setUp() {
         controller = new OpenProjectReadController(
-                projectService, projectAttachmentService, projectWorkflowPresetService,
+                projectService, projectMaintainerService, projectAttachmentService, projectWorkflowPresetService,
                 openProjectMemberService, openProjectItemService);
     }
 

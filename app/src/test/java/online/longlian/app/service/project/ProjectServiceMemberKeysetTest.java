@@ -70,10 +70,12 @@ class ProjectServiceMemberKeysetTest {
         organizationMembershipService = mock(OrganizationMembershipService.class);
         projectMemberSubmissionStats = mock(ProjectMemberSubmissionStats.class);
         when(projectMemberSubmissionStats.forMembers(any(), anyList())).thenReturn(Map.of());
+        online.longlian.app.mapper.ProjectMaintainerMapper projectMaintainerMapper = mock(online.longlian.app.mapper.ProjectMaintainerMapper.class);
+        when(projectMaintainerMapper.listByProjectId(any())).thenReturn(List.of());
         service = new ProjectService(projectMapper, projectTypeMapper, projectWorkshopMapper,
-                itemMapper, resourceService, projectQueryBuilder, projectAssembler,
+                projectMaintainerMapper, itemMapper, resourceService, projectQueryBuilder, projectAssembler,
                 projectProgressHandler, projectTypeCustomFormService, projectAttachmentHandler,
-                organizationMembershipService, new PlanningAccessPolicy(projectMapper, mock(online.longlian.app.service.rbac.OrgRbacService.class)),
+                organizationMembershipService, new PlanningAccessPolicy(projectMapper, projectMaintainerMapper, mock(online.longlian.app.service.rbac.OrgRbacService.class)),
                 mock(ClaimedTaskLoadService.class),
                 projectMemberSubmissionStats,
                 mock(online.longlian.app.infra.event.DomainEventBus.class),

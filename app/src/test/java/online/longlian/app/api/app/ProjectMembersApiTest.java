@@ -39,7 +39,7 @@ class ProjectMembersApiTest extends BaseApiTest {
                 .body("data.list[1].nickname", equalTo("member2"))
                 .body("data.list[1].isCreator", equalTo(false));
         assertThat(response.jsonPath().getMap("data.list[0]").keySet())
-                .containsExactlyInAnyOrder("userId", "nickname", "avatarUrl", "isCreator", "isLeader", "completedCount");
+                .containsExactlyInAnyOrder("userId", "nickname", "avatarUrl", "isCreator", "isLeader", "isMaintainer", "completedCount");
         response.then()
                 .body("data.list[0].completedCount", equalTo(0))
                 .body("data.list[0].lastSubmittedAt", nullValue())

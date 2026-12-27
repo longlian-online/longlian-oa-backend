@@ -1,7 +1,8 @@
 package online.longlian.app.usecase.notification;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import online.longlian.app.common.util.MailUtil;
+import online.longlian.app.infra.mail.MailMessage;
+import online.longlian.app.infra.mail.SmtpMailClient;
 import online.longlian.app.infra.outbox.OutboxPermanentException;
 import online.longlian.app.infra.outbox.OutboxSkipException;
 import online.longlian.app.mapper.OrganizationMapper;
@@ -38,7 +39,7 @@ class GroupApplicationApprovedEmailOutboxHandlerTest {
 
     @Mock private OrganizationMapper organizationMapper;
     @Mock private UserMapper userMapper;
-    @Mock private MailUtil mailUtil;
+    @Mock private SmtpMailClient mailUtil;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private GroupApplicationApprovedEmailOutboxHandler handler;
 
@@ -62,20 +63,20 @@ class GroupApplicationApprovedEmailOutboxHandlerTest {
 
         handler.deliver(message(88L, 10L, 5L), EXECUTE_TIME);
 
-        ArgumentCaptor<MailUtil.SendParam> captor = ArgumentCaptor.forClass(MailUtil.SendParam.class);
+        ArgumentCaptor<MailMessage> captor = ArgumentCaptor.forClass(MailMessage.class);
         verify(mailUtil).send(captor.capture());
-        MailUtil.SendParam sent = captor.getValue();
-        assertThat(sent.sender()).isEqualTo(FROM);
-        assertThat(sent.receiver()).isEqualTo("member@example.com");
-        assertThat(sent.receiverName()).isEqualTo(DISPLAY_NAME);
-        assertThat(sent.title()).isEqualTo("入组申请已通过");
-        assertThat(sent.content()).contains("<title>入组申请已通过</title>");
-        assertThat(sent.content()).contains(HtmlUtils.htmlEscape("你加入「测试<汉化组>」的入组申请已通过，现在可以前往工作台开始协作。"));
-        assertThat(sent.content()).doesNotContain("测试<汉化组>");
-        assertThat(sent.content()).contains("href=\"https://oa.example/dashboard\"");
-        assertThat(sent.content()).contains(">系统通知</p>");
-        assertThat(sent.content()).doesNotContain(">协作通知</p>");
-        assertThat(sent.content()).contains("本邮件由 " + HtmlUtils.htmlEscape(DISPLAY_NAME) + " 自动发送，请勿回复。");
+        MailMessage sent = captor.getValue();
+        assertThat(sent.from()).isEqualTo(FROM);
+        assertThat(sent.to()).containsExactly("member@example.com");
+        assertThat(sent.fromPersonalName()).isEqualTo(DISPLAY_NAME);
+        assertThat(sent.subject()).isEqualTo("入组申请已通过");
+        assertThat(sent.htmlBody()).contains("<title>入组申请已通过</title>");
+        assertThat(sent.htmlBody()).contains(HtmlUtils.htmlEscape("你加入「测试<汉化组>」的入组申请已通过，现在可以前往工作台开始协作。"));
+        assertThat(sent.htmlBody()).doesNotContain("测试<汉化组>");
+        assertThat(sent.htmlBody()).contains("href=\"https://oa.example/dashboard\"");
+        assertThat(sent.htmlBody()).contains(">系统通知</p>");
+        assertThat(sent.htmlBody()).doesNotContain(">协作通知</p>");
+        assertThat(sent.htmlBody()).contains("本邮件由 " + HtmlUtils.htmlEscape(DISPLAY_NAME) + " 自动发送，请勿回复。");
     }
 
     @Test
@@ -112,6 +113,14 @@ class GroupApplicationApprovedEmailOutboxHandlerTest {
                 .isInstanceOf(OutboxSkipException.class);
 
         verifyNoInteractions(mailUtil);
+
+        when(userMapper.selectById(5L)).thenReturn(User.builder()
+                .id(5L).email("bad@example.com").status(Status.ENABLED).build());
+        org.mockito.Mockito.doThrow(new online.longlian.app.infra.mail.InvalidMailRecipientException("invalidCount=1"))
+                .when(mailUtil).send(org.mockito.ArgumentMatchers.any());
+        assertThatThrownBy(() -> handler.deliver(message(88L, 10L, 5L), EXECUTE_TIME))
+                .isInstanceOf(OutboxSkipException.class)
+                .hasMessage("收件人邮箱地址无效");
     }
 
     @Test

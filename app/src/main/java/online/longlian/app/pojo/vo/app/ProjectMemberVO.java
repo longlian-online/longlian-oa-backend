@@ -25,6 +25,9 @@ public class ProjectMemberVO {
 
     @Schema(description = "是否企划负责人")
     private Boolean isLeader;
+
+    @Schema(description = "是否企划维护者")
+    private Boolean isMaintainer;
     private LocalDateTime lastSubmittedAt;
     private Integer completedCount;
 }
