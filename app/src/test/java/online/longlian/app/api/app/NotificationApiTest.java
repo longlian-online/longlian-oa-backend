@@ -639,7 +639,7 @@ class NotificationApiTest extends BaseApiTest {
     void shouldValidateAndScopeReadBySourceEndpoint() {
         notification(501L, 1L, 1L, 5, 88L, 88L, SAME_TIME);
         notification(502L, 1L, 2L, 5, 88L, 88L, SAME_TIME);
-        notification(503L, 2L, 1L, 5, 88L, 88L, SAME_TIME);
+        notification(503L, 2L, 1L, 5, 88L, 89L, SAME_TIME);
 
         // 参数与组织上下文校验
         assertThat(userRequest(owner).body(Map.of("kind", "DELETION_REQUEST", "sourceId", 88L))

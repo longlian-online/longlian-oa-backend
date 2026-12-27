@@ -9,8 +9,6 @@ record InboxGroupEmailPayload(
         InboxNotificationKind kind,
         Long sourceId,
         EmailGroupingPolicy groupingPolicy,
-        List<RecipientEntry> recipients
+        List<InboxGroupEmailRecipient> recipients
 ) {
-    record RecipientEntry(Long userId, Long notificationId) {
-    }
 }

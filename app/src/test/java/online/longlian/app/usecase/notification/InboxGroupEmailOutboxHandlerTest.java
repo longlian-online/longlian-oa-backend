@@ -72,10 +72,10 @@ class InboxGroupEmailOutboxHandlerTest {
                 101L, deletionResolved("小周", "ITEM", "第一章")));
 
         OutboxMessage msg = groupMessage(EmailGroupingPolicy.SHARED_TO, List.of(
-                new InboxGroupEmailPayload.RecipientEntry(10L, 101L),
-                new InboxGroupEmailPayload.RecipientEntry(20L, 102L),
-                new InboxGroupEmailPayload.RecipientEntry(30L, 103L),
-                new InboxGroupEmailPayload.RecipientEntry(40L, 104L)));
+                new InboxGroupEmailRecipient(10L, 101L),
+                new InboxGroupEmailRecipient(20L, 102L),
+                new InboxGroupEmailRecipient(30L, 103L),
+                new InboxGroupEmailRecipient(40L, 104L)));
 
         handler.deliver(msg, EXECUTE_TIME);
 
@@ -108,8 +108,8 @@ class InboxGroupEmailOutboxHandlerTest {
                 101L, deletionResolved("小周", "PROJECT", "作品A")));
 
         handler.deliver(groupMessage(EmailGroupingPolicy.SHARED_BCC, List.of(
-                new InboxGroupEmailPayload.RecipientEntry(10L, 101L),
-                new InboxGroupEmailPayload.RecipientEntry(20L, 102L))), EXECUTE_TIME);
+                new InboxGroupEmailRecipient(10L, 101L),
+                new InboxGroupEmailRecipient(20L, 102L))), EXECUTE_TIME);
 
         ArgumentCaptor<MailMessage> bccCaptor = ArgumentCaptor.forClass(MailMessage.class);
         verify(mailClient).send(bccCaptor.capture());
@@ -125,8 +125,8 @@ class InboxGroupEmailOutboxHandlerTest {
                 102L, deletionResolved("小周", "PROJECT", "作品A")));
 
         handler.deliver(groupMessage(EmailGroupingPolicy.SHARED_BCC, List.of(
-                new InboxGroupEmailPayload.RecipientEntry(10L, 101L),
-                new InboxGroupEmailPayload.RecipientEntry(20L, 102L))), EXECUTE_TIME);
+                new InboxGroupEmailRecipient(10L, 101L),
+                new InboxGroupEmailRecipient(20L, 102L))), EXECUTE_TIME);
 
         ArgumentCaptor<MailMessage> singleCaptor = ArgumentCaptor.forClass(MailMessage.class);
         verify(mailClient, times(2)).send(singleCaptor.capture());
@@ -144,9 +144,9 @@ class InboxGroupEmailOutboxHandlerTest {
                         java.util.Set.of(), Map.of(8L, new OrganizationEmailNotificationPreferenceBO(false, java.util.Set.of())))));
 
         OutboxMessage msg = groupMessage(EmailGroupingPolicy.SHARED_TO, List.of(
-                new InboxGroupEmailPayload.RecipientEntry(10L, 101L),
-                new InboxGroupEmailPayload.RecipientEntry(20L, 102L),
-                new InboxGroupEmailPayload.RecipientEntry(30L, 103L)));
+                new InboxGroupEmailRecipient(10L, 101L),
+                new InboxGroupEmailRecipient(20L, 102L),
+                new InboxGroupEmailRecipient(30L, 103L)));
 
         assertThatThrownBy(() -> handler.deliver(msg, EXECUTE_TIME))
                 .isInstanceOf(OutboxSkipException.class)
@@ -162,8 +162,8 @@ class InboxGroupEmailOutboxHandlerTest {
         doThrow(new InvalidMailRecipientException("invalidCount=2")).when(mailClient).send(any());
 
         OutboxMessage invalidMailMsg = groupMessage(EmailGroupingPolicy.SHARED_TO, List.of(
-                new InboxGroupEmailPayload.RecipientEntry(10L, 101L),
-                new InboxGroupEmailPayload.RecipientEntry(20L, 102L)));
+                new InboxGroupEmailRecipient(10L, 101L),
+                new InboxGroupEmailRecipient(20L, 102L)));
 
         assertThatThrownBy(() -> handler.deliver(invalidMailMsg, EXECUTE_TIME))
                 .isInstanceOf(OutboxSkipException.class)
@@ -193,7 +193,7 @@ class InboxGroupEmailOutboxHandlerTest {
     }
 
     private OutboxMessage groupMessage(EmailGroupingPolicy policy,
-                                       List<InboxGroupEmailPayload.RecipientEntry> entries) throws Exception {
+                                       List<InboxGroupEmailRecipient> entries) throws Exception {
         return OutboxMessage.builder()
                 .id(1L)
                 .type(OutboxMessageType.INBOX_GROUP_EMAIL)

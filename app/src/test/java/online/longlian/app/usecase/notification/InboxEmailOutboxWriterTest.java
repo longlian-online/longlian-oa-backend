@@ -94,16 +94,16 @@ class InboxEmailOutboxWriterTest {
         assertThat(payload0.sourceId()).isEqualTo(56L);
         assertThat(payload0.groupingPolicy()).isEqualTo(EmailGroupingPolicy.SHARED_TO);
         assertThat(payload0.recipients()).containsExactly(
-                new InboxGroupEmailPayload.RecipientEntry(10L, 101L),
-                new InboxGroupEmailPayload.RecipientEntry(20L, 102L));
+                new InboxGroupEmailRecipient(10L, 101L),
+                new InboxGroupEmailRecipient(20L, 102L));
 
         OutboxMessage chunk1 = messages.get(2);
         assertThat(chunk1.getType()).isEqualTo(OutboxMessageType.INBOX_GROUP_EMAIL);
         assertThat(chunk1.getDedupeKey()).isEqualTo("103");
         InboxGroupEmailPayload payload1 = objectMapper.readValue(chunk1.getPayload(), InboxGroupEmailPayload.class);
         assertThat(payload1.recipients()).containsExactly(
-                new InboxGroupEmailPayload.RecipientEntry(30L, 103L),
-                new InboxGroupEmailPayload.RecipientEntry(40L, 104L));
+                new InboxGroupEmailRecipient(30L, 103L),
+                new InboxGroupEmailRecipient(40L, 104L));
 
         assertSingleMessage(messages.get(3), "105", createdAt, 105L, 8L, 50L, "DELETION_REQUEST", 56L);
         assertSingleMessage(messages.get(4), "201", createdAt, 201L, 8L, 10L, "JOIN_APPLICATION", 77L);

@@ -79,7 +79,7 @@ public class InboxGroupEmailOutboxHandler implements OutboxHandler {
     public void deliver(OutboxMessage message, LocalDateTime executeTime) {
         InboxGroupEmailPayload payload = parsePayload(message.getPayload());
         List<Long> candidateUserIds = payload.recipients().stream()
-                .map(InboxGroupEmailPayload.RecipientEntry::userId)
+                .map(InboxGroupEmailRecipient::userId)
                 .toList();
         Map<Long, UserEmailNotificationRecipientResultBO> recipientConfigs =
                 userService.getEmailNotificationRecipients(candidateUserIds);
@@ -135,7 +135,7 @@ public class InboxGroupEmailOutboxHandler implements OutboxHandler {
             Map<Long, UserEmailNotificationRecipientResultBO> configs) {
         List<DeliverableRecipient> kept = new ArrayList<>(payload.recipients().size());
         Set<String> seenLower = new HashSet<>();
-        for (InboxGroupEmailPayload.RecipientEntry entry : payload.recipients()) {
+        for (InboxGroupEmailRecipient entry : payload.recipients()) {
             UserEmailNotificationRecipientResultBO config = configs == null ? null : configs.get(entry.userId());
             Optional<String> email = InboxEmailRecipientFilter.tryResolveDeliverableEmail(
                     config, payload.orgId(), payload.kind());
@@ -163,7 +163,7 @@ public class InboxGroupEmailOutboxHandler implements OutboxHandler {
                 || payload.recipients().isEmpty()) {
             throw new OutboxPermanentException("payload 无法解析");
         }
-        for (InboxGroupEmailPayload.RecipientEntry item : payload.recipients()) {
+        for (InboxGroupEmailRecipient item : payload.recipients()) {
             if (item == null || item.userId() == null || item.notificationId() == null) {
                 throw new OutboxPermanentException("payload 无法解析");
             }

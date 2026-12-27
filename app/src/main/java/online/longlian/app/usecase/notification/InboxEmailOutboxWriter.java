@@ -129,8 +129,8 @@ class InboxEmailOutboxWriter {
     private OutboxMessage buildGroupMessage(Long orgId, GroupKey key, List<UserNotification> chunk) {
         UserNotification anchor = chunk.get(0);
         LocalDateTime createdAt = anchor.getCreatedAt();
-        List<InboxGroupEmailPayload.RecipientEntry> entries = chunk.stream()
-                .map(n -> new InboxGroupEmailPayload.RecipientEntry(n.getRecipientUserId(), n.getId()))
+        List<InboxGroupEmailRecipient> entries = chunk.stream()
+                .map(n -> new InboxGroupEmailRecipient(n.getRecipientUserId(), n.getId()))
                 .toList();
         return OutboxMessage.builder()
                 .type(OutboxMessageType.INBOX_GROUP_EMAIL)
