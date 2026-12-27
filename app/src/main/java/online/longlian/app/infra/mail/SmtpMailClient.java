@@ -89,17 +89,15 @@ public class SmtpMailClient {
             throw sanitizeDeliveryException(sendFailed);
         }
 
-        if (!validUnsentLower.isEmpty()) {
-            MailMessage retryChunk = chunk.withoutRecipients(invalidLower);
-            if (retryChunk != null) {
-                log.warn("SMTP 群发存在 {} 个无效收件人，已自动剔除并对剩余 {} 个收件人重发",
-                        invalidLower.size(), retryChunk.totalRecipients());
-                try {
-                    dispatchMime(retryChunk);
-                    return;
-                } catch (Exception retryEx) {
-                    throw sanitizeDeliveryException(retryEx);
-                }
+        MailMessage retryChunk = validUnsentLower.isEmpty() ? null : chunk.withoutRecipients(invalidLower);
+        if (retryChunk != null) {
+            log.warn("SMTP 群发存在 {} 个无效收件人，已自动剔除并对剩余 {} 个收件人重发",
+                    invalidLower.size(), retryChunk.totalRecipients());
+            try {
+                dispatchMime(retryChunk);
+                return;
+            } catch (Exception retryEx) {
+                throw sanitizeDeliveryException(retryEx);
             }
         }
 
@@ -124,27 +122,23 @@ public class SmtpMailClient {
         }
 
         if (!chunk.to().isEmpty()) {
-            helper.setTo(chunk.to().toArray(String[]::new));
+            helper.setTo(chunk.to().toArray(new String[0]));
         } else if (chunk.cc().isEmpty()) {
             mimeMessage.setRecipients(Message.RecipientType.TO,
                     InternetAddress.parse(UNDISCLOSED_RECIPIENTS, false));
         }
 
         if (!chunk.cc().isEmpty()) {
-            helper.setCc(chunk.cc().toArray(String[]::new));
+            helper.setCc(chunk.cc().toArray(new String[0]));
         }
         if (!chunk.bcc().isEmpty()) {
-            helper.setBcc(chunk.bcc().toArray(String[]::new));
+            helper.setBcc(chunk.bcc().toArray(new String[0]));
         }
 
         helper.setSubject(chunk.subject());
         helper.setText(chunk.htmlBody(), true);
 
-        Address[] rawRecipients = mimeMessage.getAllRecipients();
-        Address[] envelopeRecipients = filterNonGroupAddresses(rawRecipients);
-        if (envelopeRecipients.length == 0) {
-            throw new InvalidMailRecipientException("无有效信封收件人地址");
-        }
+        Address[] envelopeRecipients = filterNonGroupAddresses(mimeMessage.getAllRecipients());
         if (sessionPool.supportsPooling() && !chunk.bcc().isEmpty()) {
             mimeMessage.setRecipients(Message.RecipientType.BCC, (Address[]) null);
         }
@@ -153,9 +147,6 @@ public class SmtpMailClient {
     }
 
     private static Address[] filterNonGroupAddresses(Address[] rawRecipients) {
-        if (rawRecipients == null || rawRecipients.length == 0) {
-            return new Address[0];
-        }
         List<Address> realAddresses = new ArrayList<>(rawRecipients.length);
         for (Address addr : rawRecipients) {
             if (addr instanceof InternetAddress ia && ia.isGroup()) {
@@ -163,7 +154,7 @@ public class SmtpMailClient {
             }
             realAddresses.add(addr);
         }
-        return realAddresses.toArray(Address[]::new);
+        return realAddresses.toArray(new Address[0]);
     }
 
     private static MailMessage filterValidSyntaxRecipients(MailMessage message) {

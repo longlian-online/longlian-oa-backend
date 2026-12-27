@@ -71,9 +71,14 @@ class SmtpSessionPoolTest {
         props.setMaxConnectionLifetimeMs(25_000L);
 
         FakeBackend backend = new FakeBackend();
-        SmtpSessionPool pool = new SmtpSessionPool(backend, props, clock, false);
+        SmtpSessionPool pool = new SmtpSessionPool(backend, props, clock, true);
 
         pool.send(sampleMime(), sampleRecipients());
+        // 连续第 2 封取消前一个定时清理任务并重置，尚未超时调用 evictExpired 时应保留在池中
+        clock.advance(Duration.ofSeconds(5));
+        pool.evictExpired();
+        assertThat(pool.idleCount()).isEqualTo(1);
+
         clock.advance(Duration.ofSeconds(11));
         pool.evictExpired();
 
@@ -273,6 +278,20 @@ class SmtpSessionPoolTest {
         defaultProtoPool.send(datelessMime, datelessMime.getAllRecipients());
         assertThat(datelessMime.getSentDate()).isNotNull();
         defaultProtoPool.destroy();
+
+        // 验证 protocol 与 session 属性均未设置时回退到 DEFAULT_PROTOCOL ("smtp")
+        InMemoryTransport.reset();
+        Session bareSession = Session.getInstance(new Properties());
+        bareSession.setProvider(new Provider(
+                Provider.Type.TRANSPORT, "smtp", InMemoryTransport.class.getName(), "test", "1.0"));
+        JavaMailSenderImpl bareSender = new JavaMailSenderImpl();
+        bareSender.setSession(bareSession);
+        bareSender.setProtocol("");
+        bareSender.setHost("smtp.example.internal");
+        SmtpSessionPool barePool = new SmtpSessionPool(bareSender, defaultProps(), clock);
+        barePool.send(datelessMime, datelessMime.getAllRecipients());
+        assertThat(InMemoryTransport.CONNECT_COUNT.get()).isEqualTo(1);
+        barePool.destroy();
     }
 
     @Test

@@ -20,9 +20,11 @@ import java.util.Deque;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * 按需热复用 + 短空闲即焚的 SMTP 会话池。
@@ -58,6 +60,7 @@ class SmtpSessionPool {
     private final Semaphore permits;
     private final Deque<PooledTransport> idleQueue = new ConcurrentLinkedDeque<>();
     private final ScheduledExecutorService cleaner;
+    private final AtomicReference<ScheduledFuture<?>> pendingEviction = new AtomicReference<>();
     private final AtomicBoolean closed = new AtomicBoolean(false);
 
     @Autowired
@@ -114,12 +117,7 @@ class SmtpSessionPool {
             current.handle.sendMessage(message, recipients);
             returnToPoolOrClose(current, clock.millis());
         } catch (SendFailedException sendFailed) {
-            // RCPT/DATA 地址级拒绝时底层 SMTP 会话本身仍有效，按常规寿命策略归还或轮换
-            if (current.handle.isConnected()) {
-                returnToPoolOrClose(current, clock.millis());
-            } else {
-                closeQuietly(current);
-            }
+            settleAfterSendFailed(current);
             throw sendFailed;
         } catch (MessagingException | RuntimeException ex) {
             closeQuietly(current);
@@ -132,16 +130,20 @@ class SmtpSessionPool {
                 fresh.handle.sendMessage(message, recipients);
                 returnToPoolOrClose(fresh, clock.millis());
             } catch (SendFailedException sendFailed) {
-                if (fresh.handle.isConnected()) {
-                    returnToPoolOrClose(fresh, clock.millis());
-                } else {
-                    closeQuietly(fresh);
-                }
+                settleAfterSendFailed(fresh);
                 throw sendFailed;
             } catch (MessagingException | RuntimeException retryEx) {
                 closeQuietly(fresh);
                 throw retryEx;
             }
+        }
+    }
+
+    private void settleAfterSendFailed(PooledTransport session) {
+        if (session.handle.isConnected()) {
+            returnToPoolOrClose(session, clock.millis());
+        } else {
+            closeQuietly(session);
         }
     }
 
@@ -167,10 +169,6 @@ class SmtpSessionPool {
             return;
         }
         idleQueue.offerFirst(session);
-        if (closed.get()) {
-            evictAll();
-            return;
-        }
         scheduleIdleEviction();
     }
 
@@ -195,7 +193,11 @@ class SmtpSessionPool {
             return;
         }
         long delayMs = Math.max(100L, properties.getIdleTimeoutMs());
-        cleaner.schedule(this::evictExpired, delayMs, TimeUnit.MILLISECONDS);
+        ScheduledFuture<?> next = cleaner.schedule(this::evictExpired, delayMs, TimeUnit.MILLISECONDS);
+        ScheduledFuture<?> previous = pendingEviction.getAndSet(next);
+        if (previous != null) {
+            previous.cancel(false);
+        }
     }
 
     void evictExpired() {
@@ -203,13 +205,12 @@ class SmtpSessionPool {
         int remaining = idleQueue.size();
         for (int i = 0; i < remaining; i++) {
             PooledTransport session = idleQueue.pollLast();
-            if (session == null) {
-                break;
-            }
-            if (!closed.get() && isReusable(session, now)) {
-                idleQueue.offerFirst(session);
-            } else {
-                closeQuietly(session);
+            if (session != null) {
+                if (!closed.get() && isReusable(session, now)) {
+                    idleQueue.offerFirst(session);
+                } else {
+                    closeQuietly(session);
+                }
             }
         }
     }
@@ -234,6 +235,10 @@ class SmtpSessionPool {
     public void destroy() {
         if (!closed.compareAndSet(false, true)) {
             return;
+        }
+        ScheduledFuture<?> pending = pendingEviction.getAndSet(null);
+        if (pending != null) {
+            pending.cancel(false);
         }
         if (cleaner != null) {
             cleaner.shutdownNow();

@@ -28,6 +28,8 @@ class EmailNotificationServiceUnitTest {
 
         service.send("receiver@example.com", "123456");
 
+        assertThat(service.getType()).isEqualTo(online.longlian.app.common.enumeration.NotificationType.EMAIL);
+
         ArgumentCaptor<MailMessage> captor = ArgumentCaptor.forClass(MailMessage.class);
         verify(mailClient).send(captor.capture());
         assertThat(captor.getValue().to()).containsExactly("receiver@example.com");

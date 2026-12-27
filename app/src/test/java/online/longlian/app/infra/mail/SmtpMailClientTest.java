@@ -171,10 +171,28 @@ class SmtpMailClientTest {
                         .doesNotContain("secret-user@example.com")
                         .doesNotContain("CODE-889900"));
 
-        // 无数字状态码、嵌套 nextException 与重发再次失败的脱敏覆盖
+        // 无数字状态码、空消息异常、null 地址数组、嵌套 nextException 与重发再次失败的脱敏覆盖
+        backend.nextFailure = new MessagingException();
+        assertThatThrownBy(() -> client.send(MailMessage.single(
+                "notify@example.com", "白箱", "hidden@example.com", "标题", "<p>正文</p>")))
+                .isInstanceOf(MailDeliveryException.class)
+                .hasMessage("发送邮件失败: MessagingException");
+
+        backend.nextFailure = new SendFailedException(
+                "550 rejected",
+                null,
+                null,
+                null,
+                new Address[]{new InternetAddress("dead@example.com", true)});
+        assertThatThrownBy(() -> client.send(MailMessage.single(
+                "notify@example.com", "白箱", "dead@example.com", "标题", "<p>正文</p>")))
+                .isInstanceOf(InvalidMailRecipientException.class);
+        pool.evictExpired();
+
         MessagingException wrapper = new MessagingException("Connection reset");
         wrapper.setNextException(new MessagingException("554 Transaction failed for hidden@example.com"));
         backend.nextFailure = wrapper;
+        backend.secondFailure = wrapper;
         assertThatThrownBy(() -> client.send(MailMessage.single(
                 "notify@example.com", "白箱", "hidden@example.com", "标题", "<p>正文</p>")))
                 .isInstanceOf(MailDeliveryException.class)
@@ -192,8 +210,17 @@ class SmtpMailClientTest {
                 "notify@example.com", "白箱", "hidden@example.com", "标题", "<p>正文</p>")))
                 .isInstanceOf(MailDeliveryException.class)
                 .hasMessage("发送邮件失败: SendFailedException");
+        pool.destroy();
 
-        MessagingException nestedSfe = new MessagingException("outer");
+        // 在全新连接池上验证嵌套 SendFailedException + 自定义 Address 提取 + 重发再次失败分支
+        pool = new SmtpSessionPool(backend, properties, Clock.systemUTC(), false);
+        client = new SmtpMailClient(pool, properties);
+        MessagingException nestedSfe = new MessagingException("outer") {
+            @Override
+            public synchronized Throwable getCause() {
+                return null;
+            }
+        };
         nestedSfe.setNextException(new SendFailedException(
                 "550 partial",
                 null,
