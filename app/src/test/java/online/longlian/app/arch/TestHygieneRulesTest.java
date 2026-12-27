@@ -11,12 +11,14 @@ import org.mockito.Spy;
 import org.springframework.asm.AnnotationVisitor;
 import org.springframework.asm.ClassReader;
 import org.springframework.asm.ClassVisitor;
+import org.springframework.asm.ClassWriter;
 import org.springframework.asm.FieldVisitor;
 import org.springframework.asm.Handle;
 import org.springframework.asm.MethodVisitor;
 import org.springframework.asm.Opcodes;
 import org.springframework.boot.test.context.SpringBootTest;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -169,7 +171,6 @@ class TestHygieneRulesTest {
                 SampleDisabledFixture.class,
                 SampleUnitSpringBootFixture.class,
                 SampleAssertionlessFixture.class,
-                SampleIncompleteAssertJFixture.class,
                 SampleFakeAssertPrefixHelperFixture.class,
                 SampleBaseTestFixture.class,
                 SampleInheritedHelperFixture.class,
@@ -177,6 +178,9 @@ class TestHygieneRulesTest {
             ClassSummary summary = readClassSummary(fixture);
             fixtures.put(summary.internalName, summary);
         }
+        ClassSummary incompleteAssertJ = readClassSummary(
+                new ByteArrayInputStream(buildSyntheticIncompleteAssertJBytecode()));
+        fixtures.put(incompleteAssertJ.internalName, incompleteAssertJ);
 
         assertThat(evaluateClass(fixtures.get(internalName(SampleCoverageSprawlFixture.class)),
                 fixtures, Set.of(), Set.of()))
@@ -194,8 +198,7 @@ class TestHygieneRulesTest {
                 fixtures, Set.of(), Set.of()))
                 .anyMatch(v -> v.contains("#runsCodeWithoutAnyAssertion 缺少有效终态断言或交互验证"));
 
-        assertThat(evaluateClass(fixtures.get(internalName(SampleIncompleteAssertJFixture.class)),
-                fixtures, Set.of(), Set.of()))
+        assertThat(evaluateClass(incompleteAssertJ, fixtures, Set.of(), Set.of()))
                 .anyMatch(v -> v.contains("#danglingAssertThatCodeWithoutTerminalCheck 缺少有效终态断言或交互验证"));
 
         assertThat(evaluateClass(fixtures.get(internalName(SampleFakeAssertPrefixHelperFixture.class)),
@@ -558,14 +561,37 @@ class TestHygieneRulesTest {
         }
     }
 
-    @SuppressWarnings("unused")
-    private static final class SampleIncompleteAssertJFixture {
-        @Test
-        @SuppressWarnings("ResultOfMethodCallIgnored")
-        void danglingAssertThatCodeWithoutTerminalCheck() {
-            assertThatCode(() -> Math.max(1, 2));
-            assertThat(123);
-        }
+    /**
+     * 使用 ASM 动态构造「仅调用 Assertions.assertThat / assertThatCode 入口而未调用终态断言方法」的负向字节码夹具，
+     * 避免在源码中手写不完整断言触发静态分析器告警。
+     */
+    private static byte[] buildSyntheticIncompleteAssertJBytecode() {
+        ClassWriter cw = new ClassWriter(0);
+        cw.visit(Opcodes.V21, Opcodes.ACC_FINAL,
+                "online/longlian/app/arch/SyntheticIncompleteAssertJTest",
+                null, "java/lang/Object", null);
+        MethodVisitor mv = cw.visitMethod(0, "danglingAssertThatCodeWithoutTerminalCheck", "()V", null, null);
+        mv.visitAnnotation(desc(Test.class), true).visitEnd();
+        mv.visitCode();
+        mv.visitInsn(Opcodes.ACONST_NULL);
+        mv.visitMethodInsn(Opcodes.INVOKESTATIC,
+                "org/assertj/core/api/Assertions",
+                "assertThatCode",
+                "(Lorg/assertj/core/api/ThrowableAssert$ThrowingCallable;)Lorg/assertj/core/api/AbstractThrowableAssert;",
+                false);
+        mv.visitInsn(Opcodes.POP);
+        mv.visitIntInsn(Opcodes.BIPUSH, 123);
+        mv.visitMethodInsn(Opcodes.INVOKESTATIC,
+                "org/assertj/core/api/Assertions",
+                "assertThat",
+                "(I)Lorg/assertj/core/api/AbstractIntegerAssert;",
+                false);
+        mv.visitInsn(Opcodes.POP);
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(1, 1);
+        mv.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
     }
 
     @SuppressWarnings("unused")
