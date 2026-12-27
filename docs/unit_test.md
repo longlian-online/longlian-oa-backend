@@ -100,7 +100,10 @@ class ProjectServiceTest {
 1. **禁止无意义的 `lenient()`**：Mockito 默认开启严格 stubbing（`Strictness.STRICT_STUBS`），未使用的 stub 往往意味着测试准备了多余前置或逻辑未走到预期分支；仅在明确共享的通用脚手架中才允许使用 `lenient()`。
 2. **禁止滥用 `ReflectionTestUtils` / 反射改私有字段**：优先通过构造器注入（如 `Clock`、配置参数、协作者）提高可测性；仅在框架字段（如 `@Value` 无法构造注入的遗留场景）确实无法避免时使用。
 3. **禁止对异常文案做脆弱全等断言**：校验业务异常优先断言 `ResultCode`（`AppException#getCode()`），仅当错误文案本身是契约要求时才断言关键语义。
-4. **禁止为刷覆盖率编写无断言测试**：每个测试方法必须有明确断言（返回值、状态变化、异常或关键交互）；补齐覆盖率时，应将边界用例直接补在被测类对应的 `*Test.java` 中，不得新建 `*CoverageTest.java`。
+4. **禁止为刷覆盖率编写无断言或冗余防御测试**：
+   - 每个测试方法必须有明确断言（返回值、状态变化、异常或关键交互）；验证「合法输入不抛异常」时必须显式书写 `assertThatCode(...).doesNotThrowAnyException()`，否则将被 `TestHygieneRulesTest` 判定为空壳测试并阻断构建。
+   - 补齐覆盖率时，先判断未覆盖分支是否为真实业务场景：若是真实业务边界，补在被测类同包的 `{被测类名}Test.java` 中（严禁新建 `*CoverageTest.java`）；若是上游已校验、生产流量不可能触发的防御性死代码（违反 `AGENTS.md`「Service 层不做重复非空判断与防御性编码」），**应直接删除冗余生产分支**，禁止为伺候死代码硬造 `null` 入参单测。
+   - 严禁为无业务分支的纯透传 Controller、Getter/Setter、Lombok Builder 编写凑数单测。
 5. **谨慎使用 `mockStatic`**：静态方法难以测试时，优先考虑将其提取为可注入的协作对象或策略接口，减少 `Mockito.mockStatic` 的引入。
 
 ---

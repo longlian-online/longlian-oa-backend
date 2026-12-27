@@ -37,7 +37,7 @@ app/src/test/java/online/longlian/app/
 | 领域造数方法 | 封装于 `api/fixture/`，如 `create{实体}` | `createProject(...)`、`createTaskInstance(...)` |
 
 - 禁止在 `api/` 下新增非端别零散目录（如 `api/session/`、`api/notification/`），会话与通知类用户端测试统一归入 `api/app/`。
-- 禁止在 `api/` 下放置纯 Mockito 单元测试或 `*CoverageTest.java`。
+- **字节码硬门禁（`TestHygieneRulesTest`）**：禁止在 `api/` 下放置调用 `Mockito.mock(...)` 的纯内存单元测试，禁止新建任何 `*Coverage*` 拼盘测试类，禁止提交 `@Disabled` 测试或无断言空壳方法。
 - 单个 API 测试类建议控制在 **400–500 行以内**；接口较多的模块按业务子场景拆分（如 `TaskClaimApiTest`、`TaskAssignApiTest`、`TaskOwnerReviewApiTest`）。
 
 ---

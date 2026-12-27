@@ -9,23 +9,26 @@
 
 ---
 
-## 一、ArchUnit 架构守门测试
+## 一、ArchUnit 与字节码架构守门测试
 
 ### 实现与运行方式
 
-- **测试类**：`app/src/test/java/online/longlian/app/arch/ArchitectureRulesTest.java`
-- **依赖**：`com.tngtech.archunit:archunit-junit5`
-- **工作原理**：通过 `ClassFileImporter` 一次性导入 `online.longlian.app` 包下所有生产字节码（排除测试类），在内存中构建类依赖图、继承层次、注解与字段模型，以常规 JUnit 5 用例断言约束条件。
+- **测试类**：
+  - `app/src/test/java/online/longlian/app/arch/ArchitectureRulesTest.java`（分层依赖、鉴权与序列化契约守门）
+  - `app/src/test/java/online/longlian/app/arch/ExternalIoInLoopRulesTest.java`（循环内外部资源 IO 守门）
+  - `app/src/test/java/online/longlian/app/arch/TestHygieneRulesTest.java`（测试卫生与反刷覆盖率字节码守门）
+- **依赖**：`com.tngtech.archunit:archunit-junit5` + Spring ASM `ClassReader`
+- **工作原理**：编译后直接分析 `target/classes` 与 `target/test-classes` 字节码，在内存中构建类依赖图、循环跳转、注解与断言调用闭包，以常规 JUnit 5 用例断言约束条件。
 - **运行命令**：
   ```bash
-  # 仅运行架构守门测试
-  ./mvnw test -pl app -Dtest=ArchitectureRulesTest
+  # 仅运行架构与测试卫生守门测试
+  ./mvnw -pl app -am test -Dtest=ArchitectureRulesTest,ExternalIoInLoopRulesTest,TestHygieneRulesTest -Dsurefire.failIfNoSpecifiedTests=false
 
   # 随全量单元测试一起运行（CI 默认执行）
   ./mvnw test
   ```
 
-### 现行规则清单（共 9 条）
+### 现行生产架构规则清单
 
 | 规则方法 | 分类 | 约束内容 | 守门原因 | 当前豁免 |
 | --- | --- | --- | --- | --- |
@@ -34,10 +37,21 @@
 | `usecaseLayerShouldNotDependOnControllerLayer` | 分层依赖 | `..app.usecase..` 禁止依赖 `..app.controller..` | 编排层不含端别概念，禁止反向依赖入口层 | 无 |
 | `businessLayersShouldNotUseMyBatisPlusServiceImplOrIService` | ORM 边界 | `..app.usecase..`、`..app.service..`、`..app.infra..` 禁止继承 `ServiceImpl` 或实现 `IService` | 防止业务层暴露通用 CRUD，统一将数据库操作收敛至语义化 Mapper 方法（见 [项目规范](standard.md)） | 无 |
 | `controllerEndpointsShouldNotReturnResultDirectly` | 响应契约 | `..app.controller..` 下标注 HTTP Mapping 的端点方法禁止直接返回 `Result` | 响应包装与 `app.result` 指标统计由 `ResultResponseBodyAdvice` 统一处理，避免重复包装或绕过规范 | 无 |
-| `syncEventListenersShouldNotDependOnExternalIoClients` | 事务/IO 边界 | 含同步 `@EventListener`（未标 `@Async`）的类禁止依赖 `..app.infra.webhook..`、`..app.infra.mail..`、`..app.infra.storage..`、`java.net.http..`、`org.springframework.web.client..`、`okhttp3..` | 同步监听器运行在发布方线程与数据库事务内，严禁直接发起外部网络/远程 IO；需改写 Outbox 或使用 `@TransactionalEventListener(AFTER_COMMIT)` + `@Async` | 无 |
+| `syncEventListenersShouldNotDependOnExternalIoClients` | 事务/IO 边界 | 含同步 `@EventListener`（未标 `@Async`）的类禁止依赖 `..app.infra.webhook..`、`..app.infra.mail..`、`..app.infra.storage..`、`java.net.http..`、`org.springframework.web.client..`、`okhttp3..` | 同步监听器运行在发布方事务内同线程执行，严禁直接发起外部网络/远程 IO；需改写 Outbox 或使用 `@TransactionalEventListener(AFTER_COMMIT)` + `@Async` | 无 |
 | `orgAdminEndpointsShouldDeclareOrgRbacAnnotationAndNotPreAuthorize` | 安全鉴权 | `online.longlian.app.controller.orgadmin` 下所有端点必须声明 `@RequireOrgPermission` 或 `@RequireOrgOwner`（二者不可同时标注），且类与方法均禁止使用 `@PreAuthorize` | 防止组织管理端接口遗漏组织级权限声明或混用两套鉴权机制（见 [组织 RBAC](org-rbac.md)） | 无 |
 | `voIdFieldsShouldSerializeAsString` | 序列化契约 | `online.longlian.app.pojo.vo` 下所有非静态 `id`、`*Id`、`*Ids` 字段必须使用 `String`、`Collection<String>` 或标注 `@JsonLongIdString` | 防止 64 位雪花 ID 以 JSON 数值返回导致前端精度丢失 | 忽略 Lombok `*Builder` 内部类 |
 | `singleLetterCamelCaseDtoAndVoFieldsShouldDeclareJsonProperty` | 序列化契约 | `online.longlian.app.pojo.dto` 与 `online.longlian.app.pojo.vo` 下的非 Record 类中，形如 `eTag`、`xAxis`（首字母小写、次字母大写）的非静态字段必须显式标注 `@JsonProperty` 或 `@JsonIgnore` | Lombok 生成的 `getETag()` 会被 Jackson 默认推导为全小写 `etag`，导致前后端字段名失配 | 忽略 `record` 与 `*Builder` 内部类 |
+| `ExternalIoInLoopRulesTest#productionLoopsShouldNotInvokeExternalIoWithoutJustification` | 性能/批量 IO | 生产代码循环或 `forEach`/`Stream` 回调内禁止直接或经同类辅助方法调用 Mapper、Redis、HTTP、对象存储远程 IO 或邮件发送 | 防止 N+1 查询与远程 IO 放大拖垮接口延迟或耗尽连接池 | 存量 `LEGACY_ALLOWLIST`（只减不增）或显式标注 `@AllowExternalIoInLoop(reason = "...")` |
+
+### 测试卫生与反刷覆盖率守门规则（`TestHygieneRulesTest`）
+
+| 约束维度 | 检查逻辑 | 守门原因 | 当前棘轮白名单 |
+| --- | --- | --- | --- |
+| 禁止 `*Coverage*` 拼盘类 | 测试类名不得包含 `Coverage` | 防止跨业务域堆砌凑覆盖率的拼盘文件，确保测试与生产业务类 1:1 可追溯 | `OpenApiCoverageApiTest`（只减不增） |
+| 禁止 `@Disabled` 僵尸测试 | 测试类与方法均不得标注 `@Disabled` | 禁止把手工连接外部环境的调试脚本或长期失效测试留在自动化套件中 | 无 |
+| 单元测试零容器依赖 | `api/` 与 `mapper/` 之外的测试类禁止标注 `@SpringBootTest` | 保持默认单元测试毫秒级纯内存执行，防止单测混入外部容器依赖 | 无 |
+| `api/` 集成测试禁止混写纯内存 Mock | `online.longlian.app.api..` 包下的测试禁止调用 `Mockito.mock(...)` | 防止在启动完整 Spring 容器的 API 测试类里塞入纯内存单测刷覆盖率 | `OpenApiCoverageApiTest`（只减不增） |
+| 禁止无断言空壳测试 | 每个 `@Test` / `@ParameterizedTest` 方法（含同类/父类辅助方法调用闭包）必须包含断言或交互验证调用 | 拦截「只调方法刷行覆盖率、不校验任何业务结果」的假测试 | 无 |
 
 ---
 

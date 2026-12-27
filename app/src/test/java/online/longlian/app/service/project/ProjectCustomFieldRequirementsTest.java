@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ProjectCustomFieldRequirementsTest {
@@ -24,14 +25,16 @@ class ProjectCustomFieldRequirementsTest {
 
     @Test
     void requireSatisfied_acceptsTrimmedNameWithNonBlankValue() {
-        ProjectCustomFieldRequirements.requireSatisfied(
+        assertThatCode(() -> ProjectCustomFieldRequirements.requireSatisfied(
                 "{\"tags\":[],\"fields\":[{\"name\":\" 作者 \",\"value\":\" x \"}]}",
-                List.of("作者"));
+                List.of("作者")))
+                .doesNotThrowAnyException();
     }
 
     @Test
     void requireSatisfied_skipsCheckWhenNothingIsRequired() {
-        ProjectCustomFieldRequirements.requireSatisfied("not-json", List.of());
+        assertThatCode(() -> ProjectCustomFieldRequirements.requireSatisfied("not-json", List.of()))
+                .doesNotThrowAnyException();
     }
 
     @Test
