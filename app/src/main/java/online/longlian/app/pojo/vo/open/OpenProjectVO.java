@@ -54,8 +54,14 @@ public class OpenProjectVO {
     @Schema(description = "当前密钥用户是否为企划当前负责人")
     private boolean leader;
 
-    @Schema(description = "当前密钥用户是否具有该企划的管理权（企划当前负责人或具备企划代管权限）")
+    @Schema(description = "当前密钥用户是否为企划维护者")
+    private boolean maintainer;
+
+    @Schema(description = "当前密钥用户是否具有该企划的日常维护权（企划负责人、维护者或具备企划代管权限）")
     private boolean canManage;
+
+    @Schema(description = "当前密钥用户是否具有该企划的主权管理权（删除企划、转移负责人、管理维护者；不含普通维护者）")
+    private boolean canAdminister;
 
     @Schema(description = "结构化企划标签列表")
     private List<OpenProjectTagVO> tags;

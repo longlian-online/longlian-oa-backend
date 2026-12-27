@@ -111,10 +111,13 @@ class ProjectServiceTest {
                 new MapperBuilderAssistant(new MybatisConfiguration(), ""), Item.class);
         TableInfoHelper.initTableInfo(
                 new MapperBuilderAssistant(new MybatisConfiguration(), ""), ProjectWorkshop.class);
+        online.longlian.app.mapper.ProjectMaintainerMapper projectMaintainerMapper = org.mockito.Mockito.mock(online.longlian.app.mapper.ProjectMaintainerMapper.class);
+        lenient().when(projectMaintainerMapper.listByProjectId(any())).thenReturn(List.of());
         service = new ProjectService(
                 projectMapper,
                 projectTypeMapper,
                 projectWorkshopMapper,
+                projectMaintainerMapper,
                 itemMapper,
                 resourceService,
                 projectQueryBuilder,
@@ -123,7 +126,7 @@ class ProjectServiceTest {
                 projectTypeCustomFormService,
                 projectAttachmentHandler,
                 organizationMembershipService,
-                new PlanningAccessPolicy(projectMapper, orgRbacService),
+                new PlanningAccessPolicy(projectMapper, projectMaintainerMapper, orgRbacService),
                 claimedTaskLoadService,
                 projectMemberSubmissionStats,
                 org.mockito.Mockito.mock(online.longlian.app.infra.event.DomainEventBus.class),

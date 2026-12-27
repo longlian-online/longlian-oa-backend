@@ -560,7 +560,8 @@ class InboxEmailOutboxHandlerTest {
             case ITEM_COMPLETED -> "/dashboard/planning/" + source.getProjectId() + "/items/" + source.getItemId();
             case JOIN_APPLICATION -> "/dashboard/org-admin/applications";
             case DELETION_REQUEST -> "/dashboard/org-admin/deletion-requests";
-            case PROJECT_LEADER_TRANSFERRED -> "/dashboard/planning/" + source.getProjectId();
+            case PROJECT_LEADER_TRANSFERRED, PROJECT_MAINTAINER_GRANTED, PROJECT_MAINTAINER_REVOKED ->
+                    "/dashboard/planning/" + source.getProjectId();
         };
         return new NotificationResolvedSourceBO(source, List.of(), kind.getDesc(),
                 InboxEmailCopy.message(kind, source), target, null);

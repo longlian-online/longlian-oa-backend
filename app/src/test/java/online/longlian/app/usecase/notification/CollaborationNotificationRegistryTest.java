@@ -87,7 +87,9 @@ class CollaborationNotificationRegistryTest {
                 new JoinApplicationNotificationSpec(applications, users),
                 new DeletionRequestNotificationSpec(deletions, users, querySupport),
                 new ProjectLeaderTransferredNotificationSpec(querySupport),
-                new TaskCompletedNotificationSpec(querySupport)));
+                new TaskCompletedNotificationSpec(querySupport),
+                new online.longlian.app.usecase.notification.spec.ProjectMaintainerGrantedNotificationSpec(querySupport),
+                new online.longlian.app.usecase.notification.spec.ProjectMaintainerRevokedNotificationSpec(querySupport)));
 
         List<CollaborationNotificationKindMetaBO> kinds = registry.listKinds();
         assertThat(kinds).hasSize(InboxNotificationKind.values().length);

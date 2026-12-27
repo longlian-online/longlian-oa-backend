@@ -407,7 +407,7 @@ public class ItemService {
                 || project.getResourceStatus() != Status.ENABLED) {
             throw new AppException(ResultCode.DATA_NOT_EXIT);
         }
-        rejectUnlessManager(project.getLeaderId(), userId, orgId, allowAdminOverride);
+        rejectUnlessManager(projectId, project.getLeaderId(), userId, orgId, allowAdminOverride);
     }
 
     private Item insertItem(ItemCreateParamsBO params, LocalDateTime now) {
@@ -462,12 +462,12 @@ public class ItemService {
     private void lockProjectCreator(Long projectId, Long userId, Long orgId, boolean allowAdminOverride) {
         Long leaderId = projectService.lockEnabledProject(new ProjectAccessParamsBO(projectId, orgId))
                 .effectiveLeaderId();
-        rejectUnlessManager(leaderId, userId, orgId, allowAdminOverride);
+        rejectUnlessManager(projectId, leaderId, userId, orgId, allowAdminOverride);
     }
 
-    private void rejectUnlessManager(Long leaderId, Long userId, Long orgId, boolean allowAdminOverride) {
+    private void rejectUnlessManager(Long projectId, Long leaderId, Long userId, Long orgId, boolean allowAdminOverride) {
         if (!leaderId.equals(userId)
-                && !(allowAdminOverride && projectService.isPlanningManager(leaderId, userId, orgId))) {
+                && !projectService.isPlanningManager(projectId, leaderId, userId, orgId, allowAdminOverride)) {
             throw new AppException(ResultCode.UNAUTHORIZED_OPERATION);
         }
     }

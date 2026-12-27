@@ -34,6 +34,7 @@ import static org.mockito.Mockito.*;
 class ProjectMembersTest {
     @Mock private ProjectMapper projectMapper;
     @Mock private ProjectWorkshopMapper projectWorkshopMapper;
+    @Mock private online.longlian.app.mapper.ProjectMaintainerMapper projectMaintainerMapper;
     @Mock private OrganizationMembershipService organizationMembershipService;
     @Mock private ResourceService resourceService;
     @Mock private ProjectMemberSubmissionStats projectMemberSubmissionStats;
@@ -43,15 +44,16 @@ class ProjectMembersTest {
     void setUp() {
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), ProjectWorkshop.class);
         service = new ProjectService(
-                projectMapper, null, projectWorkshopMapper, null, resourceService,
+                projectMapper, null, projectWorkshopMapper, projectMaintainerMapper, null, resourceService,
                 null, null, null, null, null, organizationMembershipService,
-                new PlanningAccessPolicy(projectMapper, mock(online.longlian.app.service.rbac.OrgRbacService.class)),
+                new PlanningAccessPolicy(projectMapper, projectMaintainerMapper, mock(online.longlian.app.service.rbac.OrgRbacService.class)),
                 null, projectMemberSubmissionStats,
                 org.mockito.Mockito.mock(online.longlian.app.infra.event.DomainEventBus.class),
                 org.mockito.Mockito.mock(online.longlian.app.service.user.UserSummaryResolver.class),
                 null,
                 null,
                 null);
+        lenient().when(projectMaintainerMapper.listByProjectId(any())).thenReturn(List.of());
         lenient().when(projectMemberSubmissionStats.forMembers(any(), any())).thenReturn(Map.of());
     }
 
@@ -131,5 +133,30 @@ class ProjectMembersTest {
     private ProjectMemberListParamsBO params(int pageNum, int pageSize) {
         return ProjectMemberListParamsBO.builder().projectId(1L).orgId(1L)
                 .page(new PageParamsBO(pageNum, pageSize)).build();
+    }
+
+    @Test
+    void shouldSortMembersByLeaderThenMaintainerThenRegularMember() {
+        when(projectMapper.selectById(1L)).thenReturn(Project.builder()
+                .id(1L).orgId(1L).creatorId(1L).leaderId(30L).resourceStatus(Status.ENABLED).build());
+        when(projectWorkshopMapper.selectList(any())).thenReturn(List.of(
+                association(5L), association(10L), association(20L), association(30L), association(15L)));
+        when(projectMaintainerMapper.listByProjectId(1L)).thenReturn(List.of(
+                online.longlian.app.pojo.entity.ProjectMaintainer.builder().projectId(1L).userId(20L).build(),
+                online.longlian.app.pojo.entity.ProjectMaintainer.builder().projectId(1L).userId(10L).build()));
+        when(organizationMembershipService.listMemberProfiles(eq(1L), any())).thenReturn(List.of(
+                new OrganizationMemberDetailsResultBO(5L, "member-5", null),
+                new OrganizationMemberDetailsResultBO(10L, "maintainer-10", null),
+                new OrganizationMemberDetailsResultBO(15L, "member-15", null),
+                new OrganizationMemberDetailsResultBO(20L, "maintainer-20", null),
+                new OrganizationMemberDetailsResultBO(30L, "leader-30", null)));
+
+        var result = service.getProjectMembers(params(1, 10));
+        assertThat(result.getList()).extracting(online.longlian.app.pojo.bo.project.ProjectMemberResultBO::getUserId)
+                .containsExactly(30L, 10L, 20L, 5L, 15L);
+        assertThat(result.getList()).extracting(online.longlian.app.pojo.bo.project.ProjectMemberResultBO::getIsLeader)
+                .containsExactly(true, false, false, false, false);
+        assertThat(result.getList()).extracting(online.longlian.app.pojo.bo.project.ProjectMemberResultBO::getIsMaintainer)
+                .containsExactly(false, true, true, false, false);
     }
 }

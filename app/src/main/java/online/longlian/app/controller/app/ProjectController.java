@@ -21,6 +21,8 @@ import online.longlian.app.pojo.bo.project.ProjectDeleteParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectDetailResultBO;
 import online.longlian.app.pojo.bo.project.ProjectListParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectListResultBO;
+import online.longlian.app.pojo.bo.project.ProjectMaintainerListResultBO;
+import online.longlian.app.pojo.bo.project.ProjectMaintainerMutationParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectTransferLeaderParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectUpdateParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectWorkflowPresetQueryParamsBO;
@@ -32,16 +34,20 @@ import online.longlian.app.pojo.dto.app.DeletionReasonDTO;
 import online.longlian.app.usecase.deletion.DeletionRequestService;
 import online.longlian.app.pojo.dto.app.ProjectCreateDTO;
 import online.longlian.app.pojo.dto.app.ProjectListDTO;
+import online.longlian.app.pojo.dto.app.ProjectMaintainerAddDTO;
 import online.longlian.app.pojo.dto.app.ProjectTransferLeaderDTO;
 import online.longlian.app.pojo.dto.app.ProjectUpdateDTO;
 import online.longlian.app.pojo.dto.app.ProjectWorkflowPresetUpdateDTO;
 import online.longlian.app.pojo.bo.project.ProjectTypeInfoResultBO;
 import online.longlian.app.pojo.vo.app.ProjectDetailInfoVO;
 import online.longlian.app.pojo.vo.app.ProjectInfoVO;
+import online.longlian.app.pojo.vo.app.ProjectMaintainerListVO;
+import online.longlian.app.pojo.vo.app.ProjectMaintainerVO;
 import online.longlian.app.pojo.vo.app.ProjectTypeInfoVO;
 import online.longlian.app.pojo.vo.app.ProjectWorkflowPresetVO;
 import online.longlian.app.pojo.vo.common.PageResultVO;
 import online.longlian.app.pojo.vo.common.ProjectTypeCustomFieldVO;
+import online.longlian.app.service.project.ProjectMaintainerService;
 import online.longlian.app.service.project.ProjectService;
 import online.longlian.app.service.project.ProjectWorkflowPresetService;
 import org.springframework.beans.BeanUtils;
@@ -57,6 +63,7 @@ import java.util.List;
 public class ProjectController {
 
     private final ProjectService projectService;
+    private final ProjectMaintainerService projectMaintainerService;
     private final ProjectWorkflowPresetService projectWorkflowPresetService;
     private final DeletionRequestService deletionRequestService;
 
@@ -184,7 +191,7 @@ public class ProjectController {
                         .build());
     }
 
-    @Operation(summary = "转移企划负责人", description = "仅当前企划负责人、组织所有者或组织管理员可将负责人身份转移给本组织启用中的其他成员，并自动将其加入工坊")
+    @Operation(summary = "转移企划负责人", description = "仅当前企划负责人或具备企划代管权限的成员可将负责人身份转移给本组织启用中的其他成员，并自动将其加入工坊；原负责人不保留维护者权限")
     @Parameter(name = "projectId", description = "企划ID")
     @PutMapping("/{projectId}/leader")
     @ResponseMessage("转移成功")
@@ -196,6 +203,52 @@ public class ProjectController {
                 .orgId(sessionContext.orgId())
                 .operatorId(sessionContext.userId())
                 .newLeaderId(dto.getLeaderId())
+                .build());
+    }
+
+    @Operation(summary = "获取企划维护者列表", description = "返回当前企划启用中的维护者列表及数量上限（10人）")
+    @Parameter(name = "projectId", description = "企划ID")
+    @GetMapping("/{projectId}/maintainers")
+    @ResponseMessage("查询成功")
+    public ProjectMaintainerListVO listMaintainers(@UserSession(OrganizationDeclaration.REQUIRED) SessionContext sessionContext,
+                                                   @PathVariable Long projectId) {
+        ProjectMaintainerListResultBO result = projectMaintainerService.listMaintainers(projectId, sessionContext.orgId());
+        List<ProjectMaintainerVO> items = result.list().stream()
+                .map(item -> new ProjectMaintainerVO(item.userId(), item.nickname(), item.avatarUrl(), item.createdAt()))
+                .toList();
+        return new ProjectMaintainerListVO(items, result.maxCount());
+    }
+
+    @Operation(summary = "添加企划维护者", description = "仅企划负责人或具备企划代管权限的成员可添加，最多 10 人；任命后自动加入企划工坊并发送站内通知")
+    @Parameter(name = "projectId", description = "企划ID")
+    @PostMapping("/{projectId}/maintainers")
+    @ResponseMessage("添加成功")
+    public void addMaintainer(@UserSession(OrganizationDeclaration.REQUIRED) SessionContext sessionContext,
+                              @PathVariable Long projectId,
+                              @RequestBody @Valid ProjectMaintainerAddDTO dto) {
+        projectMaintainerService.addMaintainer(ProjectMaintainerMutationParamsBO.builder()
+                .projectId(projectId)
+                .orgId(sessionContext.orgId())
+                .operatorId(sessionContext.userId())
+                .targetUserId(dto.getUserId())
+                .allowAdminOverride(true)
+                .build());
+    }
+
+    @Operation(summary = "移除企划维护者", description = "仅企划负责人或具备企划代管权限的成员可移除，移除后发送站内通知")
+    @Parameter(name = "projectId", description = "企划ID")
+    @Parameter(name = "userId", description = "维护者用户ID")
+    @DeleteMapping("/{projectId}/maintainers/{userId}")
+    @ResponseMessage("移除成功")
+    public void removeMaintainer(@UserSession(OrganizationDeclaration.REQUIRED) SessionContext sessionContext,
+                                 @PathVariable Long projectId,
+                                 @PathVariable Long userId) {
+        projectMaintainerService.removeMaintainer(ProjectMaintainerMutationParamsBO.builder()
+                .projectId(projectId)
+                .orgId(sessionContext.orgId())
+                .operatorId(sessionContext.userId())
+                .targetUserId(userId)
+                .allowAdminOverride(true)
                 .build());
     }
 

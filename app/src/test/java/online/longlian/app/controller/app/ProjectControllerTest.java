@@ -32,6 +32,9 @@ class ProjectControllerTest {
     private ProjectService projectService;
 
     @Mock
+    private online.longlian.app.service.project.ProjectMaintainerService projectMaintainerService;
+
+    @Mock
     private ProjectWorkflowPresetService projectWorkflowPresetService;
 
     @Mock
@@ -40,7 +43,7 @@ class ProjectControllerTest {
     @Test
     void getWorkflowPreset_mapsResultAndEnablesAdminOverride() {
         ProjectController controller = new ProjectController(
-                projectService, projectWorkflowPresetService, deletionRequestService);
+                projectService, projectMaintainerService, projectWorkflowPresetService, deletionRequestService);
         when(projectWorkflowPresetService.getPreset(any())).thenReturn(ProjectWorkflowPresetResultBO.builder()
                 .defaultTaskTemplateId(50L)
                 .defaultTaskTemplateName("漫画标准五步")
@@ -81,7 +84,7 @@ class ProjectControllerTest {
     @Test
     void updateWorkflowPreset_mapsDtoToUpdateParamsWithAdminOverride() {
         ProjectController controller = new ProjectController(
-                projectService, projectWorkflowPresetService, deletionRequestService);
+                projectService, projectMaintainerService, projectWorkflowPresetService, deletionRequestService);
         TaskAssigneeItemDTO assigneeDTO = new TaskAssigneeItemDTO();
         assigneeDTO.setBaseTaskId(20L);
         assigneeDTO.setUserId(301L);

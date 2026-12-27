@@ -6,6 +6,7 @@ import online.longlian.app.common.util.OpenCursorCodec;
 import online.longlian.app.common.util.OpenQuerySupport;
 import online.longlian.app.infra.event.DomainEventPayloads;
 import online.longlian.app.infra.storage.ResourceService;
+import online.longlian.app.mapper.ProjectMaintainerMapper;
 import online.longlian.app.mapper.ProjectMapper;
 import online.longlian.app.mapper.ProjectTypeMapper;
 import online.longlian.app.pojo.bo.common.ResourceReadUrlGetResultBO;
@@ -49,6 +50,7 @@ public class OpenProjectService {
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Shanghai");
 
     private final ProjectMapper projectMapper;
+    private final ProjectMaintainerMapper projectMaintainerMapper;
     private final ResourceService resourceService;
     private final ProjectTypeMapper projectTypeMapper;
     private final UserSummaryResolver userSummaryResolver;
@@ -114,11 +116,14 @@ public class OpenProjectService {
         Map<Long, String> readUrls = batchReadUrls(rows);
         Map<Long, String> typeNames = batchTypeNames(rows);
         Map<Long, String> leaderNicknames = batchLeaderNicknames(rows);
-        // 整页仅检查一次组织级企划代管权，避免逐条查询（全页均为本人负责时直接短路）
+        // 整页仅检查一次组织级企划代管权与维护者集合，避免逐条查询
+        List<Long> projectIds = rows.stream().map(Project::getId).toList();
+        java.util.Set<Long> maintainerProjectIds = projectMaintainerMapper.findProjectIdsByOrgAndUser(orgId, userId, projectIds);
         boolean hasPlanningOverride = rows.stream().anyMatch(project -> !Objects.equals(project.getLeaderId(), userId))
                 && planningAccessPolicy.hasPlanningOverride(orgId, userId);
         return rows.stream()
-                .map(project -> toVO(project, readUrls, typeNames, leaderNicknames, userId, hasPlanningOverride))
+                .map(project -> toVO(project, readUrls, typeNames, leaderNicknames, userId,
+                        maintainerProjectIds.contains(project.getId()), hasPlanningOverride))
                 .toList();
     }
 
@@ -209,6 +214,7 @@ public class OpenProjectService {
                                Map<Long, String> typeNames,
                                Map<Long, String> leaderNicknames,
                                Long userId,
+                               boolean isMaintainer,
                                boolean hasPlanningOverride) {
         ProjectMetadataCodec.ParsedMetadata parsed = ProjectMetadataCodec.parse(project.getMetadata());
         OpenProjectVO vo = new OpenProjectVO();
@@ -224,9 +230,12 @@ public class OpenProjectService {
         vo.setLeaderId(project.getLeaderId());
         vo.setLeaderNickname(project.getLeaderId() == null ? null : leaderNicknames.get(project.getLeaderId()));
         boolean isLeader = Objects.equals(project.getLeaderId(), userId);
+        boolean effectiveMaintainer = !isLeader && isMaintainer;
         vo.setCreator(Objects.equals(project.getCreatorId(), userId));
         vo.setLeader(isLeader);
-        vo.setCanManage(isLeader || hasPlanningOverride);
+        vo.setMaintainer(effectiveMaintainer);
+        vo.setCanManage(isLeader || effectiveMaintainer || hasPlanningOverride);
+        vo.setCanAdminister(isLeader || hasPlanningOverride);
         vo.setTags(parsed.tags().stream()
                 .map(tag -> new OpenProjectTagVO(tag.key(), tag.value(), tag.color()))
                 .toList());

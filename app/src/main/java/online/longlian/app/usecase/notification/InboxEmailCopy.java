@@ -19,6 +19,8 @@ public final class InboxEmailCopy {
             case TASK_REJECTED -> rejectedCopy(source);
             case PROJECT_LEADER_TRANSFERRED -> "你已成为企划「" + source.getProjectTitle() + "」的负责人。";
             case TASK_COMPLETED -> taskTitle(source) + "的「" + slotLabel(source.getTaskSlot()) + "」已完成。";
+            case PROJECT_MAINTAINER_GRANTED -> "你已被任命为企划「" + source.getProjectTitle() + "」的维护者。";
+            case PROJECT_MAINTAINER_REVOKED -> "你在企划「" + source.getProjectTitle() + "」的维护者权限已被移除。";
         };
     }
 

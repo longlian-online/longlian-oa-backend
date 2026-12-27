@@ -79,8 +79,8 @@ class ItemTaskFlowEditorTest {
     @Test
     void rejectsNonCreatorWithoutPlanningManagerAccess() {
         accessibleProject(9L);
-        expectFailure(params(List.of(), null), ResultCode.UNAUTHORIZED_OPERATION, "仅企划负责人或具备企划代管权限的成员可编辑项目工作流");
-        verify(projectService).isPlanningManager(9L, 3L, 2L);
+        expectFailure(params(List.of(), null), ResultCode.UNAUTHORIZED_OPERATION, "仅企划负责人、维护者或具备企划代管权限的成员可编辑项目工作流");
+        verify(projectService).isPlanningManager(4L, 9L, 3L, 2L, true);
         verifyNoInteractions(flowMapper, nodeMapper, instanceMapper);
     }
 
@@ -210,7 +210,7 @@ class ItemTaskFlowEditorTest {
     @ValueSource(strings = {"自定义名称"})
     void planningManagerCanCreateNodeWithSnapshotAndDefaultOrCustomName(String name) {
         accessibleProject(9L);
-        when(projectService.isPlanningManager(9L, 3L, 2L)).thenReturn(true);
+        when(projectService.isPlanningManager(4L, 9L, 3L, 2L, true)).thenReturn(true);
         flowContents(List.of(), List.of());
         when(baseTaskMapper.selectBatchIds(List.of(20L))).thenReturn(List.of(baseTask()));
         when(nodeMapper.insert(any(ItemTaskNode.class))).thenAnswer(invocation -> {
