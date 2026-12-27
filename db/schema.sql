@@ -248,7 +248,7 @@ CREATE TABLE `organization_preset_field` (
 -- Create "outbox_message" table
 CREATE TABLE `outbox_message` (
   `id` bigint NOT NULL COMMENT "消息ID",
-  `type` tinyint NOT NULL COMMENT "投递类型 1-INBOX_EMAIL 2-ORG_WEBHOOK",
+  `type` tinyint NOT NULL COMMENT "投递类型 1-INBOX_EMAIL 2-ORG_WEBHOOK 3-GROUP_APPLICATION_APPROVED_EMAIL 4-INBOX_GROUP_EMAIL",
   `dedupe_key` varchar(64) NOT NULL COMMENT "同一类型内的幂等键",
   `payload` json NOT NULL COMMENT "该 type 专用的 JSON",
   `status` tinyint NOT NULL COMMENT "1-PENDING 2-PROCESSING 3-SENT 4-FAILED 5-SKIPPED",

@@ -54,6 +54,7 @@ class InboxEmailOutboxHandlerTest {
     @BeforeEach
     void setUp() {
         handler = handler(new DefaultResourceLoader(), DISPLAY_NAME);
+        assertThat(handler.type()).isEqualTo(OutboxMessageType.INBOX_EMAIL);
     }
 
     @Test

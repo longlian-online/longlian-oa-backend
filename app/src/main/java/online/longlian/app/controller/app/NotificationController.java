@@ -10,10 +10,12 @@ import online.longlian.app.common.enumeration.OrganizationDeclaration;
 import online.longlian.app.common.resolver.SessionContext;
 import online.longlian.app.pojo.bo.notification.NotificationListParamsBO;
 import online.longlian.app.pojo.bo.notification.NotificationReadAllParamsBO;
+import online.longlian.app.pojo.bo.notification.NotificationReadBySourceParamsBO;
 import online.longlian.app.pojo.bo.notification.NotificationReadParamsBO;
 import online.longlian.app.pojo.bo.notification.NotificationResultBO;
 import online.longlian.app.pojo.bo.notification.NotificationStatusParamsBO;
 import online.longlian.app.pojo.dto.app.NotificationListDTO;
+import online.longlian.app.pojo.dto.app.NotificationReadBySourceDTO;
 import online.longlian.app.pojo.vo.app.*;
 import online.longlian.app.usecase.notification.InboxNotificationService;
 import org.springframework.validation.annotation.Validated;
@@ -69,6 +71,16 @@ public class NotificationController {
     public NotificationReadAllVO readAll(@UserSession(OrganizationDeclaration.REQUIRED) SessionContext session) {
         var result = inboxNotificationService.markAllRead(new NotificationReadAllParamsBO(session.userId(), session.orgId()));
         return new NotificationReadAllVO(result.getReadAt());
+    }
+
+    @PutMapping("/read-by-source")
+    @Operation(summary = "按通知类型与业务来源将当前收件箱匹配未读通知标为已读")
+    public NotificationReadBySourceVO readBySource(
+            @UserSession(OrganizationDeclaration.REQUIRED) SessionContext session,
+            @Valid @RequestBody NotificationReadBySourceDTO dto) {
+        var result = inboxNotificationService.markReadBySource(new NotificationReadBySourceParamsBO(
+                session.userId(), session.orgId(), dto.getKind(), dto.getSourceId()));
+        return new NotificationReadBySourceVO(result.getReadAt());
     }
 
     private NotificationVO toVO(NotificationResultBO notification) {

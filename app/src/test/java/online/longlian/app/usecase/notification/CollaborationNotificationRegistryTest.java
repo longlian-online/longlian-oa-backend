@@ -97,5 +97,13 @@ class CollaborationNotificationRegistryTest {
             assertThat(meta.getLabel()).isNotBlank();
             assertThat(meta.getHint()).isNotBlank();
         });
+        assertThat(registry.emailGroupingPolicy(InboxNotificationKind.JOIN_APPLICATION))
+                .isEqualTo(EmailGroupingPolicy.SHARED_TO);
+        assertThat(registry.emailGroupingPolicy(InboxNotificationKind.DELETION_REQUEST))
+                .isEqualTo(EmailGroupingPolicy.SHARED_TO);
+        assertThat(registry.emailGroupingPolicy(InboxNotificationKind.TASK_READY))
+                .isEqualTo(EmailGroupingPolicy.INDIVIDUAL);
+        assertThat(registry.emailGroupingPolicy(null))
+                .isEqualTo(EmailGroupingPolicy.INDIVIDUAL);
     }
 }

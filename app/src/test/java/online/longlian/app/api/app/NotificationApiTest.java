@@ -634,6 +634,28 @@ class NotificationApiTest extends BaseApiTest {
                         "JOIN_APPLICATION", "DELETION_REQUEST", "TASK_REJECTED", "PROJECT_LEADER_TRANSFERRED",
                         "TASK_COMPLETED"));
     }
+
+    @Test
+    void shouldValidateAndScopeReadBySourceEndpoint() {
+        notification(501L, 1L, 1L, 5, 88L, 88L, SAME_TIME);
+        notification(502L, 1L, 2L, 5, 88L, 88L, SAME_TIME);
+        notification(503L, 2L, 1L, 5, 88L, 88L, SAME_TIME);
+
+        // 参数与组织上下文校验
+        assertThat(userRequest(owner).body(Map.of("kind", "DELETION_REQUEST", "sourceId", 88L))
+                .put(INBOX + "/read-by-source").jsonPath().getInt("code")).isNotZero();
+        assertThat(authRequest(owner, 1L).body(Map.of("sourceId", 88L))
+                .put(INBOX + "/read-by-source").jsonPath().getInt("code")).isNotZero();
+        assertThat(authRequest(owner, 1L).body(Map.of("kind", "DELETION_REQUEST", "sourceId", 0L))
+                .put(INBOX + "/read-by-source").jsonPath().getInt("code")).isNotZero();
+
+        // 仅标记当前组织、当前用户在该来源下的未读通知，不影响同组织其他人或其他组织
+        success(authRequest(owner, 1L).body(Map.of("kind", "DELETION_REQUEST", "sourceId", 88L))
+                .put(INBOX + "/read-by-source"));
+        status(owner, 1L, false);
+        status(worker, 1L, true);
+        status(owner, 2L, true);
+    }
     private List<Response> underFlowLock(List<Supplier<Response>> requests) throws Exception {
         try(Connection blocker=jdbcTemplate.getDataSource().getConnection();var executor=Executors.newVirtualThreadPerTaskExecutor()) {
             blocker.setAutoCommit(false);

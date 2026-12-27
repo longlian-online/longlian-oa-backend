@@ -824,6 +824,26 @@ class UserServiceTest {
                 eq(77L), any(), isNull());
     }
 
+    @Test
+    void shouldBatchLoadEmailNotificationRecipientsHandlingNullsDuplicatesAndMissingRows() {
+        assertThat(service.getEmailNotificationRecipients(null)).isEmpty();
+        assertThat(service.getEmailNotificationRecipients(List.of())).isEmpty();
+        assertThat(service.getEmailNotificationRecipients(java.util.Collections.singletonList(null))).isEmpty();
+
+        when(userMapper.selectBatchIds(List.of(1L, 2L, 3L))).thenReturn(List.of(
+                User.builder().id(1L).email("a@example.com").config("{\"emailNotificationsEnabled\":false}").build(),
+                User.builder().id(2L).email("b@example.com").config(null).build()));
+
+        var recipients = service.getEmailNotificationRecipients(java.util.Arrays.asList(1L, null, 2L, 1L, 3L));
+        assertThat(recipients).containsOnlyKeys(1L, 2L);
+        assertThat(recipients.get(1L).isEmailNotificationsEnabled()).isFalse();
+        assertThat(recipients.get(2L).getEmail()).isEqualTo("b@example.com");
+        assertThat(recipients.get(2L).isEmailNotificationsEnabled()).isTrue();
+
+        when(userMapper.selectBatchIds(List.of(99L))).thenReturn(List.of());
+        assertThat(service.getEmailNotificationRecipients(List.of(99L))).isEmpty();
+    }
+
     private void stubRegisterValidation() {
         when(otpServiceFactory.get(OTPType.EmailVerify)).thenReturn(emailVerifyService);
         when(emailVerifyService.getValid(any(OTPValidateContextBO.class))).thenReturn(OneTimePassword.builder().id(10L).build());

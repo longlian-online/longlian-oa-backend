@@ -10,6 +10,8 @@ import online.longlian.app.pojo.bo.notification.NotificationListParamsBO;
 import online.longlian.app.pojo.bo.notification.NotificationPageResultBO;
 import online.longlian.app.pojo.bo.notification.NotificationReadAllParamsBO;
 import online.longlian.app.pojo.bo.notification.NotificationReadAllResultBO;
+import online.longlian.app.pojo.bo.notification.NotificationReadBySourceParamsBO;
+import online.longlian.app.pojo.bo.notification.NotificationReadBySourceResultBO;
 import online.longlian.app.pojo.bo.notification.NotificationReadParamsBO;
 import online.longlian.app.pojo.bo.notification.NotificationReadResultBO;
 import online.longlian.app.pojo.bo.notification.NotificationResolvedSourceBO;
@@ -126,6 +128,14 @@ public class InboxNotificationService {
                 .isNull(UserNotification::getReadAt).set(UserNotification::getReadAt, now)
                 .set(UserNotification::getUpdatedAt, now));
         return new NotificationReadAllResultBO(now);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public NotificationReadBySourceResultBO markReadBySource(NotificationReadBySourceParamsBO params) {
+        LocalDateTime now = LocalDateTime.now(clock).withNano(0);
+        userNotificationMapper.markUnreadBySource(
+                params.getOrgId(), params.getUserId(), params.getKind(), params.getSourceId(), now);
+        return new NotificationReadBySourceResultBO(now);
     }
 
     private LambdaQueryWrapper<UserNotification> inbox(Long orgId, Long userId) {
