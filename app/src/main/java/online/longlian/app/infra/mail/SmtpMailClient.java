@@ -89,7 +89,9 @@ public class SmtpMailClient {
             throw sanitizeDeliveryException(sendFailed);
         }
 
-        MailMessage retryChunk = validUnsentLower.isEmpty() ? null : chunk.withoutRecipients(invalidLower);
+        Set<String> excludedLower = new HashSet<>(invalidLower);
+        excludedLower.addAll(validSentLower);
+        MailMessage retryChunk = validUnsentLower.isEmpty() ? null : chunk.withoutRecipients(excludedLower);
         if (retryChunk != null) {
             log.warn("SMTP 群发存在 {} 个无效收件人，已自动剔除并对剩余 {} 个收件人重发",
                     invalidLower.size(), retryChunk.totalRecipients());
@@ -123,7 +125,7 @@ public class SmtpMailClient {
 
         if (!chunk.to().isEmpty()) {
             helper.setTo(chunk.to().toArray(new String[0]));
-        } else if (chunk.cc().isEmpty()) {
+        } else if (chunk.cc().isEmpty() && sessionPool.supportsPooling()) {
             mimeMessage.setRecipients(Message.RecipientType.TO,
                     InternetAddress.parse(UNDISCLOSED_RECIPIENTS, false));
         }

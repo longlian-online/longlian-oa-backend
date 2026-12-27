@@ -38,7 +38,7 @@ class SmtpMailClientTest {
     }
 
     @Test
-    void shouldDeliverMultiToAndCcAndChunkWhenExceedingLimit() {
+    void shouldDeliverMultiToAndCcAndChunkWhenExceedingLimit() throws Exception {
         properties.setMaxRecipientsPerMail(2);
         MailMessage message = new MailMessage(
                 "notify@example.com",
@@ -56,6 +56,24 @@ class SmtpMailClientTest {
         assertThat(backend.deliveries.get(0).envelopeEmails)
                 .containsExactly("admin1@example.com", "admin2@example.com");
         assertThat(backend.deliveries.get(1).envelopeEmails)
+                .containsExactly("lead@example.com");
+
+        MimeMessage firstMime = backend.deliveries.get(0).mimeMessage;
+        InternetAddress fromAddr = (InternetAddress) firstMime.getFrom()[0];
+        assertThat(fromAddr.getAddress()).isEqualTo("notify@example.com");
+        assertThat(fromAddr.getPersonal()).isEqualTo("白箱");
+        assertThat(firstMime.getSubject()).isEqualTo("删除申请");
+        assertThat(firstMime.getRecipients(Message.RecipientType.TO))
+                .extracting(Address::toString)
+                .containsExactly("admin1@example.com", "admin2@example.com");
+        assertThat(firstMime.getRecipients(Message.RecipientType.CC)).isNull();
+        assertThat(firstMime.getDataHandler().getContentType()).containsIgnoringCase("text/html");
+        assertThat(firstMime.getContent()).isEqualTo("<p>请审核删除申请</p>");
+
+        MimeMessage secondMime = backend.deliveries.get(1).mimeMessage;
+        assertThat(secondMime.getRecipients(Message.RecipientType.TO)).isNull();
+        assertThat(secondMime.getRecipients(Message.RecipientType.CC))
+                .extracting(Address::toString)
                 .containsExactly("lead@example.com");
     }
 
@@ -81,6 +99,20 @@ class SmtpMailClientTest {
         String serialized = out.toString(StandardCharsets.UTF_8);
         assertThat(serialized).contains("To: undisclosed-recipients:;");
         assertThat(serialized).doesNotContain("m1@example.com").doesNotContain("m2@example.com");
+
+        // 非池化回退模式下发送纯 BCC 不注入 undisclosed-recipients 空组地址
+        org.springframework.mail.javamail.JavaMailSender mockSender =
+                org.mockito.Mockito.mock(org.springframework.mail.javamail.JavaMailSender.class);
+        MimeMessage directMime = new MimeMessage(Session.getInstance(new Properties()));
+        org.mockito.Mockito.when(mockSender.createMimeMessage()).thenReturn(directMime);
+        SmtpSessionPool directPool = new SmtpSessionPool(mockSender, properties, Clock.systemUTC());
+        SmtpMailClient directClient = new SmtpMailClient(directPool, properties);
+        directClient.send(bccMessage);
+        assertThat(directMime.getRecipients(Message.RecipientType.TO)).isNull();
+        assertThat(directMime.getRecipients(Message.RecipientType.BCC))
+                .extracting(Address::toString)
+                .containsExactly("m1@example.com", "m2@example.com");
+        directPool.destroy();
     }
 
     @Test
@@ -107,8 +139,8 @@ class SmtpMailClientTest {
     }
 
     @Test
-    void shouldSelfHealPartialSendFailedByRetryingValidUnsentRecipients() throws Exception {
-        Address[] sent = new Address[0];
+    void shouldSelfHealPartialSendFailedByRetryingOnlyValidUnsentWithoutDuplicatingAlreadySent() throws Exception {
+        Address[] sent = new Address[]{new InternetAddress("already@example.com")};
         Address[] validUnsent = new Address[]{new InternetAddress("ok1@example.com"), new InternetAddress("ok2@example.com")};
         Address[] invalid = new Address[]{new InternetAddress("dead@example.com")};
         backend.nextFailure = new SendFailedException("550 User dead@example.com not found", null, sent, validUnsent, invalid);
@@ -116,11 +148,11 @@ class SmtpMailClientTest {
         client.send(MailMessage.ofTo(
                 "notify@example.com",
                 "白箱",
-                List.of("ok1@example.com", "dead@example.com", "ok2@example.com"),
+                List.of("already@example.com", "ok1@example.com", "dead@example.com", "ok2@example.com"),
                 "删除申请",
                 "<p>审核内容</p>"));
 
-        // 第 1 次失败被拦截，第 2 次自动剔除 dead@example.com 重发成功
+        // 第 1 次部分成功+部分无效被拦截，第 2 次同时剔除 dead 与已成功的 already，仅向未发送的 ok1/ok2 重发
         assertThat(backend.deliveries).singleElement().satisfies(delivery ->
                 assertThat(delivery.envelopeEmails).containsExactly("ok1@example.com", "ok2@example.com"));
     }

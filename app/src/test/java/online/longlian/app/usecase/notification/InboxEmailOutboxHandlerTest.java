@@ -300,6 +300,13 @@ class InboxEmailOutboxHandlerTest {
         assertThatThrownBy(() -> handler.deliver(message(InboxNotificationKind.TASK_READY, 202L), EXECUTE_TIME))
                 .isInstanceOf(OutboxSkipException.class).hasMessage("来源不可用");
         verifyNoInteractions(mailUtil);
+
+        when(resolver.resolve(any())).thenReturn(Map.of(9L, source("企划", "项目",
+                new NotificationTaskSlotBO("翻译", 1, 1, null))));
+        org.mockito.Mockito.doThrow(new online.longlian.app.infra.mail.InvalidMailRecipientException("invalidCount=1"))
+                .when(mailUtil).send(any());
+        assertThatThrownBy(() -> handler.deliver(message(InboxNotificationKind.TASK_READY, 202L), EXECUTE_TIME))
+                .isInstanceOf(OutboxSkipException.class).hasMessage("收件人邮箱地址无效");
     }
 
     @Test

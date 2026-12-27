@@ -113,6 +113,14 @@ class GroupApplicationApprovedEmailOutboxHandlerTest {
                 .isInstanceOf(OutboxSkipException.class);
 
         verifyNoInteractions(mailUtil);
+
+        when(userMapper.selectById(5L)).thenReturn(User.builder()
+                .id(5L).email("bad@example.com").status(Status.ENABLED).build());
+        org.mockito.Mockito.doThrow(new online.longlian.app.infra.mail.InvalidMailRecipientException("invalidCount=1"))
+                .when(mailUtil).send(org.mockito.ArgumentMatchers.any());
+        assertThatThrownBy(() -> handler.deliver(message(88L, 10L, 5L), EXECUTE_TIME))
+                .isInstanceOf(OutboxSkipException.class)
+                .hasMessage("收件人邮箱地址无效");
     }
 
     @Test

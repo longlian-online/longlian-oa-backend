@@ -2,6 +2,7 @@ package online.longlian.app.usecase.notification;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import online.longlian.app.infra.mail.InvalidMailRecipientException;
 import online.longlian.app.infra.mail.MailMessage;
 import online.longlian.app.infra.mail.SmtpMailClient;
 import online.longlian.app.pojo.bo.user.UserEmailNotificationRecipientResultBO;
@@ -91,7 +92,11 @@ public class InboxEmailOutboxHandler implements OutboxHandler {
         String html = htmlTemplate.replace(InboxEmailLink.PLACEHOLDER, HtmlUtils.htmlEscape(href))
                 .replace("${message}", HtmlUtils.htmlEscape(body));
         String title = StringUtils.hasText(resolved.getLabel()) ? resolved.getLabel() : payload.kind().getDesc();
-        mailClient.send(MailMessage.single(fromEmail, displayName, email.trim(), title, html));
+        try {
+            mailClient.send(MailMessage.single(fromEmail, displayName, email.trim(), title, html));
+        } catch (InvalidMailRecipientException invalidEx) {
+            throw new OutboxSkipException("收件人邮箱地址无效");
+        }
     }
 
     private NotificationResolvedSourceBO resolve(InboxEmailPayload payload) {

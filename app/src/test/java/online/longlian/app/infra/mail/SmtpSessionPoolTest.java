@@ -74,18 +74,35 @@ class SmtpSessionPoolTest {
         SmtpSessionPool pool = new SmtpSessionPool(backend, props, clock, true);
 
         pool.send(sampleMime(), sampleRecipients());
-        // 连续第 2 封取消前一个定时清理任务并重置，尚未超时调用 evictExpired 时应保留在池中
         clock.advance(Duration.ofSeconds(5));
+        // 连续第 2 封取消前一个定时清理任务并重置，尚未超时调用 evictExpired 时应保留在池中
+        pool.send(sampleMime(), sampleRecipients());
         pool.evictExpired();
         assertThat(pool.idleCount()).isEqualTo(1);
 
         clock.advance(Duration.ofSeconds(11));
         pool.evictExpired();
-
         assertThat(pool.idleCount()).isZero();
         assertThat(backend.handles.get(0).closed.get()).isTrue();
+        pool.destroy();
+
+        // 验证不手动调用 evictExpired 时，后台定时线程自动驱逐过期空闲连接
+        SmtpMailProperties autoEvictProps = defaultProps();
+        autoEvictProps.setIdleTimeoutMs(100L);
+        FakeBackend autoBackend = new FakeBackend();
+        SmtpSessionPool autoPool = new SmtpSessionPool(autoBackend, autoEvictProps, clock, true);
+        autoPool.send(sampleMime(), sampleRecipients());
+        assertThat(autoPool.idleCount()).isEqualTo(1);
+        clock.advance(Duration.ofMillis(200));
+        org.awaitility.Awaitility.await()
+                .atMost(Duration.ofSeconds(2))
+                .pollInterval(Duration.ofMillis(20))
+                .untilAsserted(() -> assertThat(autoPool.idleCount()).isZero());
+        assertThat(autoBackend.handles.get(0).closed.get()).isTrue();
+        autoPool.destroy();
 
         // 重新建连后持续保持活跃，直到触发 maxConnectionLifetimeMs
+        pool = new SmtpSessionPool(backend, props, clock, false);
         pool.send(sampleMime(), sampleRecipients());
         clock.advance(Duration.ofSeconds(9));
         pool.send(sampleMime(), sampleRecipients());

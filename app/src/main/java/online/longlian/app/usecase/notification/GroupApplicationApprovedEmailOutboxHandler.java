@@ -2,6 +2,7 @@ package online.longlian.app.usecase.notification;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import online.longlian.app.infra.mail.InvalidMailRecipientException;
 import online.longlian.app.infra.mail.MailMessage;
 import online.longlian.app.infra.mail.SmtpMailClient;
 import online.longlian.app.infra.outbox.OutboxHandler;
@@ -85,7 +86,11 @@ public class GroupApplicationApprovedEmailOutboxHandler implements OutboxHandler
         String body = "你加入「" + orgName + "」的入组申请已通过，现在可以前往工作台开始协作。";
         String html = htmlTemplate.replace(InboxEmailLink.PLACEHOLDER, HtmlUtils.htmlEscape(dashboardUrl))
                 .replace("${message}", HtmlUtils.htmlEscape(body));
-        mailClient.send(MailMessage.single(fromEmail, displayName, email.trim(), SUBJECT, html));
+        try {
+            mailClient.send(MailMessage.single(fromEmail, displayName, email.trim(), SUBJECT, html));
+        } catch (InvalidMailRecipientException invalidEx) {
+            throw new OutboxSkipException("收件人邮箱地址无效");
+        }
     }
 
     private GroupApplicationApprovedPayload parsePayload(String json) {
