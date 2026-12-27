@@ -629,10 +629,10 @@ class NotificationApiTest extends BaseApiTest {
                 .then()
                 .statusCode(200)
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()))
-                .body("data.size()", equalTo(8))
+                .body("data.size()", equalTo(10))
                 .body("data.kind", contains("TASK_READY", "ITEM_COMPLETED", "TASK_ASSIGNED",
                         "JOIN_APPLICATION", "DELETION_REQUEST", "TASK_REJECTED", "PROJECT_LEADER_TRANSFERRED",
-                        "TASK_COMPLETED"));
+                        "TASK_COMPLETED", "PROJECT_MAINTAINER_GRANTED", "PROJECT_MAINTAINER_REVOKED"));
     }
     private List<Response> underFlowLock(List<Supplier<Response>> requests) throws Exception {
         try(Connection blocker=jdbcTemplate.getDataSource().getConnection();var executor=Executors.newVirtualThreadPerTaskExecutor()) {

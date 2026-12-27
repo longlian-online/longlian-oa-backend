@@ -146,4 +146,39 @@ class ProjectMaintainerServiceTest {
             assertThat(n.getSourceId()).isEqualTo(100L);
         });
     }
+
+    @Test
+    void addMaintainer_rejectsLeaderDuplicateAndCleansStaleRecords() {
+        Project project = Project.builder().id(100L).orgId(1L).leaderId(10L).resourceStatus(Status.ENABLED).build();
+        when(planningAccessPolicy.lockAdministeredProject(eq(100L), eq(10L), eq(1L), eq(false), any())).thenReturn(project);
+
+        assertThatThrownBy(() -> service.addMaintainer(ProjectMaintainerMutationParamsBO.builder()
+                .projectId(100L).orgId(1L).operatorId(10L).targetUserId(10L).allowAdminOverride(false).build()))
+                .isInstanceOf(AppException.class)
+                .hasMessageContaining("企划负责人无需重复设为维护者");
+
+        when(projectMaintainerMapper.listByProjectId(100L)).thenReturn(List.of(
+                ProjectMaintainer.builder().projectId(100L).userId(20L).build(),
+                ProjectMaintainer.builder().projectId(100L).userId(99L).build()));
+        assertThatThrownBy(() -> service.addMaintainer(ProjectMaintainerMutationParamsBO.builder()
+                .projectId(100L).orgId(1L).operatorId(10L).targetUserId(20L).allowAdminOverride(false).build()))
+                .isInstanceOf(AppException.class)
+                .hasMessageContaining("该成员已是企划维护者");
+
+        when(organizationMembershipService.listMemberProfiles(1L, List.of(20L, 99L))).thenReturn(List.of(
+                new OrganizationMemberDetailsResultBO(20L, "白露", null)));
+        service.addMaintainer(ProjectMaintainerMutationParamsBO.builder()
+                .projectId(100L).orgId(1L).operatorId(10L).targetUserId(21L).allowAdminOverride(false).build());
+        verify(projectMaintainerMapper).deleteByProjectIdAndUserIds(100L, List.of(99L));
+    }
+
+    @Test
+    void listMaintainersAndActiveIds_handleEmptyRows() {
+        Project project = Project.builder().id(100L).orgId(1L).leaderId(10L).resourceStatus(Status.ENABLED).build();
+        when(planningAccessPolicy.requireVisibleProject(100L, 1L)).thenReturn(project);
+        when(projectMaintainerMapper.listByProjectId(100L)).thenReturn(List.of());
+
+        assertThat(service.listMaintainers(100L, 1L).list()).isEmpty();
+        assertThat(service.listActiveMaintainerIds(100L, 1L)).isEmpty();
+    }
 }
