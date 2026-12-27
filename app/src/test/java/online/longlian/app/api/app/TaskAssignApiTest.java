@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import io.restassured.response.Response;
 import online.longlian.app.api.BaseApiTest;
 import online.longlian.app.common.result.ResultCode;
-import online.longlian.app.common.util.MailUtil;
+import online.longlian.app.infra.mail.SmtpMailClient;
 import online.longlian.app.infra.outbox.OutboxDispatcher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,7 +30,7 @@ public class TaskAssignApiTest extends BaseApiTest {
     @Autowired
     private OutboxDispatcher outboxDispatcher;
     @MockitoBean
-    private MailUtil mailUtil;
+    private SmtpMailClient mailUtil;
 
     private String owner;
     private String member;
@@ -86,11 +86,11 @@ public class TaskAssignApiTest extends BaseApiTest {
                 .body("data.list.source.taskSlot.name", equalTo(List.of("翻译")));
 
         outboxDispatcher.dispatch(testNow().plusSeconds(1));
-        verify(mailUtil).send(argThat(mail -> "assignmember@example.com".equals(mail.receiver())
-                && "任务分配".equals(mail.title())
-                && mail.content().contains("已分配给你，无需手动领取。")
-                && mail.content().contains("target=/dashboard/planning/")
-                && mail.content().contains("taskInstanceId%3D1")));
+        verify(mailUtil).send(argThat(mail -> mail.to().contains("assignmember@example.com")
+                && "任务分配".equals(mail.subject())
+                && mail.htmlBody().contains("已分配给你，无需手动领取。")
+                && mail.htmlBody().contains("target=/dashboard/planning/")
+                && mail.htmlBody().contains("taskInstanceId%3D1")));
     }
 
 

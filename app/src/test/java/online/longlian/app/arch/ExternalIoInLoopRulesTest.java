@@ -319,6 +319,7 @@ class ExternalIoInLoopRulesTest {
                 || owner.startsWith("okhttp3/")
                 || "com/qcloud/cos/COSClient".equals(owner)
                 || "online/longlian/app/infra/webhook/WebhookDeliveryClient".equals(owner)
+                || ("online/longlian/app/infra/mail/SmtpMailClient".equals(owner) && "send".equals(methodName))
                 || owner.startsWith("org/springframework/data/redis/core/")
                 || owner.startsWith("org/redisson/api/")
                 || owner.startsWith("org/springframework/mail/")) {

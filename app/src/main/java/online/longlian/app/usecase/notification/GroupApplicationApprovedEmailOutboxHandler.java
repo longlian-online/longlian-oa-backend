@@ -2,7 +2,8 @@ package online.longlian.app.usecase.notification;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import online.longlian.app.common.util.MailUtil;
+import online.longlian.app.infra.mail.MailMessage;
+import online.longlian.app.infra.mail.SmtpMailClient;
 import online.longlian.app.infra.outbox.OutboxHandler;
 import online.longlian.app.infra.outbox.OutboxPermanentException;
 import online.longlian.app.infra.outbox.OutboxSkipException;
@@ -31,7 +32,7 @@ public class GroupApplicationApprovedEmailOutboxHandler implements OutboxHandler
 
     private final OrganizationMapper organizationMapper;
     private final UserMapper userMapper;
-    private final MailUtil mailUtil;
+    private final SmtpMailClient mailClient;
     private final ObjectMapper objectMapper;
     private final String fromEmail;
     private final String displayName;
@@ -41,7 +42,7 @@ public class GroupApplicationApprovedEmailOutboxHandler implements OutboxHandler
     public GroupApplicationApprovedEmailOutboxHandler(
             OrganizationMapper organizationMapper,
             UserMapper userMapper,
-            MailUtil mailUtil,
+            SmtpMailClient mailClient,
             ObjectMapper objectMapper,
             ResourceLoader resourceLoader,
             @Value("${spring.mail.username}") String fromEmail,
@@ -50,7 +51,7 @@ public class GroupApplicationApprovedEmailOutboxHandler implements OutboxHandler
             @Value("${longlian.inbox-notification-pixel-url:}") String inboxNotificationPixelUrl) {
         this.organizationMapper = organizationMapper;
         this.userMapper = userMapper;
-        this.mailUtil = mailUtil;
+        this.mailClient = mailClient;
         this.objectMapper = objectMapper;
         this.fromEmail = fromEmail;
         this.displayName = displayName;
@@ -84,7 +85,7 @@ public class GroupApplicationApprovedEmailOutboxHandler implements OutboxHandler
         String body = "你加入「" + orgName + "」的入组申请已通过，现在可以前往工作台开始协作。";
         String html = htmlTemplate.replace(InboxEmailLink.PLACEHOLDER, HtmlUtils.htmlEscape(dashboardUrl))
                 .replace("${message}", HtmlUtils.htmlEscape(body));
-        mailUtil.send(new MailUtil.SendParam(fromEmail, email.trim(), displayName, SUBJECT, html));
+        mailClient.send(MailMessage.single(fromEmail, displayName, email.trim(), SUBJECT, html));
     }
 
     private GroupApplicationApprovedPayload parsePayload(String json) {
