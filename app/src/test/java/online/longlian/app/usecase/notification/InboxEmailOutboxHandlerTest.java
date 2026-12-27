@@ -1,7 +1,8 @@
 package online.longlian.app.usecase.notification;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import online.longlian.app.common.util.MailUtil;
+import online.longlian.app.infra.mail.MailMessage;
+import online.longlian.app.infra.mail.SmtpMailClient;
 import online.longlian.app.service.user.UserService;
 import online.longlian.app.pojo.bo.notification.NotificationResolvedSourceBO;
 import online.longlian.app.pojo.bo.notification.NotificationSourceResolveParamsBO;
@@ -46,7 +47,7 @@ class InboxEmailOutboxHandlerTest {
 
     @Mock NotificationSourceResolver resolver;
     @Mock UserService userService;
-    @Mock MailUtil mailUtil;
+    @Mock SmtpMailClient mailUtil;
     InboxEmailOutboxHandler handler;
     final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -73,19 +74,19 @@ class InboxEmailOutboxHandlerTest {
             assertThat(ref.getKind()).isEqualTo(InboxNotificationKind.TASK_READY);
             assertThat(ref.getSourceId()).isEqualTo(202L);
         });
-        MailUtil.SendParam sent = sent();
-        assertThat(sent.sender()).isEqualTo(FROM);
-        assertThat(sent.receiver()).isEqualTo("user@example.com");
-        assertThat(sent.receiverName()).isEqualTo(DISPLAY_NAME);
-        assertThat(sent.title()).isEqualTo("可以开始");
-        assertThat(sent.content()).contains("<title>协作通知</title>");
-        assertThat(sent.content()).contains("本邮件由 " + HtmlUtils.htmlEscape(DISPLAY_NAME) + " 自动发送，请勿回复。");
-        assertThat(sent.content()).doesNotContain("本邮件由 " + DISPLAY_NAME + " 自动发送");
-        assertThat(sent.content().indexOf("你有一条新通知"))
-                .isLessThan(sent.content().indexOf(HtmlUtils.htmlEscape(DISPLAY_NAME)));
-        assertThat(sent.content()).contains("<p>" + HtmlUtils.htmlEscape(message) + "</p>");
-        assertThat(sent.content()).contains("href=\"" + HtmlUtils.htmlEscape(link(InboxNotificationKind.TASK_READY, 202L)) + "\"");
-        assertThat(sent.content()).doesNotContain("企划<A>");
+        MailMessage sent = sent();
+        assertThat(sent.from()).isEqualTo(FROM);
+        assertThat(sent.to()).containsExactly("user@example.com");
+        assertThat(sent.fromPersonalName()).isEqualTo(DISPLAY_NAME);
+        assertThat(sent.subject()).isEqualTo("可以开始");
+        assertThat(sent.htmlBody()).contains("<title>协作通知</title>");
+        assertThat(sent.htmlBody()).contains("本邮件由 " + HtmlUtils.htmlEscape(DISPLAY_NAME) + " 自动发送，请勿回复。");
+        assertThat(sent.htmlBody()).doesNotContain("本邮件由 " + DISPLAY_NAME + " 自动发送");
+        assertThat(sent.htmlBody().indexOf("你有一条新通知"))
+                .isLessThan(sent.htmlBody().indexOf(HtmlUtils.htmlEscape(DISPLAY_NAME)));
+        assertThat(sent.htmlBody()).contains("<p>" + HtmlUtils.htmlEscape(message) + "</p>");
+        assertThat(sent.htmlBody()).contains("href=\"" + HtmlUtils.htmlEscape(link(InboxNotificationKind.TASK_READY, 202L)) + "\"");
+        assertThat(sent.htmlBody()).doesNotContain("企划<A>");
         assertThat(InboxEmailCopy.message(InboxNotificationKind.TASK_READY, new NotificationSourceResultBO(
                 1L, "企划<A>", 7L, "项目", new NotificationTaskSlotBO("翻译", 2, 2, null)))).isEqualTo(message);
     }
@@ -97,17 +98,17 @@ class InboxEmailOutboxHandlerTest {
                 new NotificationTaskSlotBO("翻译", 1, 1, 2))));
         when(userService.getEmailNotificationRecipient(4L)).thenReturn(recipient());
         handler.deliver(message(InboxNotificationKind.TASK_READY, 202L), EXECUTE_TIME);
-        assertThat(sent().content()).contains(HtmlUtils.htmlEscape(ready));
-        assertThat(sent().title()).isEqualTo("可以开始");
+        assertThat(sent().htmlBody()).contains(HtmlUtils.htmlEscape(ready));
+        assertThat(sent().subject()).isEqualTo("可以开始");
         assertThat(InboxEmailCopy.slotLabel(new NotificationTaskSlotBO("翻译", 1, 1, 0))).isEqualTo("翻译");
 
         when(resolver.resolve(any())).thenReturn(Map.of(9L, source("企划", "项目", null)));
         handler.deliver(message(InboxNotificationKind.ITEM_COMPLETED, 100L), EXECUTE_TIME);
         String completed = "「企划 · 项目」的全部任务已完成。";
-        assertThat(sent().content()).contains(HtmlUtils.htmlEscape(completed));
-        assertThat(sent().content()).contains("href=\"" + HtmlUtils.htmlEscape(link(InboxNotificationKind.ITEM_COMPLETED, 100L)) + "\"");
-        assertThat(sent().content()).doesNotContain("taskInstanceId");
-        assertThat(sent().title()).isEqualTo("项目完成");
+        assertThat(sent().htmlBody()).contains(HtmlUtils.htmlEscape(completed));
+        assertThat(sent().htmlBody()).contains("href=\"" + HtmlUtils.htmlEscape(link(InboxNotificationKind.ITEM_COMPLETED, 100L)) + "\"");
+        assertThat(sent().htmlBody()).doesNotContain("taskInstanceId");
+        assertThat(sent().subject()).isEqualTo("项目完成");
         assertThat(InboxEmailCopy.message(InboxNotificationKind.ITEM_COMPLETED,
                 new NotificationSourceResultBO(1L, "企划", 7L, "项目", null))).isEqualTo(completed);
 
@@ -115,10 +116,10 @@ class InboxEmailOutboxHandlerTest {
                 NotificationSourceResultBO.builder().projectId(1L).projectTitle("企划").build(), 1L)));
         handler.deliver(message(InboxNotificationKind.PROJECT_LEADER_TRANSFERRED, 1L), EXECUTE_TIME);
         String transferred = "你已成为企划「企划」的负责人。";
-        assertThat(sent().content()).contains(HtmlUtils.htmlEscape(transferred));
-        assertThat(sent().content()).contains("href=\"" + HtmlUtils.htmlEscape(
+        assertThat(sent().htmlBody()).contains(HtmlUtils.htmlEscape(transferred));
+        assertThat(sent().htmlBody()).contains("href=\"" + HtmlUtils.htmlEscape(
                 InboxEmailLink.href("https://oa.example", 1L, "/dashboard/planning/1", 9L)) + "\"");
-        assertThat(sent().title()).isEqualTo("负责人转移");
+        assertThat(sent().subject()).isEqualTo("负责人转移");
     }
 
     @Test
@@ -131,9 +132,9 @@ class InboxEmailOutboxHandlerTest {
 
         handler.deliver(message(InboxNotificationKind.TASK_ASSIGNED, 202L), EXECUTE_TIME);
 
-        assertThat(sent().content()).contains(HtmlUtils.htmlEscape(assigned));
-        assertThat(sent().content()).contains("href=\"" + HtmlUtils.htmlEscape(link(InboxNotificationKind.TASK_ASSIGNED, 202L)) + "\"");
-        assertThat(sent().title()).isEqualTo("任务分配");
+        assertThat(sent().htmlBody()).contains(HtmlUtils.htmlEscape(assigned));
+        assertThat(sent().htmlBody()).contains("href=\"" + HtmlUtils.htmlEscape(link(InboxNotificationKind.TASK_ASSIGNED, 202L)) + "\"");
+        assertThat(sent().subject()).isEqualTo("任务分配");
         assertThat(InboxEmailCopy.message(InboxNotificationKind.TASK_ASSIGNED, new NotificationSourceResultBO(
                 1L, "企划", 7L, "项目", new NotificationTaskSlotBO("翻译", 2, 2, null)))).isEqualTo(assigned);
     }
@@ -148,9 +149,9 @@ class InboxEmailOutboxHandlerTest {
 
         handler.deliver(message(InboxNotificationKind.TASK_COMPLETED, 202L), EXECUTE_TIME);
 
-        assertThat(sent().content()).contains(HtmlUtils.htmlEscape(completed));
-        assertThat(sent().content()).contains("href=\"" + HtmlUtils.htmlEscape(link(InboxNotificationKind.TASK_COMPLETED, 202L)) + "\"");
-        assertThat(sent().title()).isEqualTo("任务完成");
+        assertThat(sent().htmlBody()).contains(HtmlUtils.htmlEscape(completed));
+        assertThat(sent().htmlBody()).contains("href=\"" + HtmlUtils.htmlEscape(link(InboxNotificationKind.TASK_COMPLETED, 202L)) + "\"");
+        assertThat(sent().subject()).isEqualTo("任务完成");
         assertThat(InboxEmailCopy.message(InboxNotificationKind.TASK_COMPLETED, source)).isEqualTo(completed);
     }
 
@@ -166,10 +167,10 @@ class InboxEmailOutboxHandlerTest {
 
         handler.deliver(message(InboxNotificationKind.TASK_REJECTED, 202L), EXECUTE_TIME);
 
-        assertThat(sent().content()).contains(HtmlUtils.htmlEscape(rejected));
-        assertThat(sent().content()).contains("href=\"" + HtmlUtils.htmlEscape(
+        assertThat(sent().htmlBody()).contains(HtmlUtils.htmlEscape(rejected));
+        assertThat(sent().htmlBody()).contains("href=\"" + HtmlUtils.htmlEscape(
                 InboxEmailLink.href("https://oa.example", 1L, "/dashboard/planning/1/items/7?taskInstanceId=303", 9L)) + "\"");
-        assertThat(sent().title()).isEqualTo("任务打回");
+        assertThat(sent().subject()).isEqualTo("任务打回");
         assertThat(InboxEmailCopy.message(InboxNotificationKind.TASK_REJECTED, source)).isEqualTo(rejected);
     }
 
@@ -182,8 +183,8 @@ class InboxEmailOutboxHandlerTest {
         when(resolver.resolve(any())).thenReturn(Map.of(9L, resolved(InboxNotificationKind.TASK_REJECTED, blank, 202L)));
         when(userService.getEmailNotificationRecipient(4L)).thenReturn(recipient());
         handler.deliver(message(InboxNotificationKind.TASK_REJECTED, 202L), EXECUTE_TIME);
-        assertThat(sent().content()).contains(HtmlUtils.htmlEscape("「企划 · 项目」的「翻译」被打回，请修改后重新提交。"));
-        assertThat(sent().content()).doesNotContain("打回意见");
+        assertThat(sent().htmlBody()).contains(HtmlUtils.htmlEscape("「企划 · 项目」的「翻译」被打回，请修改后重新提交。"));
+        assertThat(sent().htmlBody()).doesNotContain("打回意见");
 
         NotificationSourceResultBO escaped = NotificationSourceResultBO.builder()
                 .projectId(1L).projectTitle("企划").itemId(7L).itemTitle("项目")
@@ -191,8 +192,8 @@ class InboxEmailOutboxHandlerTest {
                 .reviewComment("<b>改</b>").build();
         when(resolver.resolve(any())).thenReturn(Map.of(9L, resolved(InboxNotificationKind.TASK_REJECTED, escaped, 202L)));
         handler.deliver(message(InboxNotificationKind.TASK_REJECTED, 202L), EXECUTE_TIME);
-        assertThat(sent().content()).contains(HtmlUtils.htmlEscape("打回意见：<b>改</b>"));
-        assertThat(sent().content()).doesNotContain("<b>改</b>");
+        assertThat(sent().htmlBody()).contains(HtmlUtils.htmlEscape("打回意见：<b>改</b>"));
+        assertThat(sent().htmlBody()).doesNotContain("<b>改</b>");
     }
 
     @Test
@@ -240,20 +241,20 @@ class InboxEmailOutboxHandlerTest {
                 NotificationSourceResultBO.builder().applicantName("小周").build(), 77L)));
         when(userService.getEmailNotificationRecipient(4L)).thenReturn(recipient());
         handler.deliver(message(InboxNotificationKind.JOIN_APPLICATION, 77L), EXECUTE_TIME);
-        assertThat(sent().content()).contains(HtmlUtils.htmlEscape(joined));
-        assertThat(sent().content()).contains("href=\"" + HtmlUtils.htmlEscape(
+        assertThat(sent().htmlBody()).contains(HtmlUtils.htmlEscape(joined));
+        assertThat(sent().htmlBody()).contains("href=\"" + HtmlUtils.htmlEscape(
                 InboxEmailLink.href("https://oa.example", 1L, "/dashboard/org-admin/applications", 9L)) + "\"");
-        assertThat(sent().title()).isEqualTo("入组申请");
+        assertThat(sent().subject()).isEqualTo("入组申请");
 
         String deleted = "「管理员」申请删除项目「第一章」。";
         when(resolver.resolve(any())).thenReturn(Map.of(9L, resolved(InboxNotificationKind.DELETION_REQUEST,
                 NotificationSourceResultBO.builder().requesterName("管理员").targetType("ITEM")
                         .targetTitle("第一章").build(), 56L)));
         handler.deliver(message(InboxNotificationKind.DELETION_REQUEST, 56L), EXECUTE_TIME);
-        assertThat(sent().content()).contains(HtmlUtils.htmlEscape(deleted));
-        assertThat(sent().content()).contains("href=\"" + HtmlUtils.htmlEscape(
+        assertThat(sent().htmlBody()).contains(HtmlUtils.htmlEscape(deleted));
+        assertThat(sent().htmlBody()).contains("href=\"" + HtmlUtils.htmlEscape(
                 InboxEmailLink.href("https://oa.example", 1L, "/dashboard/org-admin/deletion-requests", 9L)) + "\"");
-        assertThat(sent().title()).isEqualTo("删除申请");
+        assertThat(sent().subject()).isEqualTo("删除申请");
         assertThat(InboxEmailCopy.message(InboxNotificationKind.DELETION_REQUEST, NotificationSourceResultBO.builder()
                 .requesterName("管理员").targetType("PROJECT").targetTitle("作品").build()))
                 .isEqualTo("「管理员」申请删除企划「作品」。");
@@ -270,11 +271,11 @@ class InboxEmailOutboxHandlerTest {
 
         named.deliver(message(InboxNotificationKind.ITEM_COMPLETED, 100L), EXECUTE_TIME);
 
-        MailUtil.SendParam sent = sent();
-        assertThat(sent.content()).contains("本邮件由 名${displayName} 自动发送，请勿回复。");
-        assertThat(sent.content()).contains("企划${message}");
-        assertThat(sent.content()).contains("项目${displayName}");
-        assertThat(sent.content()).doesNotContain("名名");
+        MailMessage sent = sent();
+        assertThat(sent.htmlBody()).contains("本邮件由 名${displayName} 自动发送，请勿回复。");
+        assertThat(sent.htmlBody()).contains("企划${message}");
+        assertThat(sent.htmlBody()).contains("项目${displayName}");
+        assertThat(sent.htmlBody()).doesNotContain("名名");
     }
 
     @Test
@@ -299,6 +300,13 @@ class InboxEmailOutboxHandlerTest {
         assertThatThrownBy(() -> handler.deliver(message(InboxNotificationKind.TASK_READY, 202L), EXECUTE_TIME))
                 .isInstanceOf(OutboxSkipException.class).hasMessage("来源不可用");
         verifyNoInteractions(mailUtil);
+
+        when(resolver.resolve(any())).thenReturn(Map.of(9L, source("企划", "项目",
+                new NotificationTaskSlotBO("翻译", 1, 1, null))));
+        org.mockito.Mockito.doThrow(new online.longlian.app.infra.mail.InvalidMailRecipientException("invalidCount=1"))
+                .when(mailUtil).send(any());
+        assertThatThrownBy(() -> handler.deliver(message(InboxNotificationKind.TASK_READY, 202L), EXECUTE_TIME))
+                .isInstanceOf(OutboxSkipException.class).hasMessage("收件人邮箱地址无效");
     }
 
     @Test
@@ -365,7 +373,7 @@ class InboxEmailOutboxHandlerTest {
         when(resolver.resolve(any())).thenReturn(Map.of(9L, source("企划", "项目",
                 new NotificationTaskSlotBO("翻译", 1, 1, null))));
         handler.deliver(message(2L, InboxNotificationKind.TASK_READY, 202L), EXECUTE_TIME);
-        assertThat(sent().receiver()).isEqualTo("user@example.com");
+        assertThat(sent().to()).containsExactly("user@example.com");
     }
 
     @Test
@@ -484,7 +492,7 @@ class InboxEmailOutboxHandlerTest {
 
         handler.deliver(message(InboxNotificationKind.ITEM_COMPLETED, 100L), EXECUTE_TIME);
 
-        assertThat(sent().content()).doesNotContain("${inboxNotificationPixel}").doesNotContain("umami.longlian.online");
+        assertThat(sent().htmlBody()).doesNotContain("${inboxNotificationPixel}").doesNotContain("umami.longlian.online");
     }
 
     @Test
@@ -496,7 +504,7 @@ class InboxEmailOutboxHandlerTest {
 
         tracked.deliver(message(InboxNotificationKind.ITEM_COMPLETED, 100L), EXECUTE_TIME);
 
-        String content = sent().content();
+        String content = sent().htmlBody();
         assertThat(content).contains(
                 "<img src=\"https://umami.longlian.online/p/tJgx6dhuK\" alt=\"\" width=\"1\" height=\"1\" style=\"display:block;width:1px;height:1px;border:0;\">");
         assertThat(content).contains("本邮件由 ${inboxNotificationPixel} 自动发送，请勿回复。");
@@ -511,7 +519,7 @@ class InboxEmailOutboxHandlerTest {
 
             tracked.deliver(message(InboxNotificationKind.ITEM_COMPLETED, 100L), EXECUTE_TIME);
 
-            assertThat(sent().content()).doesNotContain("umami.example").doesNotContain("${inboxNotificationPixel}");
+            assertThat(sent().htmlBody()).doesNotContain("umami.example").doesNotContain("${inboxNotificationPixel}");
         }
     }
 
@@ -573,8 +581,8 @@ class InboxEmailOutboxHandlerTest {
                 : "/dashboard/planning/1/items/7?taskInstanceId=" + sourceId;
         return InboxEmailLink.href("https://oa.example", 1L, target, 9L);
     }
-    private MailUtil.SendParam sent() {
-        ArgumentCaptor<MailUtil.SendParam> captor = ArgumentCaptor.forClass(MailUtil.SendParam.class);
+    private MailMessage sent() {
+        ArgumentCaptor<MailMessage> captor = ArgumentCaptor.forClass(MailMessage.class);
         verify(mailUtil, org.mockito.Mockito.atLeastOnce()).send(captor.capture());
         return captor.getValue();
     }

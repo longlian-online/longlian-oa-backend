@@ -118,7 +118,7 @@ infra/
 ├── outbox/           # 事务外异步投递引擎（OutboxService、OutboxHandler 接口）
 ├── idempotency/      # 平台级写请求幂等（IdempotencyService、OpenWriteCommandService）
 ├── ratelimit/        # 限流器（OpenApiRateLimitService）
-├── mail/             # 邮件发送（NotificationService 接口：Email/Null）
+├── mail/             # 邮件投递与 SMTP 热连接复用（SmtpMailClient、NotificationService 接口：Email/Null）
 ├── otp/              # 验证码与邀请码策略（OTPStrategyService 接口、OneTimePasswordService）
 ├── lock/             # 统一分布式锁封装（LockService，基于 RedissonClient）
 ├── captcha/          # 人机验证
@@ -229,11 +229,11 @@ Mapper 接口位于 `app/src/main/java/online/longlian/app/mapper/`，XML 只放
 | `common/handler/` | 异常与认证失败处理、响应包装，以及枚举数据库类型转换 |
 | `common/interceptor/` | MVC 组织范围校验拦截器 `OrganizationScopeInterceptor` |
 | `common/mybatis/` | MyBatis 分页扩展 `OffsetPage` |
-| `common/properties/` | 应用、存储与跨域等类型化配置属性 |
+| `common/properties/` | 应用、存储、邮件投递与跨域等类型化配置属性 |
 | `common/resolver/` | 控制器会话参数解析及会话上下文定义 |
 | `common/result/` | 统一返回体 `Result` 与结果码 `ResultCode` |
 | `common/security/` | 用户与管理员认证策略、认证主体与用户详情、组织作用域、认证异常与当前用户上下文 |
-| `common/util/` | JWT、邮件、随机码、TraceId 和下载文件名等工具 |
+| `common/util/` | JWT、随机码、TraceId 和下载文件名等工具 |
 
 ## MCP 入口
 

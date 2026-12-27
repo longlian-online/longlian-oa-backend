@@ -1,7 +1,6 @@
 package online.longlian.app.infra.mail;
 
 import online.longlian.app.common.enumeration.NotificationType;
-import online.longlian.app.common.util.MailUtil;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
@@ -16,7 +15,7 @@ import java.nio.charset.StandardCharsets;
 public class EmailNotificationService implements NotificationService {
 
     private final ResourceLoader resourceLoader;
-    private final MailUtil mailUtil;
+    private final SmtpMailClient mailClient;
     private final String fromEmail;
     private final String templatePath;
     private final String htmlTemplate;
@@ -25,13 +24,13 @@ public class EmailNotificationService implements NotificationService {
     private final String mailSubject;
 
     public EmailNotificationService(
-            MailUtil mailUtil,
+            SmtpMailClient mailClient,
             ResourceLoader resourceLoader,
             @Value("${spring.mail.username}") String fromEmail,
             @Value("${longlian.display-name}") String appDisplayName,
             @Value("${notify.email.template.path}") String templatePath) {
         this.resourceLoader = resourceLoader;
-        this.mailUtil = mailUtil;
+        this.mailClient = mailClient;
         this.fromEmail = fromEmail;
         this.templatePath = templatePath;
         this.htmlTemplate = loadHtmlTemplate();
@@ -51,7 +50,7 @@ public class EmailNotificationService implements NotificationService {
                 .replace("${code}", HtmlUtils.htmlEscape(code))
                 .replace("${receiver}", HtmlUtils.htmlEscape(receiver))
                 .replace("${displayName}", htmlDisplayName);
-        mailUtil.send(new MailUtil.SendParam(fromEmail, receiver, this.appDisplayName, mailSubject, htmlContent));
+        mailClient.send(MailMessage.single(fromEmail, this.appDisplayName, receiver, mailSubject, htmlContent));
     }
 
     private String loadHtmlTemplate() {

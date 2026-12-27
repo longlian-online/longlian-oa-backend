@@ -53,7 +53,7 @@ sequenceDiagram
     participant DB as "MariaDB (业务表 / user_notification / outbox_message)"
     participant Dispatch as "OutboxDispatcher & Handler"
     participant Registry as "CollaborationNotificationRegistry"
-    participant Mail as "MailUtil (SMTP)"
+    participant Mail as "SmtpMailClient (热连接池)"
     actor Receiver as 收件人 / 前端
 
     rect rgb(240, 249, 255)
@@ -175,7 +175,7 @@ classDiagram
 ### 架构守护规则（由 `ArchitectureRulesTest` 强制校验）
 
 1. **单向依赖**：`service/` 层禁止反向依赖 `usecase/`。需要触发系统通知的 `service/` 通过 Spring `ApplicationEventPublisher` 发布事务内事件，由 `usecase/notification` 中的监听器订阅并落库 Outbox。
-2. **严禁同步发信**：同步 `@EventListener` 运行在发布方数据库事务内，严禁直接调用 `MailUtil` 或其他远程 IO 客户端；必须先写入 `outbox_message`，由 `OutboxDispatcher` 在事务外异步投递。
+2. **严禁同步发信**：同步 `@EventListener` 运行在发布方数据库事务内，严禁直接调用 `SmtpMailClient` 或其他远程 IO 客户端；必须先写入 `outbox_message`，由 `OutboxDispatcher` 在事务外异步投递。
 3. **注册全覆盖校验**：`CollaborationNotificationRegistry` 在构造阶段校验 `InboxNotificationKind.values()` 的每个枚举均有且仅有一个 `CollaborationNotificationSpec` Bean 注册，缺失或重复直接 fail-fast。
 4. **自触发统一过滤**：`InboxNotificationService.createBatch()` 强制接收 `actorUserId`（无登录触发者如新用户注册入组时为 `null`），并在写库与入队前统一过滤 `recipientUserId == actorUserId` 的协作通知，保证触发者与接收者为同一人时不产生站内通知与邮件（含代提交场景，按实际操作人而非被代提交人判定）。
 
@@ -187,7 +187,7 @@ classDiagram
 stateDiagram-v2
     [*] --> PENDING : 业务事务内 enqueueAll()
     PENDING --> PROCESSING : OutboxDispatchTask 抢占到期租约
-    PROCESSING --> SENT : MailUtil.send() 成功
+    PROCESSING --> SENT : SmtpMailClient.send() 成功
     PROCESSING --> SKIPPED : 抛出 OutboxSkipException（已关开关/无邮箱/来源不可用）
     PROCESSING --> FAILED : 抛出 OutboxPermanentException（Payload 损坏）
     PROCESSING --> PENDING : 运行时异常按 OutboxRetryPolicy.DEFAULT 退避重试（最多 5 次）
@@ -250,6 +250,15 @@ stateDiagram-v2
 1. **公共模板加载**：模板加载、`${inboxNotificationPixel}` 像素注入与 `${link}` / `${displayName}` 校验统一复用 `InboxEmailTemplateSupport`。
 2. **HTML 转义**：所有动态文本（组织名、企划/项目名、显示名 `longlian.display-name`、跳转链接 `href`）在拼装 HTML 前**必须**经过 `HtmlUtils.htmlEscape(...)`。
 3. **模板存放**：HTML 模板统一放在 `app/src/main/resources/templates/`，并在单元测试中覆盖模板渲染、HTML 转义、开关策略（或系统通知强制跳过开关）及各类异常分支。
+
+### SMTP 传输层：热连接复用、并发限流与坏邮箱自愈
+
+所有业务邮件与验证码邮件统一经由 `infra/mail/SmtpMailClient` 投递，底层由包内 `SmtpSessionPool` 管理 Jakarta Mail `Transport` 生命周期（配置前缀 `longlian.mail.*`）：
+
+1. **按需热连接复用与空闲即焚**：同一投递波次内的多封邮件共享已建立 TLS 握手和 `AUTH` 认证的 `Transport` 会话；单条连接连续投递满 `max-messages-per-connection`（默认 `30` 封）或存活满 `max-connection-lifetime-ms`（默认 `60s`）自动轮换；波次结束后闲置满 `idle-timeout-ms`（默认 `10s`）自动关闭，平时保持零常驻连接。若借出的热连接恰好被远端静默断开，自动重连 1 次重发。
+2. **并发握手限流**：通过公平 `Semaphore`（`max-connections`，默认 `2`）限制全局并发 SMTP 连接数，防止 `OutboxDispatcher` 虚拟线程瞬时并发建连触发企业邮限流。
+3. **多收件人分片与坏邮箱自愈**：`MailMessage` 支持 `to / cc / bcc` 组合及大小写不敏感去重；单封收件人超出 `max-recipients-per-mail`（默认 `25`）时自动拆片投递；群发遇到 `SendFailedException` 存在局部无效地址时，自动剔除无效地址并对剩余有效收件人立即重发。
+4. **错误日志脱敏**：对外抛出的 `MailDeliveryException` 与 `InvalidMailRecipientException` 仅保留异常类型、3 位 SMTP 状态码及无效计数，绝不携带收件人邮箱明文或邮件正文，安全落入 `outbox_message.last_error`。
 
 ---
 

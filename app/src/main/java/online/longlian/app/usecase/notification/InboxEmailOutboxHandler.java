@@ -2,7 +2,9 @@ package online.longlian.app.usecase.notification;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import online.longlian.app.common.util.MailUtil;
+import online.longlian.app.infra.mail.InvalidMailRecipientException;
+import online.longlian.app.infra.mail.MailMessage;
+import online.longlian.app.infra.mail.SmtpMailClient;
 import online.longlian.app.pojo.bo.user.UserEmailNotificationRecipientResultBO;
 import online.longlian.app.pojo.bo.notification.NotificationResolvedSourceBO;
 import online.longlian.app.pojo.bo.notification.NotificationSourceRefBO;
@@ -30,14 +32,15 @@ public class InboxEmailOutboxHandler implements OutboxHandler {
 
     private final NotificationSourceResolver sourceResolver;
     private final UserService userService;
-    private final MailUtil mailUtil;
+    private final SmtpMailClient mailClient;
     private final ObjectMapper objectMapper;
     private final String fromEmail;
     private final String displayName;
     private final String webOrigin;
     private final String htmlTemplate;
 
-    public InboxEmailOutboxHandler(NotificationSourceResolver sourceResolver, UserService userService, MailUtil mailUtil,
+    public InboxEmailOutboxHandler(NotificationSourceResolver sourceResolver, UserService userService,
+                                   SmtpMailClient mailClient,
                                    ObjectMapper objectMapper, ResourceLoader resourceLoader,
                                    @Value("${spring.mail.username}") String fromEmail,
                                    @Value("${longlian.display-name}") String displayName,
@@ -45,7 +48,7 @@ public class InboxEmailOutboxHandler implements OutboxHandler {
                                    @Value("${longlian.inbox-notification-pixel-url:}") String inboxNotificationPixelUrl) {
         this.sourceResolver = sourceResolver;
         this.userService = userService;
-        this.mailUtil = mailUtil;
+        this.mailClient = mailClient;
         this.objectMapper = objectMapper;
         this.fromEmail = fromEmail;
         this.displayName = displayName;
@@ -89,7 +92,11 @@ public class InboxEmailOutboxHandler implements OutboxHandler {
         String html = htmlTemplate.replace(InboxEmailLink.PLACEHOLDER, HtmlUtils.htmlEscape(href))
                 .replace("${message}", HtmlUtils.htmlEscape(body));
         String title = StringUtils.hasText(resolved.getLabel()) ? resolved.getLabel() : payload.kind().getDesc();
-        mailUtil.send(new MailUtil.SendParam(fromEmail, email.trim(), displayName, title, html));
+        try {
+            mailClient.send(MailMessage.single(fromEmail, displayName, email.trim(), title, html));
+        } catch (InvalidMailRecipientException invalidEx) {
+            throw new OutboxSkipException("收件人邮箱地址无效");
+        }
     }
 
     private NotificationResolvedSourceBO resolve(InboxEmailPayload payload) {
