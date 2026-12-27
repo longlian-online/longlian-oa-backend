@@ -112,14 +112,12 @@ public class UserProfileHandler {
             return Map.of();
         }
         List<User> users = userMapper.selectBatchIds(ids);
-        if (users == null || users.isEmpty()) {
+        if (users.isEmpty()) {
             return Map.of();
         }
         Map<Long, UserEmailNotificationRecipientResultBO> result = new LinkedHashMap<>(users.size());
         for (User user : users) {
-            if (user != null && user.getId() != null) {
-                result.put(user.getId(), toEmailRecipient(user));
-            }
+            result.put(user.getId(), toEmailRecipient(user));
         }
         return Map.copyOf(result);
     }

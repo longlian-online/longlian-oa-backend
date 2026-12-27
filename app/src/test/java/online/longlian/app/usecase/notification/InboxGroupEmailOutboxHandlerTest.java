@@ -174,10 +174,17 @@ class InboxGroupEmailOutboxHandlerTest {
     void shouldFailPermanentlyOnMalformedGroupPayloadsAndRejectInvalidGroupHref() {
         List<String> invalidPayloads = List.of(
                 "{broken",
+                "null",
+                "{\"kind\":\"DELETION_REQUEST\",\"sourceId\":56,\"groupingPolicy\":\"SHARED_TO\",\"recipients\":[{\"userId\":1,\"notificationId\":10}]}",
+                "{\"orgId\":8,\"sourceId\":56,\"groupingPolicy\":\"SHARED_TO\",\"recipients\":[{\"userId\":1,\"notificationId\":10}]}",
+                "{\"orgId\":8,\"kind\":\"DELETION_REQUEST\",\"groupingPolicy\":\"SHARED_TO\",\"recipients\":[{\"userId\":1,\"notificationId\":10}]}",
+                "{\"orgId\":8,\"kind\":\"DELETION_REQUEST\",\"sourceId\":56,\"recipients\":[{\"userId\":1,\"notificationId\":10}]}",
                 "{\"orgId\":8,\"kind\":\"DELETION_REQUEST\",\"sourceId\":56,\"groupingPolicy\":\"INDIVIDUAL\",\"recipients\":[{\"userId\":1,\"notificationId\":10}]}",
+                "{\"orgId\":8,\"kind\":\"DELETION_REQUEST\",\"sourceId\":56,\"groupingPolicy\":\"SHARED_TO\"}",
                 "{\"orgId\":8,\"kind\":\"DELETION_REQUEST\",\"sourceId\":56,\"groupingPolicy\":\"SHARED_TO\",\"recipients\":[]}",
-                "{\"orgId\":8,\"kind\":\"DELETION_REQUEST\",\"sourceId\":56,\"groupingPolicy\":\"SHARED_TO\",\"recipients\":[{\"userId\":1}]}",
-                "{\"kind\":\"DELETION_REQUEST\",\"sourceId\":56,\"groupingPolicy\":\"SHARED_TO\",\"recipients\":[{\"userId\":1,\"notificationId\":10}]}");
+                "{\"orgId\":8,\"kind\":\"DELETION_REQUEST\",\"sourceId\":56,\"groupingPolicy\":\"SHARED_TO\",\"recipients\":[null]}",
+                "{\"orgId\":8,\"kind\":\"DELETION_REQUEST\",\"sourceId\":56,\"groupingPolicy\":\"SHARED_TO\",\"recipients\":[{\"notificationId\":10}]}",
+                "{\"orgId\":8,\"kind\":\"DELETION_REQUEST\",\"sourceId\":56,\"groupingPolicy\":\"SHARED_TO\",\"recipients\":[{\"userId\":1}]}");
         for (String raw : invalidPayloads) {
             assertThatThrownBy(() -> handler.deliver(OutboxMessage.builder().payload(raw).build(), EXECUTE_TIME))
                     .isInstanceOf(OutboxPermanentException.class)
@@ -188,8 +195,24 @@ class InboxGroupEmailOutboxHandlerTest {
         assertThatThrownBy(() -> InboxEmailLink.groupHref("https://oa.example", 8L, null, 56L, "/dashboard/a"))
                 .isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> InboxEmailLink.groupHref("https://oa.example", 8L,
+                InboxNotificationKind.DELETION_REQUEST, 56L, null))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> InboxEmailLink.groupHref("https://oa.example", 8L,
                 InboxNotificationKind.DELETION_REQUEST, 56L, "/login"))
                 .isInstanceOf(IllegalStateException.class);
+
+        NotificationResolvedSourceBO unlabeled = new NotificationResolvedSourceBO(
+                NotificationSourceResultBO.builder().build(), List.of(), " ", "正文", "/dashboard/a", null);
+        assertThat(InboxEmailSourceSupport.resolveTitle(unlabeled, InboxNotificationKind.DELETION_REQUEST))
+                .isEqualTo("删除申请");
+
+        when(sourceResolver.resolve(any())).thenReturn(Map.of(
+                101L, new NotificationResolvedSourceBO(
+                        NotificationSourceResultBO.builder().build(), List.of(), "删除申请", " ", "/dashboard/a", null)));
+        assertThatThrownBy(() -> InboxEmailSourceSupport.resolveRequired(
+                sourceResolver, 8L, 101L, InboxNotificationKind.DELETION_REQUEST, 56L))
+                .isInstanceOf(OutboxSkipException.class)
+                .hasMessage("来源不可用");
     }
 
     private OutboxMessage groupMessage(EmailGroupingPolicy policy,

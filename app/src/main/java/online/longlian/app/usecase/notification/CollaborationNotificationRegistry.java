@@ -58,8 +58,7 @@ public class CollaborationNotificationRegistry {
 
     public EmailGroupingPolicy emailGroupingPolicy(InboxNotificationKind kind) {
         CollaborationNotificationSpec spec = kind == null ? null : specs.get(kind);
-        EmailGroupingPolicy policy = spec == null ? null : spec.emailGroupingPolicy();
-        return policy != null ? policy : EmailGroupingPolicy.INDIVIDUAL;
+        return spec != null ? spec.emailGroupingPolicy() : EmailGroupingPolicy.INDIVIDUAL;
     }
 
     public Map<Long, NotificationResolvedSourceBO> resolve(Long orgId, List<NotificationSourceRefBO> refs) {

@@ -16,7 +16,6 @@ import online.longlian.common.enumeration.OutboxMessageType;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.stereotype.Component;
-import org.springframework.util.StringUtils;
 import org.springframework.web.util.HtmlUtils;
 
 import java.time.LocalDateTime;
@@ -92,7 +91,7 @@ public class InboxGroupEmailOutboxHandler implements OutboxHandler {
         Long anchorNotificationId = deliverables.get(0).notificationId();
         NotificationResolvedSourceBO resolved = InboxEmailSourceSupport.resolveRequired(
                 sourceResolver, payload.orgId(), anchorNotificationId, payload.kind(), payload.sourceId());
-        String title = StringUtils.hasText(resolved.getLabel()) ? resolved.getLabel() : payload.kind().getDesc();
+        String title = InboxEmailSourceSupport.resolveTitle(resolved, payload.kind());
 
         MailMessage mailMessage = buildMailMessage(payload, deliverables, resolved, title);
         try {
@@ -136,7 +135,7 @@ public class InboxGroupEmailOutboxHandler implements OutboxHandler {
         List<DeliverableRecipient> kept = new ArrayList<>(payload.recipients().size());
         Set<String> seenLower = new HashSet<>();
         for (InboxGroupEmailRecipient entry : payload.recipients()) {
-            UserEmailNotificationRecipientResultBO config = configs == null ? null : configs.get(entry.userId());
+            UserEmailNotificationRecipientResultBO config = configs.get(entry.userId());
             Optional<String> email = InboxEmailRecipientFilter.tryResolveDeliverableEmail(
                     config, payload.orgId(), payload.kind());
             if (email.isPresent() && seenLower.add(email.get().toLowerCase(Locale.ROOT))) {

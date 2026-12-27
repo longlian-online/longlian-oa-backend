@@ -40,4 +40,8 @@ final class InboxEmailSourceSupport {
         }
         return match;
     }
+
+    static String resolveTitle(NotificationResolvedSourceBO resolved, InboxNotificationKind kind) {
+        return StringUtils.hasText(resolved.getLabel()) ? resolved.getLabel() : kind.getDesc();
+    }
 }

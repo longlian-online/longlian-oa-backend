@@ -3,6 +3,7 @@ package online.longlian.app.usecase.notification;
 import online.longlian.app.infra.outbox.OutboxSkipException;
 import online.longlian.app.pojo.bo.user.UserEmailNotificationRecipientResultBO;
 import online.longlian.common.enumeration.InboxNotificationKind;
+import org.springframework.util.StringUtils;
 
 import java.util.Optional;
 
@@ -32,7 +33,7 @@ final class InboxEmailRecipientFilter {
             throw new OutboxSkipException("收件人已关闭该组织该类型通知");
         }
         String email = recipient.getEmail();
-        if (email == null || email.trim().isEmpty()) {
+        if (!StringUtils.hasText(email)) {
             throw new OutboxSkipException("收件人未绑定邮箱");
         }
         return email.trim();
@@ -40,17 +41,10 @@ final class InboxEmailRecipientFilter {
 
     static Optional<String> tryResolveDeliverableEmail(UserEmailNotificationRecipientResultBO recipient,
                                                        Long orgId, InboxNotificationKind kind) {
-        if (recipient == null
-                || !recipient.isEmailNotificationsEnabled()
-                || recipient.rejectsKind(kind)
-                || recipient.rejectsOrg(orgId)
-                || recipient.rejectsOrgKind(orgId, kind)) {
+        try {
+            return Optional.of(requireDeliverableEmail(recipient, orgId, kind));
+        } catch (OutboxSkipException skipped) {
             return Optional.empty();
         }
-        String email = recipient.getEmail();
-        if (email == null || email.trim().isEmpty()) {
-            return Optional.empty();
-        }
-        return Optional.of(email.trim());
     }
 }

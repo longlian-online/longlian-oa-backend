@@ -16,7 +16,6 @@ import online.longlian.common.enumeration.OutboxMessageType;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.stereotype.Component;
-import org.springframework.util.StringUtils;
 import org.springframework.web.util.HtmlUtils;
 
 import java.time.LocalDateTime;
@@ -70,7 +69,7 @@ public class InboxEmailOutboxHandler implements OutboxHandler {
         String href = InboxEmailLink.href(webOrigin, payload.orgId(), resolved.getTargetPath(), payload.notificationId());
         String html = htmlTemplate.replace(InboxEmailLink.PLACEHOLDER, HtmlUtils.htmlEscape(href))
                 .replace("${message}", HtmlUtils.htmlEscape(resolved.getMessage()));
-        String title = StringUtils.hasText(resolved.getLabel()) ? resolved.getLabel() : payload.kind().getDesc();
+        String title = InboxEmailSourceSupport.resolveTitle(resolved, payload.kind());
         try {
             mailClient.send(MailMessage.single(fromEmail, displayName, email, title, html));
         } catch (InvalidMailRecipientException invalidEx) {
