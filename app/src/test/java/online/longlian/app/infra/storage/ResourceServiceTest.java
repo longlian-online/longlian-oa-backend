@@ -293,6 +293,28 @@ public class ResourceServiceTest {
         assertThat(result.get(10L).readUrl()).isEqualTo("https://cdn.example.com/task_submit/10.pdf?sign=1");
     }
 
+    @Test
+    void findActivatedIdsForCreator_returnsOnlyOwnedActivatedMatchingResources() {
+        assertThat(resourceService.findActivatedIdsForCreator("task_submit", null, 1L, 10L, List.of(1L))).isEmpty();
+        assertThat(resourceService.findActivatedIdsForCreator("task_submit", 5L, 1L, null, List.of(1L))).isEmpty();
+        assertThat(resourceService.findActivatedIdsForCreator("task_submit", 5L, 1L, 10L, List.of())).isEmpty();
+        assertThat(resourceService.findActivatedIdsForCreator("task_submit", 5L, 1L, 10L, java.util.Arrays.asList(0L, -1L, null))).isEmpty();
+
+        Resource owned = Resource.builder().id(101L).orgId(1L).creatorId(10L)
+                .bizType("task_submit").bizId(5L).processStatus(online.longlian.common.enumeration.FileProcessStatus.Activated).build();
+        Resource otherCreator = Resource.builder().id(102L).orgId(1L).creatorId(99L)
+                .bizType("task_submit").bizId(5L).processStatus(online.longlian.common.enumeration.FileProcessStatus.Activated).build();
+        Resource otherBiz = Resource.builder().id(103L).orgId(1L).creatorId(10L)
+                .bizType("task_submit").bizId(6L).processStatus(online.longlian.common.enumeration.FileProcessStatus.Activated).build();
+        Resource pending = Resource.builder().id(104L).orgId(1L).creatorId(10L)
+                .bizType("task_submit").bizId(5L).processStatus(online.longlian.common.enumeration.FileProcessStatus.Pending).build();
+        Mockito.when(resourceMapper.selectList(Mockito.any())).thenReturn(List.of(owned, otherCreator, otherBiz, pending));
+
+        assertThat(resourceService.findActivatedIdsForCreator(
+                "task_submit", 5L, 1L, 10L, List.of(101L, 102L, 103L, 104L, 105L)))
+                .containsExactly(101L);
+    }
+
     private void allowCreate() {
         Mockito.when(resourceMapper.insert(Mockito.any(Resource.class))).thenReturn(1);
         Mockito.when(storageServiceFactory.get(Mockito.any())).thenReturn(storageService);
