@@ -47,6 +47,8 @@ class OpenProjectLifecycleControllerTest {
     @Mock
     private ProjectService projectService;
     @Mock
+    private online.longlian.app.service.project.ProjectMaintainerService projectMaintainerService;
+    @Mock
     private ProjectAttachmentService projectAttachmentService;
     @Mock
     private DeletionRequestService deletionRequestService;
@@ -58,7 +60,7 @@ class OpenProjectLifecycleControllerTest {
     void setUp() {
         when(writeService.execute(any(), any())).thenAnswer(inv -> ((Supplier<?>) inv.getArgument(1)).get());
         controller = new OpenProjectLifecycleController(
-                writeService, projectService, projectAttachmentService, deletionRequestService);
+                writeService, projectService, projectMaintainerService, projectAttachmentService, deletionRequestService);
     }
 
     private MockHttpServletRequest req() {

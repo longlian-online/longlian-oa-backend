@@ -370,6 +370,18 @@ CREATE TABLE `project_task_assignee` (
   UNIQUE INDEX `uk_project_base_task` (`project_id`, `base_task_id`),
   INDEX `idx_project_task_assignee_org_user` (`org_id`, `user_id`)
 ) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "企划原子任务默认分工表";
+-- Create "project_maintainer" table
+CREATE TABLE `project_maintainer` (
+  `id` bigint NOT NULL COMMENT "主键ID",
+  `org_id` bigint NOT NULL COMMENT "所属组织ID",
+  `project_id` bigint NOT NULL COMMENT "所属企划ID",
+  `user_id` bigint NOT NULL COMMENT "维护者用户ID",
+  `granted_by` bigint NOT NULL COMMENT "任命人用户ID",
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE INDEX `uk_project_maintainer` (`project_id`, `user_id`),
+  INDEX `idx_project_maintainer_org_user` (`org_id`, `user_id`)
+) CHARSET utf8mb4 COLLATE utf8mb4_unicode_520_ci COMMENT "企划维护者关联表";
 -- Create "resource" table
 CREATE TABLE `resource` (
   `id` bigint NOT NULL COMMENT "文件ID",

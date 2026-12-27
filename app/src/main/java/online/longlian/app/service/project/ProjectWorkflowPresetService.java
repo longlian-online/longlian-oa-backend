@@ -112,13 +112,7 @@ public class ProjectWorkflowPresetService {
     }
 
     private void requirePresetAccess(Project project, Long userId, boolean allowAdminOverride, String deniedMessage) {
-        if (allowAdminOverride) {
-            planningAccessPolicy.requireManager(project.getLeaderId(), userId, project.getOrgId(), deniedMessage);
-            return;
-        }
-        if (!Objects.equals(project.getLeaderId(), userId)) {
-            throw new AppException(ResultCode.UNAUTHORIZED_OPERATION, deniedMessage);
-        }
+        planningAccessPolicy.requireManager(project, userId, allowAdminOverride, deniedMessage);
     }
 
     private List<TaskAssigneeResultBO> resolveActiveAssignees(Long orgId, List<ProjectTaskAssignee> rows) {

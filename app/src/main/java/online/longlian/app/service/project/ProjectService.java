@@ -10,6 +10,7 @@ import online.longlian.app.common.exception.AppException;
 import online.longlian.app.common.result.ResultCode;
 import online.longlian.app.common.util.PageResults;
 import online.longlian.app.mapper.ItemMapper;
+import online.longlian.app.mapper.ProjectMaintainerMapper;
 import online.longlian.app.mapper.ProjectMapper;
 import online.longlian.app.mapper.ProjectTypeMapper;
 import online.longlian.app.mapper.ProjectWorkshopMapper;
@@ -41,6 +42,7 @@ import online.longlian.app.pojo.bo.workflow.mytask.ProjectClaimedTaskParamsBO;
 import online.longlian.app.pojo.bo.common.ResourceBindParamsBO;
 import online.longlian.app.pojo.entity.Item;
 import online.longlian.app.pojo.entity.Project;
+import online.longlian.app.pojo.entity.ProjectMaintainer;
 import online.longlian.app.pojo.entity.ProjectType;
 import online.longlian.app.pojo.entity.ProjectWorkshop;
 import online.longlian.app.pojo.bo.project.type.ProjectTypeCustomFieldResultBO;
@@ -85,6 +87,7 @@ public class ProjectService {
     private final ProjectMapper projectMapper;
     private final ProjectTypeMapper projectTypeMapper;
     private final ProjectWorkshopMapper projectWorkshopMapper;
+    private final ProjectMaintainerMapper projectMaintainerMapper;
     private final ItemMapper itemMapper;
     private final ResourceService resourceService;
     private final ProjectQueryBuilder projectQueryBuilder;
@@ -107,8 +110,17 @@ public class ProjectService {
         List<Long> userIds = projectWorkshopMapper.selectList(new LambdaQueryWrapper<ProjectWorkshop>()
                         .eq(ProjectWorkshop::getProjectId, params.getProjectId()))
                 .stream().map(ProjectWorkshop::getUserId).distinct().toList();
-        // 先过滤已删除的组织成员及用户，再分页，确保 total 和页内条数都基于当前成员。
-        List<OrganizationMemberDetailsResultBO> members = organizationMembershipService.listMemberProfiles(params.getOrgId(), userIds);
+        // 先过滤已删除的组织成员及用户，再按「负责人 → 维护者 → 普通成员、同层按 userId 升序」排序后分页，确保 total 和页内条数都基于当前成员。
+        java.util.Set<Long> maintainerIds = projectMaintainerMapper.listByProjectId(params.getProjectId()).stream()
+                .map(ProjectMaintainer::getUserId)
+                .collect(java.util.stream.Collectors.toSet());
+        List<OrganizationMemberDetailsResultBO> members = organizationMembershipService.listMemberProfiles(params.getOrgId(), userIds)
+                .stream()
+                .sorted(java.util.Comparator
+                        .comparingInt((OrganizationMemberDetailsResultBO member) -> memberRoleRank(
+                                project.getLeaderId(), maintainerIds, member.userId()))
+                        .thenComparingLong(OrganizationMemberDetailsResultBO::userId))
+                .toList();
         long offset = ((long) params.getPage().getPageNum() - 1) * params.getPage().getPageSize();
         List<OrganizationMemberDetailsResultBO> page = members.stream().skip(offset).limit(params.getPage().getPageSize()).toList();
         List<Long> avatarIds = page.stream().map(OrganizationMemberDetailsResultBO::avatarFileId)
@@ -119,9 +131,11 @@ public class ProjectService {
         List<ProjectMemberResultBO> results = page.stream().map(member -> {
             String avatarUrl = member.avatarFileId() == null ? null : avatars.get(member.avatarFileId());
             ProjectMemberSubmissionStatBO stat = submissionStats.get(member.userId());
+            boolean isLeader = Objects.equals(project.getLeaderId(), member.userId());
+            boolean isMaintainer = !isLeader && maintainerIds.contains(member.userId());
             return new ProjectMemberResultBO(member.userId(), member.nickname(),
                     avatarUrl, Objects.equals(project.getCreatorId(), member.userId()),
-                    Objects.equals(project.getLeaderId(), member.userId()),
+                    isLeader, isMaintainer,
                     stat == null ? null : stat.lastSubmittedAt(), stat == null ? 0 : stat.completedCount());
         }).toList();
         return new PageResultBO<>(results, (long) members.size());
@@ -152,15 +166,21 @@ public class ProjectService {
         if (page.isEmpty()) {
             return new ProjectMemberKeysetResultBO(List.of(), null, false);
         }
+        java.util.Set<Long> maintainerIds = projectMaintainerMapper.listByProjectId(params.projectId()).stream()
+                .map(ProjectMaintainer::getUserId)
+                .collect(java.util.stream.Collectors.toSet());
         Map<Long, ProjectMemberSubmissionStatBO> stats = projectMemberSubmissionStats.forMembers(
                 params.projectId(), page.stream().map(OrganizationMemberDetailsResultBO::userId).toList());
         List<ProjectMemberKeysetItemBO> items = page.stream().map(member -> {
             ProjectMemberSubmissionStatBO stat = stats.get(member.userId());
             ProjectWorkshop joined = joinedByUser.get(member.userId());
+            boolean isLeader = Objects.equals(project.getLeaderId(), member.userId());
+            boolean isMaintainer = !isLeader && maintainerIds.contains(member.userId());
             return new ProjectMemberKeysetItemBO(member.userId(), member.nickname(),
                     joined == null ? null : joined.getCreatedAt(),
                     Objects.equals(project.getCreatorId(), member.userId()),
-                    Objects.equals(project.getLeaderId(), member.userId()),
+                    isLeader,
+                    isMaintainer,
                     stat == null ? 0 : stat.completedCount(),
                     stat == null ? null : stat.lastSubmittedAt());
         }).toList();
@@ -265,6 +285,7 @@ public class ProjectService {
 
         boolean isCreator = project.getCreatorId().equals(userId);
         boolean isLeader = project.getLeaderId().equals(userId);
+        boolean isMaintainer = !isLeader && planningAccessPolicy.isMaintainer(projectId, userId);
 
         boolean inWorkshop = projectWorkshopMapper.selectCount(
                 new LambdaQueryWrapper<ProjectWorkshop>()
@@ -304,7 +325,9 @@ public class ProjectService {
                 .leaderNickname(leaderSummary == null ? null : DomainEventPayloads.normalizeNickname(leaderSummary.nickname()))
                 .isCreator(isCreator)
                 .isLeader(isLeader)
-                .canManage(isPlanningManager(project.getLeaderId(), userId, orgId))
+                .isMaintainer(isMaintainer)
+                .canManage(planningAccessPolicy.isManager(project, userId))
+                .canAdminister(planningAccessPolicy.canAdminister(project, userId))
                 .hasItems(hasItems)
                 .createdAt(project.getCreatedAt())
                 .updatedAt(project.getUpdatedAt())
@@ -386,8 +409,8 @@ public class ProjectService {
     @Transactional(rollbackFor = Exception.class)
     public void updateProject(ProjectUpdateParamsBO params) {
         Project project = getVisibleProject(params.getProjectId(), params.getOrgId());
-        requirePlanningManager(project.getLeaderId(), params.getUserId(), params.getOrgId(),
-                params.isAllowAdminOverride(), "仅企划负责人或具备企划代管权限的成员可编辑企划");
+        planningAccessPolicy.requireManager(project, params.getUserId(), params.isAllowAdminOverride(),
+                "仅企划负责人、维护者或具备企划代管权限的成员可编辑企划");
         applyProjectMutation(project, params.getOrgId(), params.getUserId(),
                 params.getTitle(), params.getAlias(), params.getMetadata(), params.getDescription(),
                 params.getTypeId(), params.getCoverFileId(), params.getThumbnailFileId(), params.getStatus());
@@ -396,8 +419,8 @@ public class ProjectService {
     @Transactional(rollbackFor = Exception.class)
     public void patchProject(ProjectPatchParamsBO params) {
         Project project = getVisibleProject(params.getProjectId(), params.getOrgId());
-        requirePlanningManager(project.getLeaderId(), params.getUserId(), params.getOrgId(),
-                params.isAllowAdminOverride(), "仅企划负责人或具备企划代管权限的成员可编辑企划");
+        planningAccessPolicy.requireManager(project, params.getUserId(), params.isAllowAdminOverride(),
+                "仅企划负责人、维护者或具备企划代管权限的成员可编辑企划");
         String nextTitle = params.getTitle() != null ? params.getTitle() : project.getTitle();
         String nextAlias = params.getAlias() != null ? params.getAlias() : project.getAlias();
         String nextDescription = params.getDescription() != null ? params.getDescription() : project.getDescription();
@@ -483,18 +506,20 @@ public class ProjectService {
                 .projectId(params.getProjectId()).assigneeId(params.getUserId()).build())) {
             throw new AppException(ResultCode.OPERATION_FAIL, "还有未完成的任务，请先提交或放弃后再退出企划");
         }
+        projectMaintainerMapper.deleteByProjectIdAndUserId(params.getProjectId(), params.getUserId());
     }
 
 
     @Transactional(rollbackFor = Exception.class)
     public void deleteProject(ProjectDeleteParamsBO params) {
         Project project = getVisibleProject(params.getProjectId(), params.getOrgId());
-        requirePlanningManager(project.getLeaderId(), params.getUserId(), params.getOrgId(),
-                params.isAllowAdminOverride(), "仅企划负责人或具备企划代管权限的成员可删除企划");
+        planningAccessPolicy.requireAdminister(project, params.getUserId(), params.isAllowAdminOverride(),
+                "仅企划负责人或具备企划代管权限的成员可删除企划");
         if (itemMapper.selectCount(new LambdaQueryWrapper<Item>()
                 .eq(Item::getProjectId, params.getProjectId())) > 0) {
             throw new AppException(ResultCode.PARAM_ERROR, "企划已存在项目，请提交删除申请");
         }
+        projectMaintainerMapper.deleteByProjectId(params.getProjectId());
         projectAttachmentHandler.deleteProjectAttachments(params.getProjectId());
         projectMapper.deleteById(params.getProjectId());
     }
@@ -505,14 +530,14 @@ public class ProjectService {
 
     public String requireCreatorProjectTitle(Long projectId, Long userId, Long orgId, boolean allowAdminOverride) {
         Project project = getVisibleProject(projectId, orgId);
-        requirePlanningManager(project.getLeaderId(), userId, orgId, allowAdminOverride,
+        planningAccessPolicy.requireAdminister(project, userId, allowAdminOverride,
                 "仅企划负责人或具备企划代管权限的成员可删除企划");
         return project.getTitle();
     }
 
     @Transactional(rollbackFor = Exception.class)
     public void transferLeader(ProjectTransferLeaderParamsBO params) {
-        Project project = planningAccessPolicy.lockManagedProject(
+        Project project = planningAccessPolicy.lockAdministeredProject(
                 params.getProjectId(), params.getOperatorId(), params.getOrgId(),
                 params.isAllowAdminOverride(),
                 params.isAllowAdminOverride() ? "仅企划负责人或具备企划代管权限的成员可转移企划负责人" : "仅企划负责人可转移企划负责人");
@@ -526,6 +551,8 @@ public class ProjectService {
                         .eq(Project::getId, params.getProjectId())
                         .set(Project::getLeaderId, params.getNewLeaderId())
                         .set(Project::getUpdatedAt, now));
+        // 若新负责人原为维护者则自动移出维护者表；原负责人不保留维护者权限。
+        projectMaintainerMapper.deleteByProjectIdAndUserId(params.getProjectId(), params.getNewLeaderId());
         projectProgressHandler.addToWorkshop(ProjectWorkshopAddParamsBO.builder()
                 .projectId(params.getProjectId())
                 .userId(params.getNewLeaderId())
@@ -548,9 +575,12 @@ public class ProjectService {
         return planningAccessPolicy.isManager(creatorId, userId, orgId);
     }
 
-    private void requirePlanningManager(Long creatorId, Long userId, Long orgId, boolean allowAdminOverride,
-                                        String deniedMessage) {
-        planningAccessPolicy.requireManager(creatorId, userId, orgId, allowAdminOverride, deniedMessage);
+    public boolean isPlanningManager(Long projectId, Long leaderId, Long userId, Long orgId, boolean allowAdminOverride) {
+        return planningAccessPolicy.canManage(projectId, leaderId, userId, orgId, allowAdminOverride);
+    }
+
+    public boolean isPlanningManager(Long projectId, Long leaderId, Long userId, Long orgId) {
+        return planningAccessPolicy.isManager(projectId, leaderId, userId, orgId);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -567,8 +597,16 @@ public class ProjectService {
     @Transactional(rollbackFor = Exception.class)
     public void deleteProjectForReview(Long projectId, Long orgId) {
         Project project = getVisibleProject(projectId, orgId);
+        projectMaintainerMapper.deleteByProjectId(projectId);
         projectAttachmentHandler.deleteProjectAttachments(projectId);
         projectMapper.deleteById(project.getId());
+    }
+
+    private static int memberRoleRank(Long leaderId, java.util.Set<Long> maintainerIds, Long userId) {
+        if (Objects.equals(leaderId, userId)) {
+            return 0;
+        }
+        return maintainerIds.contains(userId) ? 1 : 2;
     }
 
     private Project getVisibleProject(Long projectId, Long orgId) {

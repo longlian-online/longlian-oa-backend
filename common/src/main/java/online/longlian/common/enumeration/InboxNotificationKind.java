@@ -15,7 +15,9 @@ public enum InboxNotificationKind implements CodeEnum {
     DELETION_REQUEST(5, "删除申请"),
     TASK_REJECTED(6, "任务打回"),
     PROJECT_LEADER_TRANSFERRED(7, "负责人转移"),
-    TASK_COMPLETED(8, "任务完成");
+    TASK_COMPLETED(8, "任务完成"),
+    PROJECT_MAINTAINER_GRANTED(9, "企划维护者任命"),
+    PROJECT_MAINTAINER_REVOKED(10, "企划维护者移除");
 
     private final Integer code;
     private final String desc;

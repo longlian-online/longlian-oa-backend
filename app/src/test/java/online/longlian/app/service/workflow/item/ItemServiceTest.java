@@ -677,12 +677,12 @@ class ItemServiceTest {
     @Test
     void deleteProjectItem_orgAdmin_passesCreatorCheck() {
         when(projectService.lockEnabledProject(any())).thenReturn(new ProjectAccessResultBO(9L));
-        when(projectService.isPlanningManager(9L, 1L, 1L)).thenReturn(true);
+        when(projectService.isPlanningManager(1L, 9L, 1L, 1L, true)).thenReturn(true);
         when(itemMapper.selectById(2L)).thenReturn(null);
 
         assertThatThrownBy(() -> service.deleteProjectItem(deleteParams(1L)))
                 .isInstanceOf(AppException.class);
-        verify(projectService).isPlanningManager(9L, 1L, 1L);
+        verify(projectService).isPlanningManager(1L, 9L, 1L, 1L, true);
     }
 
     @Test

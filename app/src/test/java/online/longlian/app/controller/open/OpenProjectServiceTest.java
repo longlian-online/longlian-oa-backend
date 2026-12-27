@@ -47,6 +47,9 @@ class OpenProjectServiceTest {
     private ResourceService resourceService;
 
     @Mock
+    private online.longlian.app.mapper.ProjectMaintainerMapper projectMaintainerMapper;
+
+    @Mock
     private ProjectTypeMapper projectTypeMapper;
 
     @Mock
@@ -60,7 +63,7 @@ class OpenProjectServiceTest {
     @BeforeEach
     void setUp() {
         openProjectService = new OpenProjectService(
-                projectMapper, resourceService, projectTypeMapper, userSummaryResolver, planningAccessPolicy);
+                projectMapper, projectMaintainerMapper, resourceService, projectTypeMapper, userSummaryResolver, planningAccessPolicy);
     }
 
     @Test
@@ -153,7 +156,7 @@ class OpenProjectServiceTest {
         online.longlian.app.mapper.ProjectTypeMapper typeMapper = org.mockito.Mockito.mock(online.longlian.app.mapper.ProjectTypeMapper.class);
         online.longlian.app.service.user.UserSummaryResolver userResolver = org.mockito.Mockito.mock(online.longlian.app.service.user.UserSummaryResolver.class);
         OpenProjectService fullService = new OpenProjectService(
-                projectMapper, resourceService, typeMapper, userResolver, planningAccessPolicy);
+                projectMapper, projectMaintainerMapper, resourceService, typeMapper, userResolver, planningAccessPolicy);
 
         Project project = Project.builder()
                 .id(301L).orgId(22L).title("测试企划").alias("TP").description("简介")
@@ -204,7 +207,7 @@ class OpenProjectServiceTest {
     void shouldResolveCanManageOncePerPageAndShortCircuitWhenAllLedByUser() {
         PlanningAccessPolicy policy = mock(PlanningAccessPolicy.class);
         OpenProjectService serviceWithPolicy = new OpenProjectService(
-                projectMapper, resourceService, projectTypeMapper, userSummaryResolver, policy);
+                projectMapper, projectMaintainerMapper, resourceService, projectTypeMapper, userSummaryResolver, policy);
 
         // 全页均由当前用户负责：短路，不查 PlanningAccessPolicy
         Project ownOnly = Project.builder()

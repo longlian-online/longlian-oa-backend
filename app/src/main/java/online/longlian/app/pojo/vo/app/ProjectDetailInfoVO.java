@@ -62,8 +62,14 @@ public class ProjectDetailInfoVO {
     @Schema(description = "当前用户是否是该企划的负责人")
     private Boolean isLeader;
 
-    @Schema(description = "当前用户是否可执行该企划负责人的操作。企划负责人，以及本组织启用中的组织所有者和组织管理员为 true")
+    @Schema(description = "当前用户是否是该企划的维护者")
+    private Boolean isMaintainer;
+
+    @Schema(description = "当前用户是否可执行企划日常维护操作。企划负责人、企划维护者以及具备企划代管权限的成员为 true")
     private Boolean canManage;
+
+    @Schema(description = "当前用户是否可执行企划主权管理操作（删除企划、转移负责人、管理维护者）。仅企划负责人及具备企划代管权限的成员为 true")
+    private Boolean canAdminister;
 
     @Schema(description = "企划下是否仍有项目。为 true 时负责人不能删除该企划")
     private Boolean hasItems;

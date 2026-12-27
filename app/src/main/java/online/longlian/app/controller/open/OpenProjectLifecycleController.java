@@ -21,6 +21,7 @@ import online.longlian.app.pojo.bo.project.ProjectAttachmentCreateParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectAttachmentDeleteParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectCustomFieldBO;
 import online.longlian.app.pojo.bo.project.ProjectDeleteParamsBO;
+import online.longlian.app.pojo.bo.project.ProjectMaintainerMutationParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectPatchParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectTagBO;
 import online.longlian.app.pojo.bo.project.ProjectTransferLeaderParamsBO;
@@ -30,12 +31,14 @@ import online.longlian.app.pojo.bo.project.workshop.ProjectWorkshopRemoveParamsB
 import online.longlian.app.pojo.dto.open.OpenDeletionReasonDTO;
 import online.longlian.app.pojo.dto.open.OpenProjectAttachmentCreateDTO;
 import online.longlian.app.pojo.dto.open.OpenProjectCustomFieldDTO;
+import online.longlian.app.pojo.dto.open.OpenProjectMaintainerAddDTO;
 import online.longlian.app.pojo.dto.open.OpenProjectPatchDTO;
 import online.longlian.app.pojo.dto.open.OpenProjectTagDTO;
 import online.longlian.app.pojo.dto.open.OpenProjectTransferLeaderDTO;
 import online.longlian.app.pojo.dto.open.OpenProjectUpdateDTO;
 import online.longlian.app.pojo.vo.open.OpenResourceCreatedVO;
 import online.longlian.app.service.project.ProjectAttachmentService;
+import online.longlian.app.service.project.ProjectMaintainerService;
 import online.longlian.app.service.project.ProjectMetadataCodec;
 import online.longlian.app.service.project.ProjectService;
 import online.longlian.app.usecase.deletion.DeletionRequestService;
@@ -65,6 +68,7 @@ public class OpenProjectLifecycleController {
 
     private final OpenWriteCommandService openWriteCommandService;
     private final ProjectService projectService;
+    private final ProjectMaintainerService projectMaintainerService;
     private final ProjectAttachmentService projectAttachmentService;
     private final DeletionRequestService deletionRequestService;
 
@@ -140,7 +144,7 @@ public class OpenProjectLifecycleController {
     }
 
     @Operation(summary = "转移企划负责人",
-            description = "企划当前负责人或具备企划代管权限的成员可将负责人身份转移给本组织启用中的其他成员，并自动将其加入工坊、发送站内通知",
+            description = "企划当前负责人或具备企划代管权限的成员可将负责人身份转移给本组织启用中的其他成员，并自动将其加入工坊、发送站内通知；原负责人不保留维护者权限",
             parameters = @Parameter(name = "X-Idempotency-Key", in = ParameterIn.HEADER, required = true,
                     description = "调用方生成的幂等键（最长 64 字符），同键重发回放首次结果"))
     @ApiResponse(responseCode = "200", description = "成功，Result.data 为 null")
@@ -157,6 +161,54 @@ public class OpenProjectLifecycleController {
                     .orgId(principal.orgId())
                     .operatorId(principal.userId())
                     .newLeaderId(dto.getLeaderId())
+                    .allowAdminOverride(true)
+                    .build());
+            return null;
+        });
+    }
+
+    @Operation(summary = "添加企划维护者",
+            description = "仅企划负责人或具备企划代管权限的成员可添加维护者（最多 10 人），任命后自动加入企划工坊并发送站内通知",
+            parameters = @Parameter(name = "X-Idempotency-Key", in = ParameterIn.HEADER, required = true,
+                    description = "调用方生成的幂等键（最长 64 字符），同键重发回放首次结果"))
+    @ApiResponse(responseCode = "200", description = "成功，Result.data 为 null")
+    @PostMapping("/maintainers")
+    public Object addMaintainer(HttpServletRequest request,
+                                @AuthenticationPrincipal OpenApiPrincipal principal,
+                                @PathVariable Long projectId,
+                                @Valid @RequestBody OpenProjectMaintainerAddDTO dto) {
+        IdempotencyCheckParamsBO checkParams =
+                OpenIdempotencySupport.buildParams(request, IdempotencySource.OPEN_API, principal.keyId());
+        return openWriteCommandService.execute(checkParams, () -> {
+            projectMaintainerService.addMaintainer(ProjectMaintainerMutationParamsBO.builder()
+                    .projectId(projectId)
+                    .orgId(principal.orgId())
+                    .operatorId(principal.userId())
+                    .targetUserId(dto.getUserId())
+                    .allowAdminOverride(true)
+                    .build());
+            return null;
+        });
+    }
+
+    @Operation(summary = "移除企划维护者",
+            description = "仅企划负责人或具备企划代管权限的成员可移除维护者，移除后发送站内通知",
+            parameters = @Parameter(name = "X-Idempotency-Key", in = ParameterIn.HEADER, required = true,
+                    description = "调用方生成的幂等键（最长 64 字符），同键重发回放首次结果"))
+    @ApiResponse(responseCode = "200", description = "成功，Result.data 为 null")
+    @DeleteMapping("/maintainers/{userId}")
+    public Object removeMaintainer(HttpServletRequest request,
+                                   @AuthenticationPrincipal OpenApiPrincipal principal,
+                                   @PathVariable Long projectId,
+                                   @PathVariable Long userId) {
+        IdempotencyCheckParamsBO checkParams =
+                OpenIdempotencySupport.buildParams(request, IdempotencySource.OPEN_API, principal.keyId());
+        return openWriteCommandService.execute(checkParams, () -> {
+            projectMaintainerService.removeMaintainer(ProjectMaintainerMutationParamsBO.builder()
+                    .projectId(projectId)
+                    .orgId(principal.orgId())
+                    .operatorId(principal.userId())
+                    .targetUserId(userId)
                     .allowAdminOverride(true)
                     .build());
             return null;

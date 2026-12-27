@@ -28,6 +28,8 @@ class PlanningAccessPolicyTest {
     @Mock
     private ProjectMapper projectMapper;
     @Mock
+    private online.longlian.app.mapper.ProjectMaintainerMapper projectMaintainerMapper;
+    @Mock
     private OrgRbacService orgRbacService;
 
     private PlanningAccessPolicy policy;
@@ -35,7 +37,7 @@ class PlanningAccessPolicyTest {
     @BeforeEach
     void setUp() {
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), Project.class);
-        policy = new PlanningAccessPolicy(projectMapper, orgRbacService);
+        policy = new PlanningAccessPolicy(projectMapper, projectMaintainerMapper, orgRbacService);
     }
 
     @Test
@@ -61,6 +63,20 @@ class PlanningAccessPolicyTest {
         Project project = Project.builder().id(100L).orgId(1L).creatorId(10L).leaderId(10L).resourceStatus(Status.ENABLED).build();
         assertThat(policy.isManager(project, 20L)).isTrue();
         assertThat(policy.isManager(project, 30L)).isFalse();
+    }
+
+    @Test
+    void maintainer_canManageButCannotAdminister() {
+        Project project = Project.builder().id(100L).orgId(1L).creatorId(10L).leaderId(10L).resourceStatus(Status.ENABLED).build();
+        when(projectMaintainerMapper.existsByProjectIdAndUserId(100L, 40L)).thenReturn(true);
+        when(orgRbacService.hasPermission(1L, 40L, OrgPermission.PLANNING_OVERRIDE)).thenReturn(false);
+
+        assertThat(policy.canManage(project, 40L, false)).isTrue();
+        assertThat(policy.canManage(project, 40L, true)).isTrue();
+        assertThat(policy.canAdminister(project, 40L, true)).isFalse();
+        assertThat(policy.canAdminister(project, 40L, false)).isFalse();
+        assertThatThrownBy(() -> policy.requireAdminister(project, 40L, true, "无权操作"))
+                .isInstanceOf(AppException.class);
     }
 
     @Test

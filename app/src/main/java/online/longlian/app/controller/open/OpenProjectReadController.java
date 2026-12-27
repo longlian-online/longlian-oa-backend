@@ -12,6 +12,7 @@ import online.longlian.app.pojo.bo.project.ProjectAttachmentDownloadResultBO;
 import online.longlian.app.pojo.bo.project.ProjectAttachmentListParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectAttachmentResultBO;
 import online.longlian.app.pojo.bo.project.ProjectDetailResultBO;
+import online.longlian.app.pojo.bo.project.ProjectMaintainerListResultBO;
 import online.longlian.app.pojo.bo.project.ProjectWorkflowPresetQueryParamsBO;
 import online.longlian.app.pojo.bo.project.ProjectWorkflowPresetResultBO;
 import online.longlian.app.pojo.dto.open.OpenProjectItemListDTO;
@@ -21,6 +22,8 @@ import online.longlian.app.pojo.vo.open.OpenProjectAttachmentVO;
 import online.longlian.app.pojo.vo.open.OpenProjectCustomFieldVO;
 import online.longlian.app.pojo.vo.open.OpenProjectDetailVO;
 import online.longlian.app.pojo.vo.open.OpenProjectItemVO;
+import online.longlian.app.pojo.vo.open.OpenProjectMaintainerListVO;
+import online.longlian.app.pojo.vo.open.OpenProjectMaintainerVO;
 import online.longlian.app.pojo.vo.open.OpenProjectMemberVO;
 import online.longlian.app.pojo.vo.open.OpenProjectTagVO;
 import online.longlian.app.pojo.vo.open.OpenProjectTypeCustomFieldVO;
@@ -29,6 +32,7 @@ import online.longlian.app.pojo.vo.open.OpenProjectWorkflowPresetVO;
 import online.longlian.app.pojo.vo.open.OpenProjectWorkflowPresetVO.OpenProjectTaskAssigneeVO;
 import online.longlian.app.pojo.vo.open.OpenReadUrlVO;
 import online.longlian.app.service.project.ProjectAttachmentService;
+import online.longlian.app.service.project.ProjectMaintainerService;
 import online.longlian.app.service.project.ProjectMetadataCodec;
 import online.longlian.app.service.project.ProjectService;
 import online.longlian.app.service.project.ProjectWorkflowPresetService;
@@ -51,6 +55,7 @@ import java.util.List;
 public class OpenProjectReadController {
 
     private final ProjectService projectService;
+    private final ProjectMaintainerService projectMaintainerService;
     private final ProjectAttachmentService projectAttachmentService;
     private final ProjectWorkflowPresetService projectWorkflowPresetService;
     private final OpenProjectMemberService openProjectMemberService;
@@ -79,7 +84,9 @@ public class OpenProjectReadController {
         vo.setLeaderNickname(bo.getLeaderNickname());
         vo.setCreator(Boolean.TRUE.equals(bo.getIsCreator()));
         vo.setLeader(Boolean.TRUE.equals(bo.getIsLeader()));
+        vo.setMaintainer(Boolean.TRUE.equals(bo.getIsMaintainer()));
         vo.setCanManage(Boolean.TRUE.equals(bo.getCanManage()));
+        vo.setCanAdminister(Boolean.TRUE.equals(bo.getCanAdminister()));
         vo.setInWorkshop(Boolean.TRUE.equals(bo.getInWorkshop()));
         vo.setHasItems(Boolean.TRUE.equals(bo.getHasItems()));
         vo.setProgressPercent(bo.getProgressPercent());
@@ -103,6 +110,18 @@ public class OpenProjectReadController {
             @PathVariable Long projectId,
             @Valid OpenProjectMemberListDTO dto) {
         return openProjectMemberService.listProjectMembers(projectId, principal.orgId(), dto);
+    }
+
+    @Operation(summary = "企划维护者列表", description = "返回当前企划启用中的维护者列表及上限")
+    @GetMapping("/{projectId}/maintainers")
+    public OpenProjectMaintainerListVO listProjectMaintainers(
+            @AuthenticationPrincipal OpenApiPrincipal principal,
+            @PathVariable Long projectId) {
+        ProjectMaintainerListResultBO result = projectMaintainerService.listMaintainers(projectId, principal.orgId());
+        List<OpenProjectMaintainerVO> items = result.list().stream()
+                .map(item -> new OpenProjectMaintainerVO(item.userId(), item.nickname(), item.createdAt()))
+                .toList();
+        return new OpenProjectMaintainerListVO(items, result.maxCount());
     }
 
     @Operation(summary = "启用中的企划类型列表", description = "含各类型关联的预置自定义字段及必填规则")

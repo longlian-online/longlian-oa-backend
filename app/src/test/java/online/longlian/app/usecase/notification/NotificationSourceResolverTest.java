@@ -42,7 +42,9 @@ class NotificationSourceResolverTest {
                 new JoinApplicationNotificationSpec(applications, users),
                 new DeletionRequestNotificationSpec(deletions, users, querySupport),
                 new ProjectLeaderTransferredNotificationSpec(querySupport),
-                new TaskCompletedNotificationSpec(querySupport)));
+                new TaskCompletedNotificationSpec(querySupport),
+                new ProjectMaintainerGrantedNotificationSpec(querySupport),
+                new ProjectMaintainerRevokedNotificationSpec(querySupport)));
         resolver = new NotificationSourceResolver(registry);
     }
 
