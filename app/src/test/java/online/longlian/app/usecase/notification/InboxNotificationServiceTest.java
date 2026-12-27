@@ -72,6 +72,20 @@ class InboxNotificationServiceTest {
     }
 
     @Test
+    void shouldMarkUnreadRowsBySourceIdempotently() {
+        LocalDateTime expectedNow = LocalDateTime.now(clock).withNano(0);
+        when(mapper.markUnreadBySource(any(), any(), any(), any(), any())).thenCallRealMethod();
+        when(mapper.update(isNull(), any())).thenReturn(1);
+        var result = service.markReadBySource(new online.longlian.app.pojo.bo.notification.NotificationReadBySourceParamsBO(
+                1L, 2L, InboxNotificationKind.DELETION_REQUEST, 56L));
+
+        assertThat(result.getReadAt()).isEqualTo(expectedNow);
+        verify(mapper).markUnreadBySource(2L, 1L, InboxNotificationKind.DELETION_REQUEST, 56L, expectedNow);
+        verify(mapper).update(isNull(), any());
+        verifyNoInteractions(resolver, resources);
+    }
+
+    @Test
     void shouldCheckStatusWithoutLoadingContentOrCountingInbox() {
         when(mapper.selectOne(any())).thenReturn(UserNotification.builder().id(7L).build(), null);
         assertThat(service.getStatus(new NotificationStatusParamsBO(1L,2L)).isHasUnread()).isTrue();

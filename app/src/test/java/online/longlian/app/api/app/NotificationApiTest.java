@@ -634,6 +634,47 @@ class NotificationApiTest extends BaseApiTest {
                         "JOIN_APPLICATION", "DELETION_REQUEST", "TASK_REJECTED", "PROJECT_LEADER_TRANSFERRED",
                         "TASK_COMPLETED", "PROJECT_MAINTAINER_GRANTED", "PROJECT_MAINTAINER_REVOKED"));
     }
+
+    @Test
+    void shouldValidateAndScopeReadBySourceEndpoint() {
+        notification(501L, 1L, 1L, 5, 88L, 88L, SAME_TIME);
+        notification(502L, 1L, 2L, 5, 88L, 88L, SAME_TIME);
+        notification(503L, 2L, 1L, 5, 88L, 89L, SAME_TIME);
+        notification(504L, 1L, 1L, 5, 99L, 99L, SAME_TIME);
+        notification(505L, 1L, 1L, 4, 88L, 88L, SAME_TIME);
+        notification(506L, 1L, 1L, 5, 88L, 90L, SAME_TIME);
+        jdbcTemplate.update("UPDATE user_notification SET read_at = '2026-10-20 08:00:00' WHERE id = 506");
+
+        // 参数与组织上下文校验
+        assertThat(userRequest(owner).body(Map.of("kind", "DELETION_REQUEST", "sourceId", 88L))
+                .put(INBOX + "/read-by-source").jsonPath().getInt("code")).isNotZero();
+        assertThat(authRequest(owner, 1L).body(Map.of("sourceId", 88L))
+                .put(INBOX + "/read-by-source").jsonPath().getInt("code")).isNotZero();
+        assertThat(authRequest(owner, 1L).body(Map.of("kind", "DELETION_REQUEST", "sourceId", 0L))
+                .put(INBOX + "/read-by-source").jsonPath().getInt("code")).isNotZero();
+
+        // 仅标记当前组织、当前用户、指定 kind 与 sourceId 的未读记录；不误伤其他来源/类型/成员/组织，且不覆盖历史已读时间
+        success(authRequest(owner, 1L).body(Map.of("kind", "DELETION_REQUEST", "sourceId", 88L))
+                .put(INBOX + "/read-by-source"));
+        String firstReadAt = jdbcTemplate.queryForObject(
+                "SELECT DATE_FORMAT(read_at, '%Y-%m-%d %H:%i:%s') FROM user_notification WHERE id = 501", String.class);
+        assertThat(firstReadAt).isNotBlank();
+        assertThat(jdbcTemplate.queryForObject("SELECT read_at IS NULL FROM user_notification WHERE id = 502", Boolean.class)).isTrue();
+        assertThat(jdbcTemplate.queryForObject("SELECT read_at IS NULL FROM user_notification WHERE id = 503", Boolean.class)).isTrue();
+        assertThat(jdbcTemplate.queryForObject("SELECT read_at IS NULL FROM user_notification WHERE id = 504", Boolean.class)).isTrue();
+        assertThat(jdbcTemplate.queryForObject("SELECT read_at IS NULL FROM user_notification WHERE id = 505", Boolean.class)).isTrue();
+        assertThat(jdbcTemplate.queryForObject("SELECT DATE_FORMAT(read_at, '%Y-%m-%d %H:%i:%s') FROM user_notification WHERE id = 506", String.class))
+                .isEqualTo("2026-10-20 08:00:00");
+        // 无剩余未读记录时重复调用仍幂等成功，且不改写首次已读时间
+        success(authRequest(owner, 1L).body(Map.of("kind", "DELETION_REQUEST", "sourceId", 88L))
+                .put(INBOX + "/read-by-source"));
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT DATE_FORMAT(read_at, '%Y-%m-%d %H:%i:%s') FROM user_notification WHERE id = 501", String.class))
+                .isEqualTo(firstReadAt);
+        status(owner, 1L, true);
+        status(worker, 1L, true);
+        status(owner, 2L, true);
+    }
     private List<Response> underFlowLock(List<Supplier<Response>> requests) throws Exception {
         try(Connection blocker=jdbcTemplate.getDataSource().getConnection();var executor=Executors.newVirtualThreadPerTaskExecutor()) {
             blocker.setAutoCommit(false);

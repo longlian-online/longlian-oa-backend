@@ -3,9 +3,15 @@ package online.longlian.app.api.app;
 import online.longlian.app.api.BaseApiTest;
 import online.longlian.app.common.constants.RedisConstants;
 import online.longlian.app.common.result.ResultCode;
+import online.longlian.app.infra.mail.MailMessage;
+import online.longlian.app.infra.mail.SmtpMailClient;
+import online.longlian.app.infra.outbox.OutboxDispatcher;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.util.List;
 import java.util.Map;
@@ -13,9 +19,16 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.Mockito.verify;
 
 public class AdminReviewNotificationApiTest extends BaseApiTest {
+
+    @Autowired
+    private OutboxDispatcher outboxDispatcher;
+    @MockitoBean
+    private SmtpMailClient mailClient;
 
     @Test
     void shouldNotifyEnabledAdministratorsWhenJoining() {
@@ -44,8 +57,47 @@ public class AdminReviewNotificationApiTest extends BaseApiTest {
                 .body("code", equalTo(ResultCode.SUCCESS.getCode()));
 
         assertThat(recipients(4)).containsExactly(1L, 2L);
-        assertThat(outboxCount()).isEqualTo(2);
-        authRequest(loginAs("owner", "123456"), 1L)
+        assertThat(outboxCount()).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject("SELECT type FROM outbox_message", Integer.class)).isEqualTo(4);
+
+        outboxDispatcher.dispatch(testNow().plusSeconds(1));
+        ArgumentCaptor<MailMessage> mailCaptor = ArgumentCaptor.forClass(MailMessage.class);
+        verify(mailClient).send(mailCaptor.capture());
+        MailMessage groupMail = mailCaptor.getValue();
+        assertThat(groupMail.to()).containsExactly("owner@example.com", "admin@example.com");
+        assertThat(groupMail.subject()).isEqualTo("入组申请");
+        assertThat(groupMail.htmlBody())
+                .contains("kind=JOIN_APPLICATION")
+                .doesNotContain("notificationId=");
+
+        Long applicationId = jdbcTemplate.queryForObject("SELECT id FROM group_application", Long.class);
+        String ownerToken = loginAs("owner", "123456");
+        String adminToken = loginAs("admin", "123456");
+
+        // owner 点击群发邮件按来源标记已读：仅更新 owner 自己的未读记录，不影响 admin，且重复调用幂等
+        authRequest(ownerToken, 1L)
+                .body(Map.of("kind", "JOIN_APPLICATION", "sourceId", applicationId))
+                .put("/app/notifications/read-by-source")
+                .then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()))
+                .body("data.readAt", notNullValue());
+        authRequest(ownerToken, 1L)
+                .body(Map.of("kind", "JOIN_APPLICATION", "sourceId", applicationId))
+                .put("/app/notifications/read-by-source")
+                .then()
+                .statusCode(200)
+                .body("code", equalTo(ResultCode.SUCCESS.getCode()));
+        authRequest(ownerToken, 1L)
+                .get("/app/notifications/status")
+                .then()
+                .body("data.hasUnread", equalTo(false));
+        authRequest(adminToken, 1L)
+                .get("/app/notifications/status")
+                .then()
+                .body("data.hasUnread", equalTo(true));
+
+        authRequest(ownerToken, 1L)
                 .get("/app/notifications")
                 .then()
                 .statusCode(200)

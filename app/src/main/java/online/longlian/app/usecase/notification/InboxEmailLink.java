@@ -60,6 +60,18 @@ final class InboxEmailLink {
                 .encode().build().toUriString();
     }
 
+    static String groupHref(String origin, long orgId, InboxNotificationKind kind, long sourceId, String targetPath) {
+        if (kind == null || targetPath == null || !targetPath.startsWith("/dashboard/")) {
+            throw new IllegalStateException("来源不可用");
+        }
+        return UriComponentsBuilder.fromUriString(origin + "/go")
+                .queryParam("orgId", orgId)
+                .queryParam("kind", kind.name())
+                .queryParam("sourceId", sourceId)
+                .queryParam("target", targetPath)
+                .encode().build().toUriString();
+    }
+
     static String href(String origin, InboxNotificationKind kind, long orgId,
                        NotificationSourceResultBO source, long sourceId, long notificationId) {
         if (kind == InboxNotificationKind.JOIN_APPLICATION || kind == InboxNotificationKind.DELETION_REQUEST) {

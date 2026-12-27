@@ -2,6 +2,7 @@ package online.longlian.app.usecase.notification.spec;
 
 import online.longlian.app.usecase.notification.CollaborationNotificationRegistry;
 import online.longlian.app.usecase.notification.CollaborationNotificationSpec;
+import online.longlian.app.usecase.notification.EmailGroupingPolicy;
 
 import lombok.RequiredArgsConstructor;
 import online.longlian.app.mapper.GroupApplicationMapper;
@@ -41,6 +42,11 @@ public class JoinApplicationNotificationSpec implements CollaborationNotificatio
     @Override
     public String preferenceHint() {
         return "仅组织管理员会收到。";
+    }
+
+    @Override
+    public EmailGroupingPolicy emailGroupingPolicy() {
+        return EmailGroupingPolicy.SHARED_TO;
     }
 
     @Override

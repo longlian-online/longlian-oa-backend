@@ -69,6 +69,10 @@ public class UserService {
         return profileHandler.getEmailNotificationRecipient(userId);
     }
 
+    public Map<Long, UserEmailNotificationRecipientResultBO> getEmailNotificationRecipients(Collection<Long> userIds) {
+        return profileHandler.getEmailNotificationRecipients(userIds);
+    }
+
     public Map<Long, String> displayNames(Collection<Long> userIds) {
         return profileHandler.displayNames(userIds);
     }

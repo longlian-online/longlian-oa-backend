@@ -56,6 +56,11 @@ public class CollaborationNotificationRegistry {
         return spec != null ? spec.label() : kind.getDesc();
     }
 
+    public EmailGroupingPolicy emailGroupingPolicy(InboxNotificationKind kind) {
+        CollaborationNotificationSpec spec = kind == null ? null : specs.get(kind);
+        return spec != null ? spec.emailGroupingPolicy() : EmailGroupingPolicy.INDIVIDUAL;
+    }
+
     public Map<Long, NotificationResolvedSourceBO> resolve(Long orgId, List<NotificationSourceRefBO> refs) {
         if (refs == null || refs.isEmpty()) {
             return Map.of();

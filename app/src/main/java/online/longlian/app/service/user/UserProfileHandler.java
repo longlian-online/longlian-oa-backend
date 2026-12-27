@@ -37,6 +37,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
@@ -99,6 +100,29 @@ public class UserProfileHandler {
         if (user == null) {
             return null;
         }
+        return toEmailRecipient(user);
+    }
+
+    Map<Long, UserEmailNotificationRecipientResultBO> getEmailNotificationRecipients(Collection<Long> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> ids = userIds.stream().filter(Objects::nonNull).distinct().toList();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        List<User> users = userMapper.selectBatchIds(ids);
+        if (users.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, UserEmailNotificationRecipientResultBO> result = new LinkedHashMap<>(users.size());
+        for (User user : users) {
+            result.put(user.getId(), toEmailRecipient(user));
+        }
+        return Map.copyOf(result);
+    }
+
+    private UserEmailNotificationRecipientResultBO toEmailRecipient(User user) {
         EmailNotificationPreference.Parsed preference = EmailNotificationPreference.parse(user.getConfig(), objectMapper);
         return new UserEmailNotificationRecipientResultBO(
                 user.getEmail(),
