@@ -73,10 +73,11 @@ jobs:
             ### 阶段一：文件筛选 & 分组
             1. 获取 diff 文件列表，排除：`pom.xml` 版本号变更、import 重排、`application.yml` 缩进调整
             2. 按风险分组，优先审查：
-               - 🔴 高优先级：`controller/`、`filter/`、`security/`、`mapper/xml/`
-               - 🟠 中优先级：`service/impl/`、`common/config/`
+               - 🔴 高优先级：`controller/`、`common/filter/`、`common/security/`、`resources/mapper/`、`db/`
+               - 🟠 中优先级：`usecase/`、`service/`、`infra/`、`scheduled/`、`common/config/`
+               - 🟠 测试有效性审计（必查）：`app/src/test/java/**`（与本次生产代码改动配对审查）
                - 🟡 低优先级：`pojo/entity/`、`pojo/dto/`、`pojo/vo/`、`constants/`
-            3. 关联文件打包审查（如 DTO+VO+ServiceImpl+Mapper.xml 一起看）
+            3. 关联文件打包审查（如 DTO + VO + UseCase/Service + Mapper + 对应 `*Test.java` / `*ApiTest.java` 一起看）
 
             ### 阶段二：逐文件审查（按文件类型匹配规则集）
 
@@ -88,7 +89,7 @@ jobs:
             - 异常是否被 GlobalExceptionHandler 统一捕获？（禁止 try-catch 吞异常）
             - 文件上传接口是否校验文件类型和大小？
 
-            #### Service 层 (`service/impl/`)
+            #### UseCase / Service / Infra 层 (`usecase/`、`service/`、`infra/`)
             - 空指针：方法返回值直接 `.getXxx()` 是否判空？链式调用是否有 NPE 风险？
             - 线程安全：是否有 SimpleDateFormat/非线程安全集合作为类字段？虚拟线程下是否有 ThreadLocal 泄漏？
             - 事务：`@Transactional` 范围是否合理？只读方法是否加 `readOnly=true`？跨 Service 调用是否传播正确？
@@ -96,14 +97,14 @@ jobs:
             - 循环依赖：是否存在 A→B→A 的隐式循环注入？
             - 分页：是否遗漏分页导致全量查询？
 
-            #### Mapper XML (`mapper/xml/`)
+            #### Mapper 层 (`mapper/`、`resources/mapper/`)
             - SQL 注入：是否使用 `${}` 而非 `#{}`？
             - 标签闭合：`<select>`/`<update>`/`<if>` 是否正确闭合？
             - 查询效率：`LIKE '%xxx%'` 全模糊、`SELECT *`、未利用索引的 WHERE 组合
             - resultMap：column 名与数据库列名是否一致？关联查询是否触发 N+1？
             - 动态 SQL：`<if test>` 条件是否覆盖 null 和空字符串？
 
-            #### Security / Filter (`filter/`、`security/`)
+            #### Security / Filter (`common/filter/`、`common/security/`)
             - JWT 校验：过期、签名、黑名单检查链是否完整？
             - 认证 Provider：异常信息是否泄漏用户不存在/密码错误等细节？
             - 路径白名单：是否有过度放行导致未授权访问？
@@ -112,6 +113,11 @@ jobs:
             - DTO 是否有 `@NotNull`/`@NotBlank` 校验注解？
             - VO 是否包含不应暴露的字段（密码、手机号、身份证）？
             - Entity 是否误用 Lombok `@Data` 导致 `@EqualsAndHashCode` 在 JPA 场景下问题？
+
+            #### 测试有效性与反刷覆盖率审计 (`app/src/test/java/`)
+            - **业务契约完整性**：新增/修改的业务接口与规则是否同时覆盖了正向结果、认证与跨组织（`X-Org-Id`）/角色越权隔离、非法状态拒绝及事务回滚？涉及分布式锁、状态机互斥、幂等键或名额抢占的写操作是否包含多线程并发测试？
+            - **变异检验（查假测试）**：假设删掉本次生产代码中的关键状态变更、租户过滤条件或权限校验注解，新增/修改的测试是否必然失败？若测试仅断言 HTTP 200 或 `code == 0` 而未校验核心返回字段与数据库最终状态，按 🟠 高优先级报告。
+            - **反凑数与分层卫生**：是否存在为刷覆盖率而硬喂上游不可能传入的 `null`（对应的冗余防御死代码应删除而非硬凑单测）、在 `api/` 集成测试中用 `Mockito.mock` 混写纯内存单测、或新建跨领域拼盘测试？
 
             ### 阶段三：质量分级 & 去噪
 

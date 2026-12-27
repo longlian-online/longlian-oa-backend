@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -110,14 +111,16 @@ class MemberStatusHandlerTest {
     void validateCanChangeStatus_adminEnable_noException() {
         OrganizationMember operator = OrganizationMember.builder().id(10L).userId(100L).orgRole("ORG_USER").build();
         OrganizationMember target = OrganizationMember.builder().id(1L).userId(200L).orgRole("ORG_ADMIN").build();
-        handler.validateCanChangeStatus(operator, target, Status.ENABLED, true);
+        assertThatCode(() -> handler.validateCanChangeStatus(operator, target, Status.ENABLED, true))
+                .doesNotThrowAnyException();
     }
 
     @Test
     void validateCanChangeStatus_normalUserDisable_noException() {
         OrganizationMember operator = OrganizationMember.builder().id(10L).userId(100L).orgRole("ORG_USER").build();
         OrganizationMember user = OrganizationMember.builder().id(1L).userId(200L).orgRole("ORG_USER").build();
-        handler.validateCanChangeStatus(operator, user, Status.DISABLED, false);
+        assertThatCode(() -> handler.validateCanChangeStatus(operator, user, Status.DISABLED, false))
+                .doesNotThrowAnyException();
     }
 
     @Test

@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -143,14 +144,14 @@ class ResourceReadMetadataCacheTest {
         Resource valid = Resource.builder()
                 .id(1L).storageKey("cover/1.png").storageType(StorageType.COS).orgId(2L).build();
 
-        cache.putAll(List.of(valid));
+        assertThatCode(() -> cache.putAll(List.of(valid))).doesNotThrowAnyException();
 
         ObjectMapper failingMapper = mock(ObjectMapper.class);
         when(failingMapper.writeValueAsString(any()))
                 .thenThrow(new JsonProcessingException("broken") {
                 });
         ResourceReadMetadataCache failingCache = new ResourceReadMetadataCache(redis, failingMapper);
-        failingCache.putAll(List.of(valid));
+        assertThatCode(() -> failingCache.putAll(List.of(valid))).doesNotThrowAnyException();
     }
 
     @Test

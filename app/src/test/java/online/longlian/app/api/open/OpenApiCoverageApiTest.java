@@ -459,14 +459,18 @@ public class OpenApiCoverageApiTest extends BaseApiTest {
                 mock(com.fasterxml.jackson.databind.exc.InvalidFormatException.class);
         when(ife.getTargetType()).thenReturn((Class) online.longlian.app.common.enumeration.MyTaskBucket.class);
         when(ife.getValue()).thenReturn("BAD");
-        handler.handleHttpMessageNotReadableException(
+        var enumResult = handler.handleHttpMessageNotReadableException(
                 new org.springframework.http.converter.HttpMessageNotReadableException("解析失败", ife), request);
+        assertThat(enumResult.getCode()).isEqualTo(ResultCode.PARAM_ERROR.getCode());
+        assertThat(enumResult.getMsg()).isEqualTo("无效的枚举值: BAD");
 
         // 消息含 enum 的兜底分支
-        handler.handleHttpMessageNotReadableException(
+        var fallbackResult = handler.handleHttpMessageNotReadableException(
                 new org.springframework.http.converter.HttpMessageNotReadableException(
                         "cannot deserialize enum", (Throwable) null),
                 request);
+        assertThat(fallbackResult.getCode()).isEqualTo(ResultCode.PARAM_ERROR.getCode());
+        assertThat(fallbackResult.getMsg()).isEqualTo("无效的枚举值");
     }
 
     @Test

@@ -33,6 +33,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.zip.CRC32;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class LocalStorageServiceTest {
@@ -344,7 +345,8 @@ class LocalStorageServiceTest {
 
     @Test
     void shouldTreatMissingStoredFileAsDeleted(@TempDir Path directory) {
-        storageService(directory).delete("task/missing.bin");
+        assertThatCode(() -> storageService(directory).delete("task/missing.bin"))
+                .doesNotThrowAnyException();
     }
 
     @Test

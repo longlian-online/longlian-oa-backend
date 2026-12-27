@@ -22,6 +22,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -164,7 +165,7 @@ class CloudStorageServiceProbeTest {
                     new ByteArrayInputStream(PNG_MAGIC), mock(HttpRequestBase.class)));
             when(cloud.client().getObject(any(GetObjectRequest.class))).thenReturn(cosObject);
 
-            cloud.storage().probe(PROBE);
+            assertThatCode(() -> cloud.storage().probe(PROBE)).doesNotThrowAnyException();
         }
     }
 
